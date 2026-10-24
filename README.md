@@ -1,0 +1,69 @@
+# Mentor booking demo (Cloudflare Pages + D1 + Gemini)
+
+A working demo of the student–mentor booking platform. Everything runs on free plans.
+
+- **Student site**: career paths, AI guide (Gemini), mentor profiles, real slot booking with the 24-hour rule, simulated ₹30 payment (success or failure), and booking tracking. The student can pick a new slot when the mentor offers other times.
+- **Mentor portal** (`/#/mentor`): one-time-code login, session requests, accept or offer other slots, mark completed, and edit weekly availability. Students see the changes straight away.
+- **Admin console** (`/#/admin`): email + password login; all bookings and transactions with the student's **mobile number** and one-tap **Call / WhatsApp** buttons; a "failed payments to call" list; manual verify-and-book; reassign, refund, and complete bookings; career-path demand with CSV export; an audit log; and **Reset demo data** for before each presentation.
+
+All data lives in one Cloudflare D1 database, so every phone and laptop sees the same bookings.
+
+## What is simulated in the demo
+
+| Feature | In this demo | At launch |
+|---|---|---|
+| ₹30 payment | Simulated (tick "Fail payment" in the bottom bar to show a failure) | Razorpay checkout + webhook |
+| Mentor login code | Shown on screen | Sent on WhatsApp |
+| WhatsApp / email notifications | Shown as messages on screen | WhatsApp Cloud API + Brevo |
+| Admin login | Email + password | Email one-time code (see below) |
+
+## Deploy (about 15 minutes, all free)
+
+You need: a Cloudflare account, a GitHub account, and a Gemini API key from https://aistudio.google.com/apikey.
+Never share these passwords or keys with anyone. You paste them into Cloudflare yourself.
+
+1. **Put the code on GitHub.** Create a new repository (for example `mentor-demo`) and upload everything in this folder except `node_modules` and `.wrangler`.
+2. **Create the site.** In the Cloudflare dashboard go to *Workers & Pages → Create → Pages → Connect to Git*. Pick the repository and use:
+   - Framework preset: **None**
+   - Build command: *(leave empty)*
+   - Build output directory: **public**
+   Then click *Save and Deploy*.
+3. **Create the database.** Go to *Storage & Databases → D1 → Create*, and name it `mentor-demo-db`. The tables are created automatically on first use.
+4. **Connect the database.** Open the Pages project, then go to *Settings → Bindings → Add → D1 database*. Variable name: **DB**. Database: `mentor-demo-db`.
+5. **Add the settings.** In the Pages project, go to *Settings → Variables and Secrets* and add:
+   - `GEMINI_API_KEY`: your Gemini key (type: Secret)
+   - `ADMIN_EMAIL`: the admin's email
+   - `ADMIN_PASSWORD`: a strong password (type: Secret)
+   - optional `GEMINI_MODEL`: defaults to `gemini-3.1-flash-lite`, with automatic fallback to `gemini-flash-lite-latest`
+   - optional `DEMO_SHOW_OTP`: set to `false` to stop showing mentor login codes on screen
+6. **Redeploy.** Go to *Deployments → … → Retry deployment*, so the new settings take effect.
+7. Open `https://<your-project>.pages.dev`. The bottom bar should say **Live**. If it says **Demo**, the database binding from step 4 is missing.
+
+Every push to GitHub redeploys automatically.
+
+**Without GitHub:** on your laptop, run `npm install`, then `npx wrangler login`, then `npx wrangler pages deploy public --project-name mentor-demo`. Steps 3 to 6 stay the same.
+
+## Logins in the demo
+
+- **Admin:** `/#/admin`, using `ADMIN_EMAIL` and `ADMIN_PASSWORD`. If you set no password, the demo uses `admin@demo.in` / `Demo@2026` and shows that hint on the login page.
+- **Mentor:** `/#/mentor`. Pick a mentor from the list, then tap "Send code". The code appears on screen. Sample mentor numbers are +91 98765 43210 to +91 98765 43215.
+
+## Run locally
+
+```
+npm install
+npx wrangler pages dev public --d1=DB
+```
+
+Then open http://127.0.0.1:8788. If you open `public/index.html` without the server, or use `standalone.html`, it runs in **Demo** mode: the same features, with data kept in that browser only and no Gemini.
+
+## Files
+
+- `public/index.html`: the whole app (Vue 3, no build step)
+- `public/core.mjs`: the booking rules, logins, and Gemini call, shared by the server and the offline mode
+- `functions/api/[[path]].js`: the Cloudflare Pages Function that serves `/api/*`, backed by D1
+- `standalone.html`: a single-file offline copy, for sharing without hosting
+
+## Free limits that matter
+
+Cloudflare Pages has unlimited bandwidth. Functions allow 100,000 requests a day. D1 allows 5 GB of storage and 5 million row reads a day. The Gemini free tier is limited per day, so the guide is capped at 40 questions per visitor per day. If Gemini is unavailable, the guide falls back to built-in answers. On the free tier, Google may use prompts to improve its products, so don't type real personal data into the guide.

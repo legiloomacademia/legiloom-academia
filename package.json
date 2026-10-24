@@ -1,0 +1,14 @@
+{
+  "name": "mentor-demo",
+  "version": "1.0.0",
+  "description": "Mentor booking demo on Cloudflare Pages + D1 + Gemini",
+  "scripts": {
+    "dev": "wrangler pages dev public --d1=DB",
+    "deploy": "wrangler pages deploy public --project-name mentor-demo"
+  },
+  "license": "ISC",
+  "devDependencies": {
+    "wrangler": "^3.114.17"
+  },
+  "private": true
+}

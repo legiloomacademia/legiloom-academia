@@ -1,0 +1,44 @@
+// Cloudflare Pages Function: every /api/* request lands here.
+// Needs a D1 binding named DB. Optional secrets: GEMINI_API_KEY, GEMINI_MODEL,
+// ADMIN_EMAIL, ADMIN_PASSWORD, DEMO_SHOW_OTP ("false" hides demo codes).
+import { createCore, geminiClient } from '../../public/core.mjs';
+
+let ready = false;
+function d1Store(db) {
+  return {
+    async init() {
+      if (ready) return;
+      await db.prepare('CREATE TABLE IF NOT EXISTS docs (tbl TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (tbl, id))').run();
+      ready = true;
+    },
+    async all(tbl) { const r = await db.prepare('SELECT data FROM docs WHERE tbl = ?').bind(tbl).all(); return (r.results || []).map(x => JSON.parse(x.data)); },
+    async get(tbl, id) { const r = await db.prepare('SELECT data FROM docs WHERE tbl = ? AND id = ?').bind(tbl, id).first(); return r ? JSON.parse(r.data) : null; },
+    async put(tbl, id, obj) { await db.prepare('INSERT INTO docs (tbl, id, data) VALUES (?, ?, ?) ON CONFLICT(tbl, id) DO UPDATE SET data = excluded.data').bind(tbl, id, JSON.stringify(obj)).run(); },
+    async del(tbl, id) { await db.prepare('DELETE FROM docs WHERE tbl = ? AND id = ?').bind(tbl, id).run(); },
+    async clear() { await db.prepare('DELETE FROM docs').run(); }
+  };
+}
+
+const HEADERS = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
+
+export async function onRequest({ request, env }) {
+  const url = new URL(request.url);
+  if (!env.DB) {
+    return new Response(JSON.stringify({ ok: false, db: false, error: 'Database not connected: add a D1 binding named DB in Cloudflare Pages settings.' }), { status: url.pathname === '/api/health' ? 200 : 503, headers: HEADERS });
+  }
+  if (request.method !== 'GET' && request.method !== 'POST' && request.method !== 'PUT') return new Response('Method not allowed', { status: 405 });
+  if (request.method !== 'GET') {
+    const origin = request.headers.get('origin');
+    if (origin && new URL(origin).host !== url.host) return new Response(JSON.stringify({ error: 'Cross-site request blocked' }), { status: 403, headers: HEADERS });
+  }
+  const store = d1Store(env.DB); await store.init();
+  const core = createCore({ store, env, ai: geminiClient(env.GEMINI_API_KEY, env.GEMINI_MODEL) });
+  let body = {};
+  if (request.method === 'GET') url.searchParams.forEach((v, k) => { body[k] = v; });
+  else { try { body = await request.json(); } catch (e) { body = {}; } }
+  const auth = request.headers.get('authorization') || '';
+  const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
+  const ip = request.headers.get('cf-connecting-ip') || '';
+  const r = await core.handle(request.method, url.pathname, body, token, ip);
+  return new Response(JSON.stringify(r.data), { status: r.status, headers: HEADERS });
+}

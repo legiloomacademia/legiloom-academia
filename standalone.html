@@ -1,0 +1,1288 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Mentor Booking Demo</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 36 36%22%3E%3Ccircle cx=%2218%22 cy=%2218%22 r=%2217%22 fill=%22%230B6CAD%22/%3E%3C/svg%3E">
+<meta name="description" content="Book a one-on-one session with a law career mentor.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#0E2A3F;--ink2:#24445C;--mut:#4A6478;--soft:#3D5A70;--acc:#0B6CAD;--acc2:#084F80;--bg2:#F2F9FE;--line:#DCEEFA;--line2:#CFE6F5}
+html,body{margin:0;background:#FFFFFF;color:var(--ink);font-family:'Nunito',system-ui,sans-serif;overflow-x:hidden}
+body{padding-bottom:76px}
+[v-cloak]{display:none}
+a{color:var(--acc)}a:hover{color:var(--acc2)}
+.disp{font-family:'Baloo 2','Nunito',sans-serif}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
+@keyframes ring{0%{transform:scale(.92);opacity:.65}100%{transform:scale(1.32);opacity:0}}
+@keyframes wave{0%,100%{transform:rotate(0deg)}50%{transform:rotate(-22deg)}}
+@keyframes pop{from{opacity:0;transform:translateY(14px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.35}}
+@keyframes spin{to{transform:rotate(360deg)}}
+.bob{animation:bob 3.2s ease-in-out infinite}.ring{animation:ring 2.2s ease-out infinite}.ring2{animation:ring 2.2s ease-out 1.1s infinite}
+.wave{transform-origin:236px 196px;animation:wave 1.6s ease-in-out infinite}.pop{animation:pop .45s ease-out both}
+.dots span{animation:blink 1s infinite}.dots span:nth-child(2){animation-delay:.2s}.dots span:nth-child(3){animation-delay:.4s}
+.spin{animation:spin .9s linear infinite}
+@media (prefers-reduced-motion: reduce){.bob,.ring,.ring2,.wave,.pop,.dots span,.spin{animation:none}}
+.wrap{max-width:1200px;margin:0 auto;padding-left:24px;padding-right:24px}
+@media (max-width:560px){.wrap{padding-left:16px;padding-right:16px}}
+.mentor-btn{cursor:pointer;background:none;border:0;padding:0;font:inherit;color:inherit}
+.mentor-btn:hover .fig{transform:scale(1.035)}.mentor-btn:focus-visible{outline:3px solid var(--acc);outline-offset:6px;border-radius:24px}
+.fig{transition:transform .25s ease}
+.path{display:flex;flex-direction:column;align-items:center;gap:10px;text-decoration:none;color:var(--ink);width:150px;padding:10px 4px 14px;border-radius:20px;transition:background .2s,transform .2s;cursor:pointer;background:none;border:0;font:inherit}
+.path:hover{background:var(--bg2);transform:translateY(-4px);color:var(--ink)}
+.path .disc{width:112px;height:112px;border-radius:50%;background:#DFF1FC;display:flex;align-items:center;justify-content:center;border:3px solid #FFFFFF;box-shadow:0 0 0 2px #BFE3F8}
+.path.soon .disc{background:#EEF3F7;box-shadow:0 0 0 2px #D5E0E8}.path.on .disc{box-shadow:0 0 0 4px var(--acc)}
+.pill{border:1.5px solid #BFE3F8;background:#FFFFFF;color:var(--ink);border-radius:999px;padding:10px 18px;font:700 15px 'Nunito',sans-serif;cursor:pointer;min-height:44px}
+.pill:hover{border-color:var(--acc)}.pill.on{background:var(--acc);border-color:var(--acc);color:#FFFFFF}
+.chip{border:1.5px solid var(--line2);background:#FFFFFF;color:var(--ink);border-radius:12px;padding:8px 6px;font:700 14px 'Nunito',sans-serif;cursor:pointer;min-height:44px;text-align:center}
+.chip:hover{border-color:var(--acc)}.chip.on{background:var(--acc);color:#FFFFFF;border-color:var(--acc)}
+.chip:disabled{background:#F3F5F7;color:#8C9AA6;border-color:#E3E8EC;cursor:not-allowed;text-decoration:line-through}
+.btn{border:0;border-radius:14px;padding:12px 22px;font:800 16px 'Nunito',sans-serif;line-height:1.2;cursor:pointer;min-height:48px;box-sizing:border-box;color:#FFFFFF;background:var(--acc);display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;white-space:nowrap;align-self:center;transition:filter .15s,transform .15s}
+.btn:hover{color:#FFFFFF;filter:brightness(1.08);transform:translateY(-1px)}
+.btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+.btn-ghost{border:1.5px solid var(--acc);background:#FFFFFF;color:var(--acc);border-radius:14px;padding:12px 18px;font:800 15px 'Nunito',sans-serif;cursor:pointer;min-height:44px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;align-self:center;line-height:1.2;box-sizing:border-box;white-space:nowrap}
+.btn-ghost:hover{background:var(--bg2);color:var(--acc2)}
+.btn-warn{border:1.5px solid #B45309;background:#FFFFFF;color:#9A3412;border-radius:12px;padding:10px 16px;font:800 14px 'Nunito',sans-serif;cursor:pointer;min-height:44px;line-height:1.2}
+.btn-warn:hover{background:#FFF7ED}
+.btn:focus-visible,.btn-ghost:focus-visible,.pill:focus-visible,.chip:focus-visible,.btn-warn:focus-visible{outline:3px solid #8ACDF3;outline-offset:2px}
+.fld{display:flex;flex-direction:column;gap:6px;font:700 14px 'Nunito',sans-serif;color:var(--ink2)}
+.fld input,.fld select,.fld textarea{font:400 15px 'Nunito',sans-serif;color:var(--ink);border:1.5px solid var(--line2);border-radius:12px;padding:11px 12px;background:#FFFFFF;min-height:44px;box-sizing:border-box;width:100%}
+.fld textarea{min-height:84px;resize:vertical}
+.fld input:focus,.fld select:focus,.fld textarea:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 3px #DFF1FC}
+.navlink{color:var(--ink2);text-decoration:none;font:700 15px 'Nunito',sans-serif;padding:10px 4px}.navlink:hover{color:var(--acc)}
+@media (max-width:760px){.navlink{display:none}}
+.badge{font-size:12px;font-weight:800;border-radius:999px;padding:4px 10px}.badge-on{color:#065F46;background:#ECFDF5}.badge-off{color:var(--mut);background:#EEF3F7}
+.card{background:#FFFFFF;border:1.5px solid var(--line);border-radius:22px}
+.mcard{transition:transform .2s,box-shadow .2s}.mcard:hover{transform:translateY(-3px);box-shadow:0 14px 30px -18px rgba(11,108,173,.45)}
+.err{margin:0;color:#9A3412;font-weight:700;font-size:14px}
+.okbox{display:flex;align-items:center;gap:12px;background:#ECFDF5;border-radius:16px;padding:16px;color:#065F46;font-weight:700}
+/* admin + mentor */
+.app-bg{background:var(--bg2);min-height:100vh}
+.tbl{border-collapse:collapse;width:100%;font-size:14px}
+.tbl th{text-align:left;font-weight:800;color:var(--ink2);background:var(--bg2);padding:11px 12px;white-space:nowrap}
+.tbl td{padding:11px 12px;border-top:1px solid #E6F3FC;vertical-align:top}
+.tbl tr.click{cursor:pointer}.tbl tr.click:hover td{background:#F7FBFE}.tbl tr.sel td{background:#E8F4FD}
+.tbl tr.alert td{background:#FFF7F5}
+.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
+.tag{font-size:12px;font-weight:800;border-radius:999px;padding:4px 9px;white-space:nowrap;display:inline-block}
+.t-ok{background:#ECFDF5;color:#065F46}.t-fail{background:#FEE2E2;color:#991B1B}.t-wait{background:#FEF3C7;color:#92400E}.t-info{background:#DFF1FC;color:#0B5A91}.t-grey{background:#EEF3F7;color:var(--ink2)}
+.toast{position:fixed;left:50%;top:20px;transform:translateX(-50%);background:var(--ink);color:#FFFFFF;padding:12px 18px;border-radius:12px;font-weight:700;font-size:14px;z-index:60;box-shadow:0 10px 30px -10px rgba(14,42,63,.6);max-width:calc(100vw - 48px)}
+.sm .btn{font-size:14px;padding:10px 16px;border-radius:12px;min-height:44px}
+.sm .btn-ghost{font-size:14px;padding:9px 14px;border-radius:12px}
+.contact{display:inline-flex;gap:6px;flex-wrap:nowrap;margin-top:6px}
+.tbl td.who{min-width:190px}
+@media (max-width:560px){.hide-sm{display:none}}
+.cbtn{display:inline-flex;align-items:center;gap:4px;font:800 12px 'Nunito',sans-serif;border-radius:999px;padding:5px 10px;text-decoration:none;border:1.5px solid #BFE3F8;color:#0B5A91;background:#FFFFFF;min-height:30px;box-sizing:border-box}
+.cbtn:hover{border-color:var(--acc);color:var(--acc2)}
+.cbtn.wa{border-color:#A7E3C0;color:#0B6B3A}.cbtn.wa:hover{border-color:#25A35A}
+.kv{display:grid;grid-template-columns:150px 1fr;gap:6px 12px;font-size:14px}
+.kv dt{color:var(--mut);font-weight:700}.kv dd{margin:0;color:var(--ink)}
+@media (max-width:520px){.kv{grid-template-columns:1fr}}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;background:#FFFFFF;border:1.5px solid #E6F3FC;border-radius:14px;padding:12px;font:400 14px 'Nunito',sans-serif;color:var(--ink);cursor:pointer;min-height:44px}
+.row:hover{border-color:#8ACDF3}.row.on{border-color:var(--acc);box-shadow:0 0 0 2px #DFF1FC}
+.grid-av{display:grid;grid-template-columns:56px repeat(6,minmax(0,1fr));gap:6px;font-size:13px;align-items:center}
+.cell{border:1.5px solid var(--line2);background:#FFFFFF;border-radius:8px;min-height:36px;cursor:pointer;font:700 12px 'Nunito',sans-serif;color:var(--mut)}
+.cell.on{background:var(--acc);border-color:var(--acc);color:#FFFFFF}
+.kpi{padding:16px;text-align:left;cursor:pointer;font:inherit;color:inherit}
+.login{max-width:440px;margin:0 auto;padding:56px 24px}
+.hint{background:#FFFBEB;border:1.5px dashed #F2C94C;border-radius:14px;padding:12px 14px;font-size:14px;color:#6B4E00;line-height:1.5}
+.mode{font:700 12px 'Nunito',sans-serif;border-radius:999px;padding:4px 10px}
+.mode.live{background:#ECFDF5;color:#065F46}.mode.local{background:#FEF3C7;color:#92400E}
+/* demo bar */
+.demo-bar{position:fixed;right:16px;bottom:16px;z-index:50;display:flex;gap:6px;background:var(--ink);padding:6px;border-radius:999px;box-shadow:0 10px 30px -12px rgba(14,42,63,.6);font:700 13px 'Nunito',sans-serif}
+.demo-bar a,.demo-bar label{color:#DCEAF4;text-decoration:none;padding:8px 12px;border-radius:999px;display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.demo-bar a.on{background:var(--acc);color:#FFFFFF}
+@media (max-width:560px){.demo-bar{left:8px;right:8px;bottom:8px;justify-content:center;font-size:12px}.demo-bar a,.demo-bar label{padding:7px 8px}body{padding-bottom:64px}}
+</style>
+</head>
+<body>
+<div id="app" v-cloak>
+
+<div v-if="toast" class="toast" role="status">{{ toast }}</div>
+
+<!-- ===================== STUDENT SITE ===================== -->
+<div v-if="screen==='main'">
+<header style="position:relative;z-index:2;background:#FFFFFF;border-bottom:1px solid #E6F3FC;">
+  <div class="wrap" style="padding-top:14px;padding-bottom:14px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
+    <a href="#top" style="display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink);">
+      <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="17" fill="#0B6CAD"></circle><path d="M10 22c3-7 13-7 16 0" stroke="#FFFFFF" stroke-width="2.6" fill="none" stroke-linecap="round"></path><circle cx="18" cy="13" r="4" fill="#FFFFFF"></circle></svg>
+      <span class="disp" style="font-size:22px;font-weight:800;">{{ brand }}</span>
+    </a>
+    <nav aria-label="Main" style="display:flex;flex-wrap:wrap;align-items:center;gap:18px;">
+      <a class="navlink" href="#ask">Ask AI</a>
+      <a class="navlink" href="#book">Book my mentor</a>
+      <a class="navlink" href="#track">Track booking</a>
+      <a class="navlink" href="#feedback">Feedback</a>
+      <a class="btn-ghost" href="#/mentor">Mentor login</a>
+    </nav>
+  </div>
+</header>
+
+<section id="top" style="background:var(--bg2);position:relative;overflow:hidden;">
+  <svg aria-hidden="true" width="100%" height="100%" style="position:absolute;inset:0;pointer-events:none;" preserveAspectRatio="none" viewBox="0 0 1440 720"><circle cx="1320" cy="90" r="160" fill="#DFF1FC"></circle><circle cx="80" cy="640" r="120" fill="#E8F6FE"></circle><path d="M0 690 C 360 640, 1080 740, 1440 680 L1440 720 L0 720 Z" fill="#FFFFFF"></path></svg>
+  <div class="wrap" style="position:relative;padding-top:64px;padding-bottom:84px;display:flex;flex-wrap:wrap;align-items:center;gap:40px;">
+    <div style="flex:1 1 460px;min-width:0;display:flex;flex-direction:column;gap:20px;">
+      <span style="align-self:flex-start;background:#FFFFFF;border:1.5px solid #BFE3F8;border-radius:999px;padding:8px 16px;font-weight:800;font-size:14px;color:var(--acc);">What brings you here today?</span>
+      <h1 class="disp" style="margin:0;font-size:clamp(38px,5.4vw,68px);line-height:1.02;font-weight:800;">Stuck between paths? <span style="color:var(--acc);">Talk to someone who's walked one.</span></h1>
+      <p style="margin:0;font-size:19px;line-height:1.55;color:var(--soft);max-width:520px;">Judiciary, litigation, CS or still unsure: pick a path, book a one-on-one call with a mentor, and clear your confusion this week. Your first session is free.</p>
+      <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;">
+        <a class="btn" href="#paths" @click="showPaths=true">Choose your career path <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></a>
+        <a class="btn-ghost" href="#ask">Not sure? Ask our AI guide</a>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:22px;font-size:14px;font-weight:700;color:var(--soft);">
+        <span v-for="t in ['First session free','Only ₹30 to reserve a slot','Confirmed on WhatsApp in 24h']" style="display:inline-flex;align-items:center;gap:6px;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0B6CAD" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12l4 4 10-10"></path></svg>{{ t }}</span>
+      </div>
+    </div>
+    <div style="flex:1 1 340px;display:flex;justify-content:center;">
+      <button class="mentor-btn" type="button" @click="openPaths" aria-label="I'm your mentor. Tap to choose a career path" style="position:relative;width:380px;max-width:100%;">
+        <div class="bob" style="position:relative;">
+          <div aria-hidden="true" class="ring" style="position:absolute;left:50%;top:52%;width:300px;height:300px;margin:-150px 0 0 -150px;border-radius:50%;border:3px solid #8ACDF3;"></div>
+          <div aria-hidden="true" class="ring2" style="position:absolute;left:50%;top:52%;width:300px;height:300px;margin:-150px 0 0 -150px;border-radius:50%;border:3px solid #8ACDF3;"></div>
+          <svg class="fig" viewBox="0 0 380 400" width="100%" aria-hidden="true" style="display:block;position:relative;">
+            <rect x="20" y="10" width="232" height="78" rx="22" fill="#FFFFFF" stroke="#BFE3F8" stroke-width="2"></rect>
+            <path d="M150 86 l18 22 l6 -22 z" fill="#FFFFFF" stroke="#BFE3F8" stroke-width="2" stroke-linejoin="round"></path>
+            <rect x="150" y="80" width="26" height="8" fill="#FFFFFF"></rect>
+            <text x="136" y="44" text-anchor="middle" font-family="Baloo 2, sans-serif" font-weight="800" font-size="22" fill="#0E2A3F">Hi! I'm your mentor.</text>
+            <text x="136" y="70" text-anchor="middle" font-family="Nunito, sans-serif" font-weight="700" font-size="16" fill="#0B6CAD">I'll guide you. Tap me!</text>
+            <circle cx="190" cy="250" r="138" fill="#DFF1FC"></circle>
+            <path d="M92 388 C 96 300, 140 282, 190 282 C 240 282, 284 300, 288 388 Z" fill="#0B6CAD"></path>
+            <path d="M168 284 L190 330 L212 284 Z" fill="#FFFFFF"></path>
+            <path d="M184 300 l6 -6 l6 6 l-6 40 z" fill="#0E2A3F"></path>
+            <rect x="110" y="320" width="70" height="52" rx="6" fill="#FFFFFF" stroke="#0E2A3F" stroke-width="3"></rect>
+            <path d="M145 320 v52" stroke="#0E2A3F" stroke-width="3"></path>
+            <path d="M120 334 h16 M120 346 h16 M154 334 h16 M154 346 h16" stroke="#8ACDF3" stroke-width="3" stroke-linecap="round"></path>
+            <g class="wave"><path d="M262 300 C 282 270, 288 238, 284 214" stroke="#0B6CAD" stroke-width="26" stroke-linecap="round" fill="none"></path><circle cx="284" cy="204" r="17" fill="#F4C7A1" stroke="#0E2A3F" stroke-width="3"></circle></g>
+            <rect x="176" y="250" width="28" height="30" rx="8" fill="#F4C7A1"></rect>
+            <circle cx="190" cy="206" r="62" fill="#F4C7A1" stroke="#0E2A3F" stroke-width="3"></circle>
+            <path d="M128 196 C 126 150, 160 132, 194 134 C 232 136, 258 160, 252 200 C 236 178, 214 166, 190 168 C 164 170, 146 180, 128 196 Z" fill="#0E2A3F"></path>
+            <circle cx="166" cy="210" r="17" fill="#FFFFFF" fill-opacity=".55" stroke="#0E2A3F" stroke-width="3.5"></circle>
+            <circle cx="214" cy="210" r="17" fill="#FFFFFF" fill-opacity=".55" stroke="#0E2A3F" stroke-width="3.5"></circle>
+            <path d="M183 210 h14" stroke="#0E2A3F" stroke-width="3.5"></path>
+            <circle cx="168" cy="211" r="4.5" fill="#0E2A3F"></circle><circle cx="216" cy="211" r="4.5" fill="#0E2A3F"></circle>
+            <path d="M172 240 C 182 252, 198 252, 208 240" stroke="#0E2A3F" stroke-width="3.5" stroke-linecap="round" fill="none"></path>
+            <circle cx="146" cy="234" r="7" fill="#F2A48A" opacity=".6"></circle><circle cx="234" cy="234" r="7" fill="#F2A48A" opacity=".6"></circle>
+          </svg>
+        </div>
+        <span style="display:inline-flex;align-items:center;gap:8px;margin-top:6px;background:var(--acc);color:#FFFFFF;border-radius:999px;padding:10px 20px;font:800 16px 'Nunito',sans-serif;box-shadow:0 10px 24px -12px rgba(11,108,173,.8);">Tap to meet your mentor</span>
+      </button>
+    </div>
+  </div>
+</section>
+
+<section id="paths" style="background:#FFFFFF;">
+  <div class="wrap" style="padding-top:24px;padding-bottom:56px;">
+    <div v-if="showPaths" class="pop" style="display:flex;flex-direction:column;gap:28px;align-items:center;">
+      <div style="text-align:center;display:flex;flex-direction:column;gap:8px;">
+        <h2 class="disp" style="margin:0;font-size:clamp(30px,4vw,40px);font-weight:800;">Where do you want to go?</h2>
+        <p style="margin:0;font-size:17px;color:var(--soft);">Tap a path to see its mentors. Greyed ones are coming soon; tell us you want them.</p>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:14px 18px;">
+        <button v-for="p in paths" type="button" :class="['path', p.avail?'':'soon', p.avail && cat===p.id ? 'on':'']" @click="pickPath(p)">
+          <span class="disc" v-html="icon(p.id)"></span>
+          <span class="disp" style="font-size:18px;font-weight:800;text-align:center;line-height:1.15;">{{ p.name }}</span>
+          <span style="font-size:13px;color:var(--mut);text-align:center;line-height:1.3;">{{ p.blurb }}</span>
+          <span :class="p.avail ? 'badge badge-on' : 'badge badge-off'">{{ p.avail ? 'Mentors available' : 'Coming soon' }}</span>
+        </button>
+      </div>
+    </div>
+    <p v-else style="margin:0;text-align:center;color:var(--mut);font-size:15px;">Tap the mentor above to see career paths.</p>
+  </div>
+</section>
+
+<section id="ask" style="background:var(--bg2);">
+  <div style="max-width:980px;margin:0 auto;padding:72px 24px;display:flex;flex-direction:column;gap:22px;box-sizing:border-box;">
+    <div style="display:flex;flex-direction:column;gap:8px;text-align:center;">
+      <span style="align-self:center;font-weight:800;font-size:14px;color:var(--acc);letter-spacing:.04em;text-transform:uppercase;">Not sure where you fit?</span>
+      <h2 class="disp" style="margin:0;font-size:clamp(30px,4vw,40px);font-weight:800;">Tell our AI guide what's on your mind</h2>
+      <p style="margin:0;font-size:17px;color:var(--soft);">Type your doubt in your own words. We'll suggest a direction and the right kind of mentor.</p>
+    </div>
+    <div class="card" style="padding:18px;display:flex;flex-direction:column;gap:12px;box-shadow:0 18px 40px -28px rgba(11,108,173,.55);">
+      <label for="q" style="font-weight:800;font-size:14px;color:var(--ink2);">Your question</label>
+      <textarea id="q" v-model="query" maxlength="800" placeholder="e.g. I'm in 3rd year LLB and confused between judiciary prep and starting litigation…" style="font:400 17px 'Nunito',sans-serif;color:var(--ink);border:1.5px solid var(--line2);border-radius:14px;padding:14px;min-height:96px;resize:vertical;box-sizing:border-box;width:100%;"></textarea>
+      <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;">
+        <div style="display:flex;flex-wrap:wrap;gap:8px;">
+          <button v-for="ex in examples" type="button" class="pill" @click="query=ex.q" style="font-size:13px;padding:8px 14px;">{{ ex.label }}</button>
+        </div>
+        <button type="button" class="btn" @click="analyse" :disabled="thinking">Get suggestion</button>
+      </div>
+      <p v-if="aiErr" class="err">{{ aiErr }}</p>
+    </div>
+    <div v-if="thinking" class="card pop" style="padding:22px;display:flex;align-items:center;gap:12px;font-weight:700;color:var(--ink2);">
+      <svg class="spin" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B6CAD" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 1-9 9"></path></svg>
+      Reading your question<span class="dots"><span>.</span><span>.</span><span>.</span></span>
+    </div>
+    <div v-if="ai && !thinking" class="card pop" style="padding:26px;display:flex;flex-direction:column;gap:16px;">
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;">
+        <span style="background:#DFF1FC;color:#0B5A91;border-radius:999px;padding:6px 12px;font-weight:800;font-size:13px;">{{ ai.source==='gemini' ? 'AI suggestion · Gemini' : 'AI suggestion' }}</span>
+        <span style="font-size:14px;color:var(--mut);">This falls under</span>
+        <span class="disp" style="font-size:22px;font-weight:800;">{{ ai.name }}</span>
+        <span :class="ai.avail ? 'badge badge-on' : 'badge badge-off'">{{ ai.avail ? 'Available on our platform' : 'Not available yet' }}</span>
+      </div>
+      <p style="margin:0;font-size:17px;line-height:1.6;color:var(--ink2);white-space:pre-line;">{{ ai.answer }}</p>
+      <div v-if="ai.avail" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;">
+        <a class="btn" href="#book" @click="selectCat(ai.category)">See {{ ai.name }} mentors</a>
+        <span style="font-size:14px;color:var(--mut);">Good news: we have mentors for this.</span>
+      </div>
+      <div v-else style="border-top:1.5px dashed var(--line2);padding-top:18px;display:flex;flex-direction:column;gap:14px;">
+        <template v-if="!interestSent">
+          <div>
+            <h3 class="disp" style="margin:0;font-size:22px;font-weight:800;">We don't have {{ ai.name }} mentors yet. Want us to add them?</h3>
+            <p style="margin:4px 0 0;color:var(--mut);font-size:15px;">Tell us what you'd need. If enough students ask, we'll bring mentors on and message you first.</p>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;">
+            <label class="fld">Career path you need<input type="text" :value="ai.name" readonly></label>
+            <label class="fld">What would you pay per session?<select v-model="interest.price"><option>₹99</option><option>₹199</option><option>₹299</option><option>₹499 or more</option><option>Only if free</option></select></label>
+            <label class="fld">Email<input type="email" v-model="interest.email" placeholder="you@college.edu" autocomplete="email"></label>
+            <label class="fld">Mobile (WhatsApp)<input type="tel" v-model="interest.phone" placeholder="98765 43210" autocomplete="tel" inputmode="numeric"></label>
+          </div>
+          <label class="fld">Anything specific you want covered?<textarea v-model="interest.note" placeholder="Optional"></textarea></label>
+          <p v-if="interestErr" class="err">{{ interestErr }}</p>
+          <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;">
+            <span style="font-size:13px;color:var(--mut);">One request per mobile number</span>
+            <button type="button" class="btn" @click="sendInterest">Send my request</button>
+          </div>
+        </template>
+        <div v-else class="okbox pop">Thanks, request saved. We'll message you when {{ ai.name }} mentors join.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="book" style="background:#FFFFFF;">
+  <div class="wrap" style="padding-top:72px;padding-bottom:72px;display:flex;flex-direction:column;gap:24px;">
+    <div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px;">
+      <div style="display:flex;flex-direction:column;gap:6px;">
+        <span style="font-weight:800;font-size:14px;color:var(--acc);letter-spacing:.04em;text-transform:uppercase;">Book my mentor</span>
+        <h2 class="disp" style="margin:0;font-size:clamp(30px,4vw,40px);font-weight:800;">Already know what you need? Pick a mentor.</h2>
+      </div>
+      <span style="font-size:14px;color:var(--mut);">Sample profiles</span>
+    </div>
+    <div role="tablist" aria-label="Career path" style="display:flex;flex-wrap:wrap;gap:10px;">
+      <button v-for="p in paths.filter(x=>x.avail)" type="button" role="tab" :aria-selected="cat===p.id" :class="['pill', cat===p.id?'on':'']" @click="selectCat(p.id)">{{ p.name }}</button>
+    </div>
+
+    <div v-if="!sel" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr));gap:18px;">
+      <article v-for="m in mentors.filter(x=>x.cat===cat)" class="card mcard" style="padding:20px;display:flex;flex-direction:column;gap:14px;">
+        <div style="display:flex;gap:14px;align-items:center;">
+          <div aria-hidden="true" class="disp" style="width:64px;height:64px;border-radius:50%;background:#DFF1FC;color:#0B5A91;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800;flex:0 0 auto;border:3px solid #FFFFFF;box-shadow:0 0 0 2px #BFE3F8;">{{ initials(m.name) }}</div>
+          <div style="display:flex;flex-direction:column;gap:2px;min-width:0;">
+            <h3 class="disp" style="margin:0;font-size:21px;font-weight:800;line-height:1.15;">{{ m.name }}</h3>
+            <span style="font-size:14px;color:var(--soft);">{{ m.role }}</span>
+          </div>
+        </div>
+        <p style="margin:0;font-size:15px;line-height:1.5;color:var(--ink2);">{{ m.about }}</p>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;font-size:13px;font-weight:700;">
+          <span v-for="t in [m.exp, m.langs, '30-min call']" style="background:var(--bg2);border-radius:999px;padding:6px 10px;color:var(--ink2);">{{ t }}</span>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid #E6F3FC;padding-top:14px;">
+          <span style="font-size:14px;color:var(--soft);"><b style="color:var(--ink);">Free session</b> · ₹30 booking fee</span>
+          <button type="button" class="btn" @click="pickMentor(m)" style="padding:12px 18px;">Book</button>
+        </div>
+      </article>
+    </div>
+
+    <div v-else class="card pop" style="padding:24px;display:flex;flex-direction:column;gap:22px;box-shadow:0 24px 60px -36px rgba(11,108,173,.6);">
+      <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
+        <div style="display:flex;gap:14px;align-items:center;">
+          <div aria-hidden="true" class="disp" style="width:56px;height:56px;border-radius:50%;background:#DFF1FC;color:#0B5A91;display:flex;align-items:center;justify-content:center;font-size:21px;font-weight:800;">{{ initials(sel.name) }}</div>
+          <div><div style="font-size:13px;color:var(--mut);font-weight:700;">Booking a free session with</div><div class="disp" style="font-size:22px;font-weight:800;">{{ sel.name }}</div></div>
+        </div>
+        <button type="button" class="btn-ghost" @click="backToList">← Choose another mentor</button>
+      </div>
+
+      <template v-if="step==='form'">
+        <div style="display:flex;flex-wrap:wrap;gap:28px;">
+          <div style="flex:1 1 360px;min-width:0;display:flex;flex-direction:column;gap:14px;">
+            <h3 class="disp" style="margin:0;font-size:20px;font-weight:800;">1. Pick a date and time</h3>
+            <p style="margin:0;font-size:14px;color:var(--mut);">Slots open from 24 hours after now, because your mentor confirms within 24 hours. Times are in IST.</p>
+            <p v-if="!days.length" style="margin:0;color:var(--mut);">Loading slots…</p>
+            <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;">
+              <button v-for="(d,i) in days" type="button" :class="['chip', dayIdx===i?'on':'']" @click="dayIdx=i;slot=null"><span style="display:block;font-size:12px;font-weight:700;opacity:.8;">{{ i===0 ? 'Tomorrow' : d.dow }}</span>{{ d.label }}</button>
+            </div>
+            <div v-if="days[dayIdx]" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;">
+              <button v-for="s in days[dayIdx].slots" type="button" :class="['chip', slot===s.key?'on':'']" :disabled="s.state!=='open'" :aria-label="s.label + (s.state!=='open' ? ' unavailable' : '')" :title="slotTitle(s.state)" @click="slot=s.key">{{ s.label }}</button>
+            </div>
+            <span style="font-size:13px;color:var(--mut);">Crossed-out slots are taken, outside the mentor's hours, or less than 24 hours away.</span>
+          </div>
+          <div style="flex:1 1 420px;min-width:0;display:flex;flex-direction:column;gap:14px;">
+            <h3 class="disp" style="margin:0;font-size:20px;font-weight:800;">2. Tell your mentor about you</h3>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;">
+              <label class="fld">Full name *<input type="text" v-model="f.name" autocomplete="name"></label>
+              <label class="fld">Mobile (WhatsApp) *<input type="tel" v-model="f.phone" autocomplete="tel" inputmode="numeric" placeholder="98765 43210"></label>
+              <label class="fld">Email<input type="email" v-model="f.email" autocomplete="email"></label>
+              <label class="fld">College<input type="text" v-model="f.college"></label>
+              <label class="fld">Degree<select v-model="f.degree"><option>BA LLB</option><option>BBA LLB</option><option>B.Com LLB</option><option>LLB (3-year)</option><option>LLM</option><option>Other</option></select></label>
+              <label class="fld">Current semester<select v-model="f.sem"><option v-for="n in ['1','2','3','4','5','6','7','8','9','10','Graduated']">{{ n }}</option></select></label>
+              <label class="fld">Language for the call<select v-model="f.lang"><option>English</option><option>Hindi</option><option>Marathi</option><option>Other</option></select></label>
+            </div>
+            <label class="fld">Your doubt in brief<textarea v-model="f.doubt" placeholder="What do you want to walk away knowing?"></textarea></label>
+            <label class="fld">Current challenges or a specific topic<textarea v-model="f.challenge" placeholder="e.g. can't decide which state judiciary to target"></textarea></label>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:14px;border-top:1.5px dashed var(--line2);padding-top:18px;">
+          <label style="display:flex;gap:12px;align-items:flex-start;font-size:14px;line-height:1.5;color:var(--ink2);cursor:pointer;">
+            <input type="checkbox" v-model="agree" style="width:20px;height:20px;margin-top:2px;accent-color:#0B6CAD;flex:0 0 auto;">
+            <span>I agree my details are used only to run this session. They are shared with my mentor and never sold or given to anyone else. My mentor's number is shared with me just before the session; until then, I can reach the organisation on its helpline.</span>
+          </label>
+          <p v-if="bookErr" class="err">{{ bookErr }}</p>
+          <div style="display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;">
+            <div style="font-size:15px;color:var(--ink2);"><b>{{ slot ? slotText(slot) : 'Pick a slot' }}</b><div style="font-size:13px;color:var(--mut);">Session free · ₹30 booking fee (keeps mentors' time safe)</div></div>
+            <button type="button" class="btn" :disabled="!slot || !agree" @click="pay">Pay ₹30 &amp; request slot</button>
+          </div>
+        </div>
+      </template>
+
+      <div v-if="step==='paying'" style="display:flex;align-items:center;gap:14px;padding:30px;justify-content:center;font-weight:800;color:var(--ink2);font-size:18px;">
+        <svg class="spin" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#0B6CAD" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 1-9 9"></path></svg>
+        Opening UPI / card checkout…
+      </div>
+
+      <div v-if="step==='failed'" class="pop" style="display:flex;flex-direction:column;gap:12px;background:#FFF7ED;border-radius:18px;padding:22px;color:#7C2D12;">
+        <h3 class="disp" style="margin:0;font-size:22px;font-weight:800;">Payment didn't go through. Your slot is not booked.</h3>
+        <p style="margin:0;font-size:15px;line-height:1.55;">No booking was made. If money left your account anyway, it usually returns automatically. Our team can see this attempt (reference <b>{{ last && last.id }}</b>) and may call you on the number you gave to help. Helpline: {{ helpline }}.</p>
+        <div><button type="button" class="btn" @click="step='form'" style="background:#B45309;">Try again</button></div>
+      </div>
+
+      <div v-if="step==='done'" class="pop" style="display:flex;flex-wrap:wrap;gap:28px;align-items:center;">
+        <svg width="140" height="140" viewBox="0 0 150 150" aria-hidden="true" style="flex:0 0 auto;"><circle cx="75" cy="75" r="70" fill="#DFF1FC"></circle><circle cx="75" cy="75" r="46" fill="#0B6CAD"></circle><path d="M54 76 l14 14 l28 -30" stroke="#FFFFFF" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" fill="none"></path></svg>
+        <div style="flex:1 1 380px;display:flex;flex-direction:column;gap:14px;">
+          <h3 class="disp" style="margin:0;font-size:28px;font-weight:800;">Paid! Your request is with {{ sel.name }}.</h3>
+          <ol style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:10px;font-size:15px;color:var(--ink2);">
+            <li style="display:flex;gap:10px;"><b style="color:#047857;">✓</b><span>₹30 received · {{ last && last.slotLabel }} · Booking ID <b>{{ last && last.id }}</b></span></li>
+            <li style="display:flex;gap:10px;"><b style="color:var(--acc);">●</b><span>Your mentor confirms within 24 hours. You'll get it on WhatsApp and email.</span></li>
+            <li style="display:flex;gap:10px;"><b style="color:var(--acc);">●</b><span>If they can't make it, you'll get new slots to pick from, at no extra cost.</span></li>
+          </ol>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;"><a class="btn-ghost" href="#track" @click="track.id=last.id;track.phone=f.phone;lookup()">Track this booking</a><button type="button" class="btn-ghost" @click="backToList">Book another session</button></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="how" style="background:var(--bg2);">
+  <div class="wrap" style="padding-top:64px;padding-bottom:64px;display:flex;flex-direction:column;gap:26px;">
+    <h2 class="disp" style="margin:0;font-size:36px;font-weight:800;text-align:center;">How it works</h2>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px;">
+      <div v-for="(s,i) in howSteps" class="card" style="padding:22px;display:flex;flex-direction:column;gap:10px;">
+        <span class="disp" style="width:44px;height:44px;border-radius:50%;background:var(--acc);color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:800;">{{ i+1 }}</span>
+        <h3 class="disp" style="margin:0;font-size:21px;font-weight:800;">{{ s[0] }}</h3>
+        <p style="margin:0;font-size:15px;line-height:1.5;color:var(--soft);">{{ s[1] }}</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="track" style="background:#FFFFFF;">
+  <div style="max-width:760px;margin:0 auto;padding:64px 24px;display:flex;flex-direction:column;gap:18px;box-sizing:border-box;">
+    <div style="text-align:center;display:flex;flex-direction:column;gap:6px;">
+      <h2 class="disp" style="margin:0;font-size:36px;font-weight:800;">Track your booking</h2>
+      <p style="margin:0;font-size:16px;color:var(--soft);">Enter your booking ID and the mobile number you booked with.</p>
+    </div>
+    <div class="card" style="padding:20px;display:flex;flex-direction:column;gap:14px;">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;">
+        <label class="fld">Booking ID<input type="text" v-model="track.id" placeholder="BK-1043"></label>
+        <label class="fld">Mobile<input type="tel" v-model="track.phone" inputmode="numeric" placeholder="98765 43210"></label>
+      </div>
+      <div><button type="button" class="btn" @click="lookup">Check status</button></div>
+      <p v-if="track.err" class="err">{{ track.err }}</p>
+      <div v-if="track.res" class="pop" style="background:var(--bg2);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:10px;">
+        <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;"><b class="disp" style="font-size:20px;">{{ track.res.id }}</b><span :class="studentStatus(track.res)[1]">{{ studentStatus(track.res)[0] }}</span></div>
+        <div style="font-size:15px;color:var(--ink2);">Mentor: <b>{{ track.res.mentor }}</b> · {{ track.res.slotLabel }}</div>
+        <template v-if="track.res.status==='repick'">
+          <p style="margin:0;font-size:15px;color:var(--ink2);">Your mentor can't make the original time and offered these slots. Pick one to confirm, at no extra cost:</p>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;"><button v-for="a in track.res.alts" type="button" class="chip" style="padding:8px 12px;" @click="pickAlt(a.key)">{{ a.label }}</button></div>
+        </template>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="feedback" style="background:var(--bg2);">
+  <div class="wrap" style="padding-top:72px;padding-bottom:72px;display:flex;flex-direction:column;gap:28px;">
+    <div style="text-align:center;display:flex;flex-direction:column;gap:4px;">
+      <h2 class="disp" style="margin:0;font-size:40px;font-weight:800;">What students say</h2>
+      <span style="font-size:14px;color:var(--mut);">Sample feedback; real reviews from booked sessions will replace these</span>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px;">
+      <figure v-for="r in reviews" class="card" style="margin:0;padding:22px;display:flex;flex-direction:column;gap:14px;">
+        <div :aria-label="r[0].length + ' out of 5'" role="img" style="color:var(--acc);font-size:18px;letter-spacing:2px;">{{ r[0] }}</div>
+        <blockquote style="margin:0;font-size:16px;line-height:1.55;color:var(--ink2);">"{{ r[1] }}"</blockquote>
+        <figcaption style="font-size:14px;color:var(--mut);"><b style="color:var(--ink);">[Student name]</b> · {{ r[2] }}</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<footer style="background:var(--ink);color:#DCEAF4;">
+  <div class="wrap" style="padding-top:34px;padding-bottom:34px;display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;font-size:14px;">
+    <span class="disp" style="font-size:20px;font-weight:800;color:#FFFFFF;">{{ brand }}</span>
+    <span>Helpline: {{ helpline }}</span>
+    <span>Your details are never sold or shared outside your session.</span>
+    <a href="#/admin" style="color:#8FB3CC;">Admin</a>
+  </div>
+</footer>
+</div>
+
+<!-- ===================== MENTOR PORTAL ===================== -->
+<div v-if="screen==='mentor'" class="app-bg sm">
+  <header style="background:#FFFFFF;border-bottom:1px solid #E6F3FC;">
+    <div class="wrap" style="padding-top:14px;padding-bottom:14px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
+      <a href="#top" style="display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink);">
+        <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="17" fill="#0B6CAD"></circle><path d="M10 22c3-7 13-7 16 0" stroke="#FFFFFF" stroke-width="2.6" fill="none" stroke-linecap="round"></path><circle cx="18" cy="13" r="4" fill="#FFFFFF"></circle></svg>
+        <span class="disp" style="font-size:20px;font-weight:800;">Mentor portal</span>
+      </a>
+      <div v-if="mtoken" style="display:flex;align-items:center;gap:12px;font-size:14px;color:var(--soft);flex-wrap:wrap;">
+        <span>Signed in as <b style="color:var(--ink);">{{ mName }}</b></span>
+        <button type="button" class="btn-ghost" @click="mLogout">Log out</button>
+      </div>
+    </div>
+  </header>
+
+  <main v-if="!mtoken" class="login">
+    <div class="card" style="padding:28px;display:flex;flex-direction:column;gap:16px;">
+      <h1 class="disp" style="margin:0;font-size:28px;font-weight:800;">Mentor login</h1>
+      <p style="margin:0;font-size:15px;color:var(--soft);">We'll send a one-time code to your WhatsApp. No password to remember.</p>
+      <label v-if="mAccounts.length" class="fld">Demo: log in as
+        <select v-model="mPhone"><option value="">Choose a mentor…</option><option v-for="a in mAccounts" :value="a.phone">{{ a.name }} ({{ a.phone }})</option></select>
+      </label>
+      <label class="fld">Mobile number<input type="tel" v-model="mPhone" inputmode="numeric" placeholder="98765 43210"></label>
+      <template v-if="mOtpSent">
+        <div v-if="mDemoCode" class="hint">Demo code: <b class="mono" style="font-size:16px;">{{ mDemoCode }}</b><br>On launch this code arrives on the mentor's WhatsApp instead of showing here.</div>
+        <label class="fld">6-digit code<input type="text" v-model="mCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></label>
+        <button type="button" class="btn" @click="mLogin">Verify &amp; log in</button>
+        <button type="button" class="btn-ghost" @click="mOtpSent=false;mCode=''">Use a different number</button>
+      </template>
+      <button v-else type="button" class="btn" @click="mSendOtp">Send code on WhatsApp</button>
+      <p v-if="mErr" class="err">{{ mErr }}</p>
+    </div>
+  </main>
+
+  <main v-else class="wrap" style="padding-top:28px;padding-bottom:48px;display:flex;flex-wrap:wrap;gap:24px;">
+    <section style="flex:999 1 600px;min-width:0;display:flex;flex-direction:column;gap:16px;">
+      <div role="tablist" aria-label="Mentor sections" style="display:flex;flex-wrap:wrap;gap:8px;">
+        <button type="button" role="tab" :class="['chip', mTab==='req'?'on':'']" style="padding:8px 14px;" @click="mTab='req'">Session requests</button>
+        <button type="button" role="tab" :class="['chip', mTab==='avail'?'on':'']" style="padding:8px 14px;" @click="mTab='avail'">My availability</button>
+      </div>
+
+      <template v-if="mTab==='req'">
+        <p v-if="!mBookings.length" class="card" style="margin:0;padding:22px;color:var(--mut);">No session requests yet. New paid bookings appear here automatically.</p>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <button v-for="r in mBookings" type="button" :class="['row', mCur && mCur.id===r.id ? 'on':'']" @click="mSel=r.id;mDeclining=false;mPicked=[]">
+            <span><b>{{ r.student }}</b> · {{ r.id }}<br><span style="color:var(--mut);font-size:13px;">{{ r.slotLabel }}</span></span>
+            <span :class="mTag(r)[1]">{{ mTag(r)[0] }}</span>
+          </button>
+        </div>
+        <article v-if="mCur" class="card" style="padding:22px;display:flex;flex-direction:column;gap:18px;">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
+            <div style="display:flex;flex-direction:column;gap:2px;">
+              <span class="disp" style="font-size:22px;font-weight:800;">{{ mCur.student }}</span>
+              <span style="font-size:14px;color:var(--soft);">Paid ₹30 · requested {{ mCur.slotLabel }}</span>
+            </div>
+            <span :class="mTag(mCur)[1]">{{ mTag(mCur)[0] }}</span>
+          </div>
+          <dl class="kv" style="margin:0;">
+            <dt>College</dt><dd>{{ mCur.college || '—' }}</dd>
+            <dt>Degree · semester</dt><dd>{{ mCur.degree }}</dd>
+            <dt>Call language</dt><dd>{{ mCur.lang }}</dd>
+            <dt>Doubt</dt><dd>{{ mCur.doubt || '—' }}</dd>
+            <dt>Challenges / topic</dt><dd>{{ mCur.challenge || '—' }}</dd>
+            <dt>Contact</dt><dd>{{ mCur.email || '—' }} · {{ mCur.phone }}</dd>
+          </dl>
+          <div v-if="mCur.status==='await' && !mDeclining" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;border-top:1.5px dashed var(--line2);padding-top:16px;">
+            <button type="button" class="btn" @click="mAction('accept')">Accept this slot</button>
+            <button type="button" class="btn-warn" @click="mDeclining=true;mPicked=[]">Can't make it: offer other slots</button>
+            <span style="font-size:13px;color:var(--mut);">Reply within 24 hours, or the admin team reassigns it.</span>
+          </div>
+          <div v-if="mCur.status==='await' && mDeclining" style="display:flex;flex-direction:column;gap:12px;border-top:1.5px dashed var(--line2);padding-top:16px;">
+            <h2 class="disp" style="margin:0;font-size:20px;font-weight:800;">Pick at least 2 slots you can do instead</h2>
+            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;">
+              <button v-for="a in mAltChoices" type="button" :class="['chip', mPicked.includes(a.key)?'on':'']" :aria-pressed="mPicked.includes(a.key)" @click="toggleAlt(a.key)">{{ a.label }}</button>
+            </div>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+              <button type="button" class="btn" :disabled="mPicked.length<2" @click="mAction('decline')">Send {{ mPicked.length }} new slots to student</button>
+              <button type="button" class="btn-ghost" @click="mDeclining=false">Cancel</button>
+            </div>
+          </div>
+          <div v-if="mCur.status==='confirmed'" style="display:flex;flex-direction:column;gap:10px;background:#ECFDF5;border-radius:14px;padding:16px;color:#065F46;">
+            <b>Confirmed. The student was notified on WhatsApp and email.</b>
+            <span style="font-size:14px;">Call them at the booked time. Your number is shared with the student 1 hour before.</span>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;">
+              <button type="button" class="btn" @click="mAction('done')">Mark session completed</button>
+              <button type="button" class="btn-ghost" @click="mAction('undo')">Undo</button>
+            </div>
+          </div>
+          <div v-if="mCur.status==='repick'" style="display:flex;flex-direction:column;gap:8px;background:var(--bg2);border-radius:14px;padding:16px;color:var(--ink2);">
+            <b>New slots sent. You'll be notified when the student picks one.</b>
+            <span style="font-size:14px;">Offered: {{ mCur.alts.map(a=>a.label).join(' · ') }}. Their ₹30 booking carries over.</span>
+          </div>
+          <div v-if="mCur.status==='done'" style="background:#EEF3F7;border-radius:14px;padding:16px;color:var(--ink2);font-weight:700;">Session completed. The student has been asked for feedback.</div>
+        </article>
+      </template>
+
+      <div v-if="mTab==='avail'" class="card" style="padding:22px;display:flex;flex-direction:column;gap:16px;">
+        <div>
+          <h2 class="disp" style="margin:0;font-size:24px;font-weight:800;">My weekly availability</h2>
+          <p style="margin:4px 0 0;font-size:14px;color:var(--soft);">Tap a time to open or close it. Students only see open slots at least 24 hours away. {{ mAvail.length }} slots open per week.</p>
+        </div>
+        <div style="overflow-x:auto;">
+          <div class="grid-av" style="min-width:520px;">
+            <span></span>
+            <span v-for="h in hours" style="text-align:center;font-weight:800;color:var(--ink2);">{{ hShort(h) }}</span>
+            <template v-for="d in [1,2,3,4,5,6,0]">
+              <span style="font-weight:800;color:var(--ink2);">{{ dows[d] }}</span>
+              <button v-for="h in hours" type="button" :class="['cell', mAvail.includes(d+'-'+h)?'on':'']" :aria-pressed="mAvail.includes(d+'-'+h)" :aria-label="dows[d]+' '+hShort(h)" @click="toggleAvail(d+'-'+h)">{{ mAvail.includes(d+'-'+h) ? 'Open' : '' }}</button>
+            </template>
+          </div>
+        </div>
+        <div><button type="button" class="btn" @click="saveAvail">Save availability</button></div>
+      </div>
+    </section>
+    <aside style="flex:1 1 280px;min-width:0;display:flex;flex-direction:column;gap:16px;">
+      <div class="card" style="padding:20px;display:flex;flex-direction:column;gap:12px;">
+        <h2 class="disp" style="margin:0;font-size:20px;font-weight:800;">Your sessions</h2>
+        <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center;">
+          <div><div class="disp" style="font-size:28px;font-weight:800;">{{ mBookings.filter(b=>b.status==='await').length }}</div><div style="font-size:12px;color:var(--mut);font-weight:700;">To reply</div></div>
+          <div><div class="disp" style="font-size:28px;font-weight:800;">{{ mBookings.filter(b=>b.status==='confirmed').length }}</div><div style="font-size:12px;color:var(--mut);font-weight:700;">Confirmed</div></div>
+          <div><div class="disp" style="font-size:28px;font-weight:800;">{{ mBookings.filter(b=>b.status==='done').length }}</div><div style="font-size:12px;color:var(--mut);font-weight:700;">Completed</div></div>
+        </div>
+      </div>
+      <div class="card" style="padding:20px;font-size:14px;color:var(--soft);line-height:1.5;">
+        <b style="color:var(--ink);">What you see:</b> name, college, degree, semester, language, doubt, topic, email and, after accepting, phone. You never see payment details.
+      </div>
+    </aside>
+  </main>
+</div>
+
+<!-- ===================== ADMIN ===================== -->
+<div v-if="screen==='admin'" class="app-bg sm">
+  <header style="background:var(--ink);color:#FFFFFF;">
+    <div style="max-width:1280px;margin:0 auto;padding:14px 24px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;box-sizing:border-box;">
+      <span class="disp" style="font-size:20px;font-weight:800;">{{ brand }} · Admin</span>
+      <div v-if="atoken" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+        <span class="hide-sm" style="font-size:13px;color:#CFE2EF;">Refreshes every 15 s</span>
+        <button type="button" class="btn-ghost" style="background:transparent;color:#FFFFFF;border-color:#5F7F96;" @click="aReset">{{ resetArmed ? 'Click again to reset' : 'Reset demo data' }}</button>
+        <button type="button" class="btn-ghost" style="background:transparent;color:#FFFFFF;border-color:#5F7F96;" @click="aLogout">Log out</button>
+      </div>
+    </div>
+  </header>
+
+  <main v-if="!atoken" class="login">
+    <div class="card" style="padding:28px;display:flex;flex-direction:column;gap:16px;">
+      <h1 class="disp" style="margin:0;font-size:28px;font-weight:800;">Admin login</h1>
+      <p style="margin:0;font-size:15px;color:var(--soft);">Only approved admin accounts can open this page.</p>
+      <div v-if="aHint.show" class="hint">Demo login: <b class="mono">{{ aHint.email }}</b> / <b class="mono">{{ aHint.password }}</b></div>
+      <label class="fld">Email<input type="email" v-model="aEmail" autocomplete="username"></label>
+      <label class="fld">Password<input type="password" v-model="aPass" autocomplete="current-password" @keyup.enter="aLogin"></label>
+      <button type="button" class="btn" @click="aLogin">Log in</button>
+      <p v-if="aErr" class="err">{{ aErr }}</p>
+    </div>
+  </main>
+
+  <main v-else style="max-width:1280px;margin:0 auto;padding:24px;display:flex;flex-direction:column;gap:20px;box-sizing:border-box;">
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;">
+      <button type="button" class="card kpi" @click="aTab='bookings';aFilter='all'"><div style="font-size:13px;color:var(--mut);font-weight:700;">Bookings</div><div class="disp" style="font-size:34px;font-weight:800;">{{ aBookings.length }}</div></button>
+      <button type="button" class="card kpi" @click="aTab='bookings';aFilter='paid'"><div style="font-size:13px;color:var(--mut);font-weight:700;">Payments captured</div><div class="disp" style="font-size:34px;font-weight:800;">{{ aPaid.length }} · ₹{{ aPaid.length*30 }}</div></button>
+      <button type="button" class="card kpi" @click="aTab='tx'"><div style="font-size:13px;color:var(--mut);font-weight:700;">Failed / pending: call these</div><div class="disp" style="font-size:34px;font-weight:800;color:#991B1B;">{{ aFailed.length }}</div></button>
+      <button type="button" class="card kpi" @click="aTab='bookings';aFilter='wait'"><div style="font-size:13px;color:var(--mut);font-weight:700;">Awaiting mentor reply</div><div class="disp" style="font-size:34px;font-weight:800;color:#92400E;">{{ aBookings.filter(b=>b.status==='await').length }}</div></button>
+    </div>
+
+    <div role="tablist" aria-label="Admin sections" style="display:flex;flex-wrap:wrap;gap:8px;">
+      <button v-for="t in [['bookings','Bookings'],['tx','Transactions'],['demand','Career paths requested']]" type="button" role="tab" :aria-selected="aTab===t[0]" :class="['pill', aTab===t[0]?'on':'']" @click="aTab=t[0]">{{ t[1] }}</button>
+    </div>
+
+    <template v-if="aTab==='bookings'">
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+        <span style="font-size:13px;font-weight:800;color:var(--ink2);">Filter:</span>
+        <button v-for="f in [['all','All'],['paid','Paid'],['fail','Failed / pending'],['wait','Awaiting mentor']]" type="button" :class="['pill', aFilter===f[0]?'on':'']" @click="aFilter=f[0]">{{ f[1] }}</button>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start;">
+        <div class="card" style="flex:999 1 640px;min-width:0;overflow-x:auto;">
+          <table class="tbl">
+            <thead><tr><th>Booking</th><th>Student &amp; mobile</th><th>Mentor</th><th>Slot</th><th>Payment</th><th>Status</th></tr></thead>
+            <tbody>
+              <tr v-for="b in aFiltered" :class="['click', aSel===b.id?'sel':'', isFail(b)?'alert':'']" @click="aSel=b.id;proof='';verified=false">
+                <td class="mono">{{ b.id }}<br><span style="color:var(--mut);">{{ b.created }}</span></td>
+                <td class="who"><b>{{ b.student }}</b><br><span class="mono">{{ b.phoneShown }}</span><br>
+                  <span class="contact" @click.stop><a class="cbtn" :href="'tel:+91'+b.phone">Call</a><a class="cbtn wa" :href="waLink(b)" target="_blank" rel="noopener">WhatsApp</a></span></td>
+                <td>{{ b.mentor }}</td>
+                <td>{{ b.status==='none' ? 'Requested ' + b.slotLabel : b.slotLabel }}</td>
+                <td><span :class="payTag(b.pay)[1]">{{ payTag(b.pay)[0] }}</span></td>
+                <td><span :class="statTag(b.status)[1]">{{ statTag(b.status)[0] }}</span></td>
+              </tr>
+            </tbody>
+          </table>
+          <p v-if="!aFiltered.length" style="margin:0;padding:18px;color:var(--mut);">No bookings match this filter.</p>
+        </div>
+        <div class="card" style="flex:1 1 320px;min-width:0;padding:18px;display:flex;flex-direction:column;gap:12px;">
+          <template v-if="aCur">
+            <h2 class="disp" style="margin:0;font-size:20px;font-weight:800;">{{ aCur.id }} · {{ aCur.student }}</h2>
+            <div style="background:var(--bg2);border-radius:12px;padding:12px;font-size:14px;line-height:1.6;">
+              <b>Contact</b><br><span class="mono" style="font-size:15px;">{{ aCur.phoneShown }}</span>{{ aCur.email ? ' · ' + aCur.email : '' }}
+              <div class="contact"><a class="cbtn" :href="'tel:+91'+aCur.phone">Call student</a><a class="cbtn wa" :href="waLink(aCur)" target="_blank" rel="noopener">WhatsApp student</a></div>
+            </div>
+            <div style="font-size:14px;line-height:1.7;color:var(--ink2);">
+              Mentor: <b>{{ aCur.mentor }}</b><br>Slot: {{ aCur.slotLabel }}<br>College: {{ aCur.college || '—' }} · {{ aCur.degree }} · Sem {{ aCur.sem }}<br>
+              Payment: <span :class="payTag(aCur.pay)[1]">{{ payTag(aCur.pay)[0] }}</span> · UPI ref <span class="mono">{{ aCur.utr }}</span><br>
+              Status: <span :class="statTag(aCur.status)[1]">{{ statTag(aCur.status)[0] }}</span>
+              <template v-if="aCur.alts.length"><br>Slots offered: {{ aCur.alts.map(a=>a.label).join(' · ') }}</template>
+            </div>
+            <template v-if="isFail(aCur)">
+              <div style="border-top:1px solid #E6F3FC;padding-top:12px;display:flex;flex-direction:column;gap:10px;">
+                <b style="font-size:14px;">Payment failed: call the student, then book by hand if they paid</b>
+                <label class="fld">Proof checked<input type="text" v-model="proof" placeholder="e.g. Razorpay settlement, UTR matched"></label>
+                <label style="display:flex;gap:10px;align-items:flex-start;font-size:14px;cursor:pointer;"><input type="checkbox" v-model="verified" style="width:20px;height:20px;accent-color:#0B6CAD;">I've matched the UPI ref and amount to a real credit</label>
+                <button type="button" class="btn" :disabled="!verified || !proof.trim()" @click="aAction('verify',{proof})">Verify &amp; book session</button>
+              </div>
+            </template>
+            <template v-else>
+              <label class="fld">Reassign to another mentor<select v-model="reassignTo"><option v-for="m in aMentors" :value="m.id">{{ m.name }}</option></select></label>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;">
+                <button type="button" class="btn" @click="aAction('reassign',{mentorId:reassignTo})">Reassign</button>
+                <button type="button" class="btn-ghost" @click="aAction('done')">Mark completed</button>
+                <button v-if="aCur.pay==='paid'||aCur.pay==='manual'" type="button" class="btn-warn" @click="aAction('refund')">Refund ₹30</button>
+              </div>
+              <button type="button" class="btn-ghost" style="align-self:flex-start;" @click="aAction('resend')">Resend confirmations</button>
+            </template>
+          </template>
+          <template v-else>
+            <h2 class="disp" style="margin:0;font-size:20px;font-weight:800;">Booking details</h2>
+            <p style="margin:0;font-size:14px;color:var(--mut);">Click any row to see the student's mobile number, call or WhatsApp them, reassign, mark completed, refund, or book a failed payment by hand.</p>
+          </template>
+        </div>
+      </div>
+    </template>
+
+    <template v-if="aTab==='tx'">
+      <div v-if="aFailed.length" class="card" style="padding:16px;border-color:#FBC9B8;background:#FFF7F5;display:flex;flex-direction:column;gap:10px;">
+        <b style="color:#991B1B;">{{ aFailed.length }} student{{ aFailed.length>1?'s':'' }} to contact about a failed or pending payment</b>
+        <div v-for="b in aFailed" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;border-top:1px solid #FBDCD0;padding-top:10px;">
+          <span style="font-size:14px;"><b>{{ b.student }}</b> · <span class="mono">{{ b.phoneShown }}</span> · {{ b.id }} · {{ b.mentor }}</span>
+          <span class="contact" style="margin:0;"><a class="cbtn" :href="'tel:+91'+b.phone">Call</a><a class="cbtn wa" :href="waLink(b)" target="_blank" rel="noopener">WhatsApp</a><button type="button" class="cbtn" @click="aTab='bookings';aFilter='fail';aSel=b.id">Book by hand</button></span>
+        </div>
+      </div>
+      <label class="fld" style="max-width:420px;">Search by UPI ref, student, mobile or order ID<input type="search" v-model="txQ" placeholder="e.g. 98220 or BK-1039"></label>
+      <div class="card" style="overflow-x:auto;">
+        <table class="tbl">
+          <thead><tr><th>Time</th><th>Order / payment ID</th><th>UPI ref</th><th>Student &amp; mobile</th><th>Amount</th><th>Status</th></tr></thead>
+          <tbody>
+            <tr v-for="b in aTx" :class="isFail(b)?'alert':''">
+              <td>{{ b.created }}<br><span class="mono">{{ b.id }}</span></td>
+              <td class="mono">{{ b.order }}<br>{{ b.pid }}</td>
+              <td class="mono">{{ b.utr }}</td>
+              <td class="who"><b>{{ b.student }}</b><br><span class="mono">{{ b.phoneShown }}</span><br><span class="contact"><a class="cbtn" :href="'tel:+91'+b.phone">Call</a><a class="cbtn wa" :href="waLink(b)" target="_blank" rel="noopener">WhatsApp</a></span></td>
+              <td>₹30</td>
+              <td><span :class="payTag(b.pay)[1]">{{ payTag(b.pay)[0] }}</span></td>
+            </tr>
+          </tbody>
+        </table>
+        <p v-if="!aTx.length" style="margin:0;padding:18px;color:var(--mut);">No transaction matches that search.</p>
+      </div>
+      <div class="card" style="padding:16px;display:flex;flex-direction:column;gap:6px;">
+        <b style="font-size:14px;">Audit log</b>
+        <span v-for="l in aLog" style="font-size:13px;color:var(--soft);">{{ l }}</span>
+      </div>
+    </template>
+
+    <template v-if="aTab==='demand'">
+      <div class="card" style="overflow-x:auto;">
+        <table class="tbl">
+          <thead><tr><th>Career path asked for</th><th>Requests</th><th>Most common price</th><th>Latest request</th><th></th></tr></thead>
+          <tbody>
+            <tr v-for="d in aDemand"><td><b>{{ d.name }}</b></td><td>{{ d.count }}<span v-if="d.real" style="color:var(--mut);"> ({{ d.real }} new)</span></td><td>{{ d.price }}</td><td>{{ d.latest }}</td>
+              <td><div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="button" class="btn-ghost" @click="exportCsv(d)">Export contacts</button>
+                <button v-if="!d.live" type="button" class="btn" @click="aLaunch(d)">Open this path</button>
+                <span v-else class="tag t-ok" style="align-self:center;">Live · {{ d.count }} students notified</span>
+              </div></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </template>
+  </main>
+</div>
+
+<nav class="demo-bar" aria-label="Demo screens">
+  <a href="#top" :class="screen==='main'?'on':''">Student site</a>
+  <a href="#/mentor" :class="screen==='mentor'?'on':''">Mentor</a>
+  <a href="#/admin" :class="screen==='admin'?'on':''">Admin</a>
+  <label title="Make the next payment fail, to demo the failure flow"><input type="checkbox" v-model="failPay" style="accent-color:#0B6CAD"> Fail payment</label>
+  <span :class="['mode', mode]" style="align-self:center;" :title="mode==='live' ? 'Shared database: every device sees the same data' : 'Offline demo: data stays in this browser'">{{ mode==='live' ? 'Live' : 'Demo' }}</span>
+</nav>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/vue@3.4.38/dist/vue.global.prod.js"></script>
+<script type="module">
+// Shared demo core: runs inside the Cloudflare Pages Function (with D1) and,
+// as a fallback, inside the browser (with localStorage). Same rules in both.
+
+const PATHS = [
+  { id: 'judiciary', name: 'Judiciary', blurb: 'Civil judge, APO & state exams', avail: true },
+  { id: 'litigation', name: 'Litigation', blurb: 'Court practice & chambers', avail: true },
+  { id: 'cs', name: 'Company Secretary', blurb: 'CS exams & corporate roles', avail: true },
+  { id: 'counsel', name: 'Career Counselling', blurb: 'Not sure yet? Start here', avail: true },
+  { id: 'corporate', name: 'Corporate Law', blurb: 'Law firms & in-house', avail: false },
+  { id: 'academia', name: 'Research & Teaching', blurb: 'UGC-NET, PhD, academia', avail: false },
+  { id: 'abroad', name: 'LLM Abroad', blurb: 'Masters outside India', avail: false }
+];
+
+const SUGG = {
+  judiciary: 'Judiciary exams (Civil Judge / JMFC, APO) test substantive and procedural law plus language papers, and each state runs its own exam. A judiciary mentor can help you choose a state, plan prelims to mains, and fit preparation around your semesters.',
+  litigation: 'Starting in litigation usually means choosing a court and a senior to work under early, building drafting skills, and using internships well. A litigation mentor can help you decide where to start and what your first year in practice looks like.',
+  cs: 'The Company Secretary route runs through ICSI exam levels and can be done alongside a law degree. A CS mentor can help you plan your attempts and explain the corporate roles it opens up.',
+  counsel: 'It sounds like you are still deciding, which is completely normal. A career-counselling session maps your interests and strengths against options like judiciary, litigation, corporate law and CS so you leave with a direction.',
+  corporate: 'Corporate law roles at law firms or in-house teams lean on contracts, transactions and firm internships. This sits under Corporate Law.',
+  academia: 'Research and teaching usually run through an LLM, UGC-NET and published work. This sits under Research & Teaching.',
+  abroad: 'An LLM abroad means choosing a country and specialisation, planning application timelines, and working out funding. This sits under LLM Abroad.'
+};
+
+const HOURS = [10, 12, 15, 17, 19, 21];
+const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const IST = 330 * 60000;
+const DAY = 86400000;
+
+// ---------- time helpers (all slots are in IST) ----------
+function istParts(ms) { const d = new Date(ms + IST); return { y: d.getUTCFullYear(), m: d.getUTCMonth(), d: d.getUTCDate(), h: d.getUTCHours(), dow: d.getUTCDay() }; }
+function pad(n) { return (n < 10 ? '0' : '') + n; }
+function dateKey(p) { return p.y + '-' + pad(p.m + 1) + '-' + pad(p.d); }
+function slotKey(dk, h) { return dk + '@' + pad(h); }
+function slotMs(key) { const [dk, hh] = key.split('@'); const [y, m, d] = dk.split('-').map(Number); return Date.UTC(y, m - 1, d, +hh) - IST; }
+function hourLabel(h) { const hh = h % 12 === 0 ? 12 : h % 12; return hh + ':00 ' + (h < 12 ? 'AM' : 'PM'); }
+function slotLabel(key) { if (!key) return '—'; const p = istParts(slotMs(key)); return DOW[p.dow] + ' ' + p.d + ' ' + MON[p.m] + ', ' + hourLabel(p.h); }
+function nextDays(now, n, from) { const out = []; for (let i = from; i < from + n; i++) { const p = istParts(now + i * DAY); out.push({ key: dateKey(p), dow: p.dow, label: p.d + ' ' + MON[p.m], dowLabel: DOW[p.dow] }); } return out; }
+function stamp(ms) { const p = istParts(ms); return p.d + ' ' + MON[p.m] + ', ' + pad(p.h) + ':' + pad(new Date(ms + IST).getUTCMinutes()); }
+
+// ---------- misc helpers ----------
+function normPhone(s) { const d = String(s || '').replace(/\D/g, ''); const t = d.slice(-10); return /^[6-9]\d{9}$/.test(t) ? t : null; }
+function showPhone(t) { return t ? '+91 ' + t.slice(0, 5) + ' ' + t.slice(5) : '—'; }
+function rnd(n, chars) { chars = chars || 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'; const a = new Uint8Array(n); crypto.getRandomValues(a); let s = ''; for (let i = 0; i < n; i++) s += chars[a[i] % chars.length]; return s; }
+function digits(n) { return rnd(n, '0123456789'); }
+function clean(s, max) { return String(s == null ? '' : s).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max || 300); }
+function classify(q) {
+  const s = q.toLowerCase();
+  if (/abroad|llm in|masters|\buk\b|\busa\b|foreign/.test(s)) return 'abroad';
+  if (/research|phd|teach|ugc|net exam|professor|academ/.test(s)) return 'academia';
+  if (/\bcs\b|company secretary|icsi/.test(s)) return 'cs';
+  if (/judiciary|judge|jmfc|\bapo\b|pcs/.test(s)) return 'judiciary';
+  if (/corporate|law firm|m&a|in-house|transaction/.test(s)) return 'corporate';
+  if (/litigat|court|practice|chamber|advocate/.test(s)) return 'litigation';
+  return 'counsel';
+}
+
+// ---------- seed data ----------
+const MENTORS = [
+  { id: 'm1', cat: 'judiciary', name: 'Adv. Meera Kulkarni', role: 'Judiciary exam mentor', about: 'Helps students pick a state and build a prelims-to-mains plan they can keep up with.', exp: '6 yrs experience', langs: 'English · Marathi', phone: '9876543210' },
+  { id: 'm2', cat: 'judiciary', name: 'Rohan Deshpande', role: 'Judiciary aspirant coach', about: 'Focuses on answer writing, judgment writing practice and revision schedules.', exp: '4 yrs experience', langs: 'English · Hindi', phone: '9876543211' },
+  { id: 'm3', cat: 'litigation', name: 'Adv. Sana Qureshi', role: 'Practising advocate, civil courts', about: 'Talks you through choosing a court and senior, and what the first year of practice is really like.', exp: '8 yrs experience', langs: 'English · Hindi', phone: '9876543212' },
+  { id: 'm4', cat: 'litigation', name: 'Adv. Vikram Patil', role: 'Practising advocate, criminal side', about: 'Internship strategy, drafting basics and how to get noticed in chambers.', exp: '5 yrs experience', langs: 'English · Marathi', phone: '9876543213' },
+  { id: 'm5', cat: 'cs', name: 'CS Ananya Joshi', role: 'Company Secretary', about: 'Planning CS levels with a law degree and what corporate secretarial roles involve.', exp: '7 yrs experience', langs: 'English · Hindi', phone: '9876543214' },
+  { id: 'm6', cat: 'counsel', name: 'Priya Nair', role: 'Career counsellor for law students', about: 'For when you can’t decide: maps your interests to paths and next steps.', exp: '9 yrs experience', langs: 'English · Hindi · Marathi', phone: '9876543215' }
+];
+function defaultAvail() { const a = []; [1, 2, 3, 4, 5].forEach(d => [10, 12, 17, 19].forEach(h => a.push(d + '-' + h))); [10, 12, 15].forEach(h => a.push('6-' + h)); [12, 17].forEach(h => a.push('0-' + h)); return a; }
+
+function seedBookings(now) {
+  const dk = off => dateKey(istParts(now + off * DAY));
+  const S = [
+    ['BK-1042', 'm1', 'Aarav Mehta', '9822014821', 'aarav@example.com', 'ILS Law College, Pune', 'BA LLB', '7', 'Marathi', 'Which state judiciary exam should I target first, and can I prepare in final year?', 'Planning a timetable around internships.', slotKey(dk(3), 17), 'paid', 'await', -2],
+    ['BK-1041', 'm1', 'Kabir Shah', '9923077731', 'kabir@example.com', 'DES Law College', 'LLB (3-year)', '5', 'Hindi', 'How many months do I need for prelims if I start now?', 'Working part-time.', slotKey(dk(4), 19), 'paid', 'confirmed', -20],
+    ['BK-1040', 'm2', 'Ishita Patel', '9011033317', 'ishita@example.com', 'Symbiosis Law School', 'BBA LLB', '8', 'English', 'How do I practise judgment writing on my own?', 'No feedback on my answers.', slotKey(dk(3), 12), 'paid', 'repick', -26],
+    ['BK-1039', 'm3', 'Neha Iyer', '9765411190', 'neha@example.com', 'Government Law College, Mumbai', 'BA LLB', '9', 'English', 'Should I join a senior in the district court or the High Court?', 'Unsure how to approach chambers.', slotKey(dk(5), 17), 'failed', 'none', -3],
+    ['BK-1037', 'm6', 'Riya Das', '9850055604', 'riya@example.com', 'Bharati Vidyapeeth New Law College', 'BBA LLB', '4', 'Hindi', 'I like law but not sure which direction suits me.', 'Family wants judiciary, I am unsure.', slotKey(dk(4), 12), 'pending', 'none', -5],
+    ['BK-1038', 'm4', 'Sneha Rao', '8805062245', 'sneha@example.com', 'ILS Law College, Pune', 'BA LLB', '10', 'Marathi', 'How do I get my first internship on the criminal side?', 'No contacts in chambers.', slotKey(dk(-1), 15), 'paid', 'done', -60]
+  ];
+  return S.map(r => ({
+    id: r[0], mentorId: r[1], student: r[2], phone: r[3], email: r[4], college: r[5], degree: r[6], sem: r[7], lang: r[8], doubt: r[9], challenge: r[10],
+    slot: r[11], pay: r[12], status: r[13], createdAt: now + r[14] * 3600000,
+    order: 'order_' + rnd(14), pid: r[12] === 'paid' ? 'pay_' + rnd(14) : '—', utr: digits(12),
+    alts: r[13] === 'repick' ? [slotKey(dk(5), 10), slotKey(dk(6), 17)] : []
+  }));
+}
+const DEMAND_BASE = { abroad: { count: 23, price: '₹199' }, corporate: { count: 17, price: '₹299' }, academia: { count: 6, price: '₹99' } };
+
+// ---------- the core ----------
+function createCore(opts) {
+  const store = opts.store;            // { all, get, put, del, clear } async
+  const env = opts.env || {};
+  const ai = opts.ai || null;          // async (q) => { category, answer } | null
+  const now = () => Date.now();
+  const ADMIN_EMAIL = (env.ADMIN_EMAIL || 'admin@demo.in').toLowerCase();
+  const ADMIN_PASSWORD = env.ADMIN_PASSWORD || 'Demo@2026';
+  const SHOW_OTP = String(env.DEMO_SHOW_OTP || 'true') !== 'false';
+
+  async function seed() {
+    await store.clear();
+    const t = now();
+    for (const m of MENTORS) await store.put('mentor', m.id, Object.assign({}, m, { avail: defaultAvail() }));
+    for (const b of seedBookings(t)) await store.put('booking', b.id, b);
+    await store.put('meta', 'seq', { n: 1042 });
+    await store.put('audit', 'a0', { at: t - 7200000, who: 'system', text: 'daily payment settlement synced' });
+    await store.put('meta', 'seed', { at: t });
+  }
+  async function ensureSeed() { if (!(await store.get('meta', 'seed'))) await seed(); }
+  async function audit(who, text) { const t = now(); await store.put('audit', 'a' + t + rnd(3), { at: t, who, text }); }
+  async function limit(key, max, windowMs) {
+    const t = now(); const id = key + ':' + Math.floor(t / windowMs);
+    const r = (await store.get('rate', id)) || { n: 0 }; r.n++; await store.put('rate', id, r); return r.n <= max;
+  }
+  async function session(token, role) {
+    if (!token) return null; const s = await store.get('sess', token);
+    if (!s || s.role !== role || s.exp < now()) return null; return s;
+  }
+  async function newSession(role, sub, hours) { const tok = rnd(32); await store.put('sess', tok, { role, sub, exp: now() + hours * 3600000 }); return tok; }
+
+  async function mentors() { return (await store.all('mentor')).sort((a, b) => a.id.localeCompare(b.id)); }
+  async function bookings() { return (await store.all('booking')).sort((a, b) => b.createdAt - a.createdAt); }
+  const BLOCKING = ['await', 'confirmed', 'done'];
+
+  async function slotsFor(mentorId) {
+    const m = await store.get('mentor', mentorId); if (!m) return null;
+    const taken = new Set((await bookings()).filter(b => b.mentorId === mentorId && BLOCKING.includes(b.status)).map(b => b.slot));
+    const earliest = now() + DAY; const av = new Set(m.avail || []);
+    return nextDays(now(), 6, 1).map(d => ({
+      key: d.key, dow: d.dowLabel, label: d.label,
+      slots: HOURS.map(h => { const k = slotKey(d.key, h); const state = slotMs(k) < earliest ? 'soon' : !av.has(d.dow + '-' + h) ? 'closed' : taken.has(k) ? 'taken' : 'open'; return { key: k, label: hourLabel(h), state }; })
+    }));
+  }
+  async function isOpen(mentorId, key) { const days = await slotsFor(mentorId); if (!days) return false; for (const d of days) for (const s of d.slots) if (s.key === key) return s.state === 'open'; return false; }
+
+  function adminView(b, mmap) {
+    return Object.assign({}, b, { mentor: (mmap[b.mentorId] || {}).name || '—', phoneShown: showPhone(b.phone), slotLabel: slotLabel(b.slot), created: stamp(b.createdAt), alts: (b.alts || []).map(k => ({ key: k, label: slotLabel(k) })) });
+  }
+  function mentorView(b) {
+    const unlocked = b.status === 'confirmed' || b.status === 'done';
+    return { id: b.id, student: b.student, college: b.college, degree: b.degree + ' · Semester ' + b.sem, lang: b.lang, doubt: b.doubt, challenge: b.challenge, email: b.email,
+      phone: unlocked ? showPhone(b.phone) : '+91 ' + b.phone.slice(0, 2) + '••• •••' + b.phone.slice(8) + ' (unlocks after you accept)',
+      path: '', slot: b.slot, slotLabel: slotLabel(b.slot), status: b.status, alts: (b.alts || []).map(k => ({ key: k, label: slotLabel(k) })) };
+  }
+  function studentView(b, mmap) {
+    return { id: b.id, mentor: (mmap[b.mentorId] || {}).name || '', slotLabel: slotLabel(b.slot), pay: b.pay, status: b.status, alts: (b.alts || []).filter(k => slotMs(k) > now()).map(k => ({ key: k, label: slotLabel(k) })) };
+  }
+  const ok = data => ({ status: 200, data });
+  const err = (status, error) => ({ status, data: { error } });
+
+  async function route(method, path, body, token, ip) {
+    body = body || {};
+    const seg = path.replace(/^\/api\/?/, '').split('/').filter(Boolean);
+    const p0 = seg[0], p1 = seg[1], p2 = seg[2], p3 = seg[3];
+
+    if (p0 === 'health') return ok({ ok: true, db: true, ai: !!ai });
+
+    // ---- public ----
+    if (p0 === 'mentors' && method === 'GET') return ok({ paths: PATHS, mentors: (await mentors()).map(m => ({ id: m.id, cat: m.cat, name: m.name, role: m.role, about: m.about, exp: m.exp, langs: m.langs })) });
+    if (p0 === 'slots' && method === 'GET') { const d = await slotsFor(body.mentor); return d ? ok({ days: d }) : err(404, 'Mentor not found'); }
+
+    if (p0 === 'guide' && method === 'POST') {
+      const q = clean(body.q, 800);
+      if (q.length < 12) return err(400, 'Write a little more (at least a sentence) so the guide can help.');
+      if (!(await limit('guide:' + (ip || 'x'), 40, DAY))) return err(429, 'Too many questions today. Please try again tomorrow.');
+      let cat = null, answer = null, source = 'demo';
+      if (ai) { try { const r = await ai(q); if (r && PATHS.some(x => x.id === r.category) && r.answer) { cat = r.category; answer = clean(r.answer, 900); source = 'gemini'; } } catch (e) { /* fall back */ } }
+      if (!cat) { cat = classify(q); answer = SUGG[cat]; }
+      const p = PATHS.find(x => x.id === cat);
+      return ok({ category: cat, name: p.name, avail: p.avail, answer, source });
+    }
+
+    if (p0 === 'interest' && method === 'POST') {
+      const phone = normPhone(body.phone); const path2 = PATHS.find(x => x.id === body.path);
+      if (!path2) return err(400, 'Unknown career path');
+      if (!phone) return err(400, 'Enter a valid 10-digit Indian mobile number.');
+      const id = path2.id + ':' + phone;
+      if (await store.get('interest', id)) return ok({ duplicate: true });
+      await store.put('interest', id, { path: path2.id, phone, email: clean(body.email, 120), price: clean(body.price, 30), note: clean(body.note, 500), at: now() });
+      return ok({ saved: true });
+    }
+
+    if (p0 === 'bookings' && !p1 && method === 'POST') {
+      const m = await store.get('mentor', body.mentorId); if (!m) return err(400, 'Pick a mentor');
+      const phone = normPhone(body.phone);
+      const name = clean(body.name, 80);
+      if (name.length < 2) return err(400, 'Enter your full name.');
+      if (!phone) return err(400, 'Enter a valid 10-digit Indian mobile number.');
+      if (!body.agree) return err(400, 'Please accept the privacy note.');
+      if (!(await isOpen(m.id, body.slot))) return err(409, 'That slot was just taken or is less than 24 hours away. Please pick another.');
+      if (!(await limit('book:' + phone, 6, DAY))) return err(429, 'Too many booking attempts from this number today.');
+      const seq = (await store.get('meta', 'seq')) || { n: 1042 }; seq.n++; await store.put('meta', 'seq', seq);
+      const fail = !!body.simulateFail;
+      const b = { id: 'BK-' + seq.n, mentorId: m.id, student: name, phone, email: clean(body.email, 120), college: clean(body.college, 120), degree: clean(body.degree, 40), sem: clean(body.sem, 20), lang: clean(body.lang, 20), doubt: clean(body.doubt, 600), challenge: clean(body.challenge, 600),
+        slot: body.slot, pay: fail ? 'failed' : 'paid', status: fail ? 'none' : 'await', createdAt: now(), order: 'order_' + rnd(14), pid: fail ? '—' : 'pay_' + rnd(14), utr: digits(12), alts: [] };
+      await store.put('booking', b.id, b);
+      return ok({ booking: studentView(b, { [m.id]: m }) });
+    }
+    if (p0 === 'bookings' && p1 === 'lookup' && method === 'POST') {
+      const b = await store.get('booking', clean(body.id, 20).toUpperCase()); const phone = normPhone(body.phone);
+      if (!b || !phone || b.phone !== phone) return err(404, 'No booking found for that ID and mobile number.');
+      const m = await store.get('mentor', b.mentorId); return ok({ booking: studentView(b, { [b.mentorId]: m }) });
+    }
+    if (p0 === 'bookings' && p2 === 'pick' && method === 'POST') {
+      const b = await store.get('booking', p1); const phone = normPhone(body.phone);
+      if (!b || b.phone !== phone) return err(404, 'Booking not found');
+      if (b.status !== 'repick' || !(b.alts || []).includes(body.slot)) return err(400, 'That slot is no longer offered.');
+      b.slot = body.slot; b.status = 'confirmed'; b.alts = []; await store.put('booking', b.id, b);
+      await audit(b.student, b.id + ' picked a new slot');
+      const m = await store.get('mentor', b.mentorId); return ok({ booking: studentView(b, { [b.mentorId]: m }) });
+    }
+
+    // ---- mentor ----
+    if (p0 === 'mentor' && p1 === 'demo-accounts' && method === 'GET') return ok({ show: SHOW_OTP, accounts: SHOW_OTP ? (await mentors()).map(m => ({ name: m.name, phone: showPhone(m.phone) })) : [] });
+    if (p0 === 'mentor' && p1 === 'otp' && method === 'POST') {
+      const phone = normPhone(body.phone); const m = phone && (await mentors()).find(x => x.phone === phone);
+      if (!(await limit('otp:' + (phone || ip), 5, 900000))) return err(429, 'Too many codes requested. Wait 15 minutes.');
+      if (!m) return err(404, 'This number is not registered as a mentor. Ask the admin to add you.');
+      const code = digits(6); await store.put('otp', phone, { code, exp: now() + 600000, tries: 0 });
+      return ok({ sent: true, demoCode: SHOW_OTP ? code : undefined });
+    }
+    if (p0 === 'mentor' && p1 === 'login' && method === 'POST') {
+      const phone = normPhone(body.phone); const o = phone && (await store.get('otp', phone));
+      if (!o || o.exp < now()) return err(400, 'Code expired. Request a new one.');
+      if (o.tries >= 5) return err(429, 'Too many wrong codes. Request a new one.');
+      if (String(body.code || '').trim() !== o.code) { o.tries++; await store.put('otp', phone, o); return err(400, 'Wrong code. Check and try again.'); }
+      await store.del('otp', phone);
+      const m = (await mentors()).find(x => x.phone === phone);
+      return ok({ token: await newSession('mentor', m.id, 24 * 7), name: m.name });
+    }
+    if (p0 === 'mentor') {
+      const s = await session(token, 'mentor'); if (!s) return err(401, 'Please log in again.');
+      const m = await store.get('mentor', s.sub);
+      if (p1 === 'me' && method === 'GET') {
+        const list = (await bookings()).filter(b => b.mentorId === m.id && (b.pay === 'paid' || b.pay === 'manual') && b.status !== 'cancelled').map(mentorView);
+        const alts = nextDays(now(), 4, 2).flatMap(d => [11, 18].map(h => ({ key: slotKey(d.key, h), label: slotLabel(slotKey(d.key, h)) })));
+        return ok({ name: m.name, avail: m.avail || [], bookings: list, altChoices: alts });
+      }
+      if (p1 === 'availability' && method === 'PUT') { m.avail = (body.avail || []).filter(k => /^[0-6]-\d{1,2}$/.test(k)).slice(0, 60); await store.put('mentor', m.id, m); return ok({ saved: true }); }
+      if (p1 === 'bookings' && p3 === 'action' && method === 'POST') {
+        const b = await store.get('booking', p2); if (!b || b.mentorId !== m.id) return err(404, 'Booking not found');
+        const a = body.action;
+        if (a === 'accept' && b.status === 'await') b.status = 'confirmed';
+        else if (a === 'decline' && b.status === 'await') { const alts = (body.alts || []).filter(k => /^\d{4}-\d\d-\d\d@\d\d$/.test(k)); if (alts.length < 2) return err(400, 'Pick at least 2 slots.'); b.alts = alts.slice(0, 8); b.status = 'repick'; }
+        else if (a === 'done' && b.status === 'confirmed') b.status = 'done';
+        else if (a === 'undo' && b.status === 'confirmed') b.status = 'await';
+        else return err(400, 'That action is not possible right now.');
+        await store.put('booking', b.id, b); await audit(m.name, b.id + ' ' + ({ accept: 'accepted', decline: 'new slots offered', done: 'marked completed', undo: 'acceptance undone' })[a]);
+        return ok({ booking: mentorView(b) });
+      }
+      return err(404, 'Not found');
+    }
+
+    // ---- admin ----
+    if (p0 === 'admin' && p1 === 'login' && method === 'POST') {
+      if (!(await limit('alogin:' + (ip || 'x'), 8, 900000))) return err(429, 'Too many attempts. Wait 15 minutes.');
+      if (String(body.email || '').trim().toLowerCase() !== ADMIN_EMAIL || String(body.password || '') !== ADMIN_PASSWORD) return err(401, 'Wrong email or password.');
+      await audit('admin', 'logged in');
+      return ok({ token: await newSession('admin', ADMIN_EMAIL, 12) });
+    }
+    if (p0 === 'admin' && p1 === 'hint' && method === 'GET') return ok({ show: SHOW_OTP && !env.ADMIN_PASSWORD, email: ADMIN_EMAIL, password: !env.ADMIN_PASSWORD ? ADMIN_PASSWORD : undefined });
+    if (p0 === 'admin') {
+      const s = await session(token, 'admin'); if (!s) return err(401, 'Please log in again.');
+      if (p1 === 'data' && method === 'GET') {
+        const ms = await mentors(); const mmap = {}; ms.forEach(m => { mmap[m.id] = m; });
+        const ints = await store.all('interest');
+        const demand = PATHS.filter(x => !x.avail).map(x => { const base = DEMAND_BASE[x.id] || { count: 0, price: '—' }; const mine = ints.filter(i => i.path === x.id); const latest = mine.length ? stamp(Math.max(...mine.map(i => i.at))) : '—'; return { id: x.id, name: x.name, count: base.count + mine.length, real: mine.length, price: base.price, latest, contacts: mine.map(i => ({ phone: showPhone(i.phone), email: i.email, price: i.price })) }; });
+        const log = (await store.all('audit')).sort((a, b) => b.at - a.at).slice(0, 40).map(l => stamp(l.at) + ' · ' + l.who + ' · ' + l.text);
+        const live = (await store.get('meta', 'live')) || {};
+        return ok({ bookings: (await bookings()).map(b => adminView(b, mmap)), mentors: ms.map(m => ({ id: m.id, name: m.name })), demand: demand.map(d => Object.assign(d, { live: !!live[d.id] })), log });
+      }
+      if (p1 === 'reset' && method === 'POST') { await seed(); const tok = await newSession('admin', ADMIN_EMAIL, 12); await audit('admin', 'demo data reset'); return ok({ token: tok }); }
+      if (p1 === 'launch' && method === 'POST') { const live = (await store.get('meta', 'live')) || {}; live[body.id] = true; await store.put('meta', 'live', live); await audit('admin', 'opened path ' + body.id); return ok({ done: true }); }
+      if (p1 === 'bookings' && p3 === 'action' && method === 'POST') {
+        const b = await store.get('booking', p2); if (!b) return err(404, 'Booking not found');
+        const a = body.action; let msg = '';
+        if (a === 'reassign') { const m = await store.get('mentor', body.mentorId); if (!m) return err(400, 'Pick a mentor'); b.mentorId = m.id; if (b.status !== 'none') b.status = 'await'; msg = 'reassigned to ' + m.name; }
+        else if (a === 'done') { b.status = 'done'; msg = 'marked completed'; }
+        else if (a === 'refund') { if (b.pay !== 'paid' && b.pay !== 'manual') return err(400, 'Only paid bookings can be refunded.'); b.pay = 'refunded'; b.status = 'cancelled'; msg = 'refunded ₹30'; }
+        else if (a === 'resend') { msg = 'confirmations resent'; }
+        else if (a === 'verify') { if (b.pay !== 'failed' && b.pay !== 'pending') return err(400, 'This payment is already settled.'); if (!clean(body.proof, 200)) return err(400, 'Note what proof you checked.'); b.pay = 'manual'; b.status = 'await'; b.proof = clean(body.proof, 200); msg = 'manually booked after matching UPI ' + b.utr + ' (' + b.proof + ')'; }
+        else return err(400, 'Unknown action');
+        await store.put('booking', b.id, b); await audit('admin', b.id + ' ' + msg);
+        return ok({ done: true, msg });
+      }
+      return err(404, 'Not found');
+    }
+    return err(404, 'Not found');
+  }
+
+  return {
+    async handle(method, path, body, token, ip) {
+      await ensureSeed();
+      try { return await route(method, path, body, token, ip); }
+      catch (e) { return { status: 500, data: { error: 'Something went wrong. Please try again.' } }; }
+    }
+  };
+}
+
+// ---------- Gemini (server side only; the key never reaches the browser) ----------
+function geminiClient(apiKey, model) {
+  if (!apiKey) return null;
+  model = model || 'gemini-3.1-flash-lite';
+  const ids = PATHS.map(p => p.id + ' (' + p.name + ')').join(', ');
+  const sys = 'You are the friendly AI career guide on an Indian mentoring platform for law students. ' +
+    'Read the student\'s question and reply ONLY with JSON: {"category": one of [' + PATHS.map(p => '"' + p.id + '"').join(', ') + '], "answer": string}. ' +
+    'Categories: ' + ids + '. "answer" is 2 to 4 short sentences in simple English: acknowledge their situation, give one or two practical pointers, and say what a mentor in that category can help with. ' +
+    'Do not give legal advice on a specific case, do not promise results, no markdown. If the question is unrelated to law careers, use "counsel" and gently steer back.';
+  async function ask(m, q) {
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 9000);
+    try {
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(m) + ':generateContent', {
+        method: 'POST', signal: ctl.signal,
+        headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
+        body: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: 'user', parts: [{ text: q }] }], generationConfig: { temperature: 0.4, maxOutputTokens: 1024, responseMimeType: 'application/json' } })
+      });
+      if (!r.ok) return { status: r.status };
+      const j = await r.json();
+      const txt = (((j.candidates || [])[0] || {}).content || {}).parts?.map(p => p.text || '').join('') || '';
+      const mm = txt.match(/\{[\s\S]*\}/); if (!mm) return { status: 502 };
+      return { data: JSON.parse(mm[0]) };
+    } finally { clearTimeout(t); }
+  }
+  return async function (q) {
+    let r = await ask(model, q);
+    // If the configured model name is retired or unknown, retry once with Google's rolling alias.
+    if (!r.data && (r.status === 404 || r.status === 400) && model !== 'gemini-flash-lite-latest') r = await ask('gemini-flash-lite-latest', q);
+    return r.data || null;
+  };
+}
+
+
+const BRAND = '[Brand name]';
+const HELPLINE = '[ORG HELPLINE]';
+
+// ---------- API: live server when deployed, in-browser core otherwise ----------
+let MODE = 'local', LOCAL = null, LSTORE = null;
+function localStore() {
+  const KEY = 'mbdemo:v2'; let mem = {};
+  const load = () => { try { mem = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { mem = mem || {}; } };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(mem)); } catch (e) {} };
+  const cp = v => v == null ? null : JSON.parse(JSON.stringify(v));
+  load();
+  return { load, async all(t) { return Object.values(mem[t] || {}).map(cp); }, async get(t, id) { return cp((mem[t] || {})[id]); },
+    async put(t, id, o) { (mem[t] = mem[t] || {})[id] = cp(o); save(); }, async del(t, id) { if (mem[t]) { delete mem[t][id]; save(); } }, async clear() { mem = {}; save(); } };
+}
+async function detect() {
+  try {
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 4000);
+    const r = await fetch('/api/health', { signal: ctl.signal, cache: 'no-store' }); clearTimeout(t);
+    const j = await r.json(); if (j.ok && j.db) { MODE = 'live'; return; }
+  } catch (e) {}
+  MODE = 'local'; LSTORE = localStore(); LOCAL = createCore({ store: LSTORE, env: {}, ai: null });
+}
+async function api(method, path, body, token) {
+  if (MODE === 'live') {
+    let url = path; const opts = { method, headers: { 'content-type': 'application/json' }, cache: 'no-store' };
+    if (token) opts.headers.authorization = 'Bearer ' + token;
+    if (method === 'GET' && body) url += '?' + new URLSearchParams(body); else if (body) opts.body = JSON.stringify(body);
+    let r, j;
+    try { r = await fetch(url, opts); j = await r.json(); } catch (e) { throw new Error('Network problem. Check your connection and try again.'); }
+    if (!r.ok) { const er = new Error(j.error || 'Something went wrong'); er.status = r.status; throw er; }
+    return j;
+  }
+  const r = await LOCAL.handle(method, path, body || {}, token, 'local');
+  if (r.status >= 400) { const er = new Error(r.data.error); er.status = r.status; throw er; }
+  return r.data;
+}
+const ls = { get(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }, set(k, v) { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (e) {} } };
+
+const ICONS = {
+  judiciary: '<svg width="58" height="58" viewBox="0 0 64 64" fill="none" stroke="#0B6CAD" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="12" y="14" width="26" height="12" rx="3" transform="rotate(-35 25 20)"></rect><path d="M30 30 L48 48"></path><path d="M10 54 h26"></path><path d="M14 54 v-5 h18 v5"></path></svg>',
+  litigation: '<svg width="58" height="58" viewBox="0 0 64 64" fill="none" stroke="#0B6CAD" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M32 10 v42"></path><path d="M16 18 h32"></path><path d="M22 52 h20"></path><path d="M16 18 L8 34 h16 Z"></path><path d="M48 18 L40 34 h16 Z"></path></svg>',
+  cs: '<svg width="58" height="58" viewBox="0 0 64 64" fill="none" stroke="#0B6CAD" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8 h20 l10 10 v38 h-30 Z"></path><path d="M38 8 v10 h10"></path><path d="M25 30 h16 M25 38 h16 M25 46 h10"></path></svg>',
+  counsel: '<svg width="58" height="58" viewBox="0 0 64 64" fill="none" stroke="#0B6CAD" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="32" cy="32" r="22"></circle><path d="M40 24 L35 35 L24 40 L29 29 Z"></path></svg>',
+  corporate: '<svg width="58" height="58" viewBox="0 0 64 64" fill="none" stroke="#6B8396" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="10" y="22" width="44" height="30" rx="4"></rect><path d="M24 22 v-6 h16 v6"></path><path d="M10 34 h44"></path></svg>',
+  academia: '<svg width="58" height="58" viewBox="0 0 64 64" fill="none" stroke="#6B8396" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M32 18 L6 28 l26 10 l26 -10 Z"></path><path d="M16 32 v12 c8 6 24 6 32 0 v-12"></path><path d="M58 28 v12"></path></svg>',
+  abroad: '<svg width="58" height="58" viewBox="0 0 64 64" fill="none" stroke="#6B8396" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="32" cy="32" r="22"></circle><path d="M10 32 h44"></path><path d="M32 10 c-8 8 -8 36 0 44 c8 -8 8 -36 0 -44"></path></svg>'
+};
+const PAY = { paid: ['Paid', 'tag t-ok'], failed: ['Failed', 'tag t-fail'], pending: ['Pending', 'tag t-wait'], manual: ['Verified manually', 'tag t-info'], refunded: ['Refunded', 'tag t-grey'] };
+const STAT = { await: ['Awaiting mentor', 'tag t-wait'], confirmed: ['Confirmed', 'tag t-ok'], repick: ['Student re-picking slot', 'tag t-info'], none: ['Not booked', 'tag t-grey'], done: ['Completed', 'tag t-grey'], cancelled: ['Cancelled', 'tag t-grey'] };
+
+const app = Vue.createApp({
+  data() {
+    return {
+      brand: BRAND, helpline: HELPLINE, mode: 'local', screen: 'main', toast: '', failPay: false,
+      paths: PATHS, mentors: [], showPaths: false, cat: 'judiciary',
+      query: '', aiErr: '', thinking: false, ai: null, interest: { price: '₹199', email: '', phone: '', note: '' }, interestSent: false, interestErr: '',
+      examples: [
+        { label: 'Judiciary or litigation?', q: 'I am in 3rd year LLB and confused between preparing for judiciary and starting litigation after graduation.' },
+        { label: 'Interested in CS', q: 'I want to do CS along with my law degree. Is it worth it and how do I plan?' },
+        { label: 'LLM abroad', q: 'I want to do an LLM abroad in the UK after graduating. Where do I start?' }
+      ],
+      sel: null, days: [], dayIdx: 0, slot: null, agree: false, step: 'form', bookErr: '', last: null,
+      f: { name: '', phone: '', email: '', college: '', degree: 'BA LLB', sem: '7', lang: 'English', doubt: '', challenge: '' },
+      track: { id: '', phone: '', res: null, err: '' },
+      howSteps: [['Ask or pick a path', 'Type your doubt for the AI guide, or go straight to a career path.'], ['Reserve with ₹30', 'The session is free. The small fee holds your slot and keeps spam bookings out.'], ['Mentor confirms in 24h', "You'll hear on WhatsApp and email. Your mentor calls you at the booked time."]],
+      reviews: [['★★★★★', 'I was switching between judiciary and litigation every week. One call and I had a plan for the next six months.', '4th year, [College]'], ['★★★★★', 'Booking took two minutes and the mentor actually called on time. Worth way more than ₹30.', '2nd year, [College]'], ['★★★★', "The AI guide pointed me to CS mentors I didn't know existed here. Clear, practical advice.", '3rd year, [College]']],
+      // mentor
+      mtoken: ls.get('mb_mtoken'), mName: ls.get('mb_mname'), mPhone: '', mCode: '', mOtpSent: false, mDemoCode: '', mErr: '', mAccounts: [],
+      mBookings: [], mAvail: [], mAltChoices: [], mSel: null, mDeclining: false, mPicked: [], mTab: 'req',
+      hours: HOURS, dows: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+      // admin
+      atoken: ls.get('mb_atoken'), aEmail: '', aPass: '', aErr: '', aHint: { show: false },
+      aBookings: [], aMentors: [], aDemand: [], aLog: [], aTab: 'bookings', aFilter: 'all', aSel: null, reassignTo: 'm2', txQ: '', proof: '', verified: false, resetArmed: false
+    };
+  },
+  computed: {
+    mCur() { return this.mBookings.find(b => b.id === this.mSel) || this.mBookings[0] || null; },
+    aPaid() { return this.aBookings.filter(b => b.pay === 'paid' || b.pay === 'manual'); },
+    aFailed() { return this.aBookings.filter(b => this.isFail(b)); },
+    aFiltered() {
+      const F = { all: () => true, paid: b => b.pay === 'paid' || b.pay === 'manual', fail: b => this.isFail(b), wait: b => b.status === 'await' };
+      return this.aBookings.filter(F[this.aFilter]);
+    },
+    aCur() { return this.aBookings.find(b => b.id === this.aSel) || null; },
+    aTx() {
+      const q = this.txQ.toLowerCase().replace(/\s/g, '');
+      return this.aBookings.filter(b => !q || (b.utr + b.student + b.order + b.phone + b.id).toLowerCase().replace(/\s/g, '').includes(q));
+    }
+  },
+  watch: {
+    screen() { this.onScreen(); },
+    aCur(v) { if (v) this.reassignTo = (this.aMentors.find(m => m.id !== v.mentorId) || {}).id || 'm1'; }
+  },
+  methods: {
+    flash(m) { this.toast = m; clearTimeout(this._t); this._t = setTimeout(() => { this.toast = ''; }, 2600); },
+    icon(id) { return ICONS[id]; },
+    initials(n) { const p = n.replace(/^(Adv\.|CS)\s+/, '').split(' '); return (p[0][0] + (p[1] ? p[1][0] : '')).toUpperCase(); },
+    hShort(h) { const hh = h % 12 === 0 ? 12 : h % 12; return hh + (h < 12 ? 'am' : 'pm'); },
+    slotText(k) { return slotLabel(k); },
+    slotTitle(s) { return { taken: 'Already booked', closed: "Outside the mentor's hours", soon: 'Less than 24 hours away', open: 'Available' }[s]; },
+    payTag(p) { return PAY[p] || [p, 'tag t-grey']; },
+    statTag(s) { return STAT[s] || [s, 'tag t-grey']; },
+    isFail(b) { return b.pay === 'failed' || b.pay === 'pending'; },
+    waLink(b) {
+      const msg = this.isFail(b)
+        ? 'Hi ' + b.student + ', this is ' + BRAND + ' support. Your ₹30 booking payment for ' + b.mentor + ' (' + b.slotLabel + ') did not go through. Reply here and we will help you complete your booking.'
+        : 'Hi ' + b.student + ', this is ' + BRAND + ' support about your booking ' + b.id + ' with ' + b.mentor + ' (' + b.slotLabel + ').';
+      return 'https://wa.me/91' + b.phone + '?text=' + encodeURIComponent(msg);
+    },
+    studentStatus(r) {
+      if (r.pay === 'failed' || r.pay === 'pending') return ['Payment not completed', 'tag t-fail'];
+      return { await: ['Waiting for mentor to confirm', 'tag t-wait'], confirmed: ['Confirmed', 'tag t-ok'], repick: ['Pick a new slot', 'tag t-info'], done: ['Completed', 'tag t-grey'], cancelled: ['Cancelled and refunded', 'tag t-grey'], none: ['Not booked', 'tag t-grey'] }[r.status] || [r.status, 'tag t-grey'];
+    },
+    route() { const h = location.hash; this.screen = h === '#/mentor' ? 'mentor' : h === '#/admin' ? 'admin' : 'main'; },
+    async onScreen() {
+      if (this.screen !== 'main') window.scrollTo(0, 0);
+      if (this.screen === 'mentor') { if (this.mtoken) this.loadMentor(); else this.loadAccounts(); }
+      if (this.screen === 'admin') { if (this.atoken) this.loadAdmin(); else { try { this.aHint = await api('GET', '/api/admin/hint'); } catch (e) {} } }
+    },
+    refresh() {
+      if (document.hidden) return;
+      if (this.screen === 'mentor' && this.mtoken) this.loadMentor(true);
+      if (this.screen === 'admin' && this.atoken) this.loadAdmin(true);
+    },
+    // ----- student -----
+    openPaths() { this.showPaths = true; this.$nextTick(() => { const el = document.getElementById('paths'); if (el) el.scrollIntoView({ behavior: 'smooth' }); }); },
+    pickPath(p) {
+      if (p.avail) { this.selectCat(p.id); location.hash = '#book'; }
+      else { this.ai = { category: p.id, name: p.name, avail: false, answer: 'We are adding ' + p.name + ' mentors soon. Leave your details and we will message you first.', source: 'demo' }; this.interestSent = false; location.hash = '#ask'; }
+    },
+    selectCat(id) { this.cat = id; this.backToList(); },
+    async analyse() {
+      const q = this.query.trim(); this.aiErr = '';
+      if (q.length < 12) { this.aiErr = 'Write a little more (at least a sentence) so the guide can help.'; this.ai = null; return; }
+      this.thinking = true; this.interestSent = false; this.interestErr = '';
+      const start = Date.now();
+      try { const r = await api('POST', '/api/guide', { q }); await new Promise(res => setTimeout(res, Math.max(0, 700 - (Date.now() - start)))); this.ai = r; }
+      catch (e) { this.aiErr = e.message; this.ai = null; }
+      this.thinking = false;
+    },
+    async sendInterest() {
+      this.interestErr = '';
+      try { const r = await api('POST', '/api/interest', Object.assign({ path: this.ai.category }, this.interest)); this.interestSent = true; if (r.duplicate) this.flash('You had already asked for this. We have your request.'); }
+      catch (e) { this.interestErr = e.message; }
+    },
+    async pickMentor(m) { this.sel = m; this.step = 'form'; this.slot = null; this.dayIdx = 0; this.agree = false; this.bookErr = ''; this.days = []; await this.loadSlots(); },
+    async loadSlots() { try { const r = await api('GET', '/api/slots', { mentor: this.sel.id }); this.days = r.days; const i = r.days.findIndex(d => d.slots.some(s => s.state === 'open')); if (this.dayIdx === 0 && i > 0 && !r.days[0].slots.some(s => s.state === 'open')) this.dayIdx = i; } catch (e) { this.bookErr = e.message; } },
+    backToList() { this.sel = null; this.step = 'form'; this.slot = null; this.agree = false; this.bookErr = ''; },
+    async pay() {
+      this.bookErr = '';
+      if (!this.f.name.trim()) { this.bookErr = 'Enter your full name.'; return; }
+      if (!/^[6-9]\d{9}$/.test(this.f.phone.replace(/\D/g, '').slice(-10))) { this.bookErr = 'Enter a valid 10-digit Indian mobile number.'; return; }
+      this.step = 'paying';
+      try {
+        const [r] = await Promise.all([api('POST', '/api/bookings', Object.assign({ mentorId: this.sel.id, slot: this.slot, agree: this.agree, simulateFail: this.failPay }, this.f)), new Promise(res => setTimeout(res, 1300))]);
+        this.last = r.booking; this.step = r.booking.pay === 'failed' ? 'failed' : 'done';
+        if (this.step === 'done') this.loadSlots();
+      } catch (e) { this.step = 'form'; this.bookErr = e.message; if (e.status === 409) { this.slot = null; this.loadSlots(); } }
+    },
+    async lookup() {
+      this.track.err = ''; this.track.res = null;
+      try { const r = await api('POST', '/api/bookings/lookup', { id: this.track.id, phone: this.track.phone }); this.track.res = r.booking; }
+      catch (e) { this.track.err = e.message; }
+    },
+    async pickAlt(key) {
+      try { const r = await api('POST', '/api/bookings/' + this.track.res.id + '/pick', { phone: this.track.phone, slot: key }); this.track.res = r.booking; this.flash('Confirmed for ' + r.booking.slotLabel); }
+      catch (e) { this.track.err = e.message; }
+    },
+    // ----- mentor -----
+    async loadAccounts() { try { const r = await api('GET', '/api/mentor/demo-accounts'); this.mAccounts = r.accounts; } catch (e) {} },
+    async mSendOtp() {
+      this.mErr = '';
+      try { const r = await api('POST', '/api/mentor/otp', { phone: this.mPhone }); this.mOtpSent = true; this.mDemoCode = r.demoCode || ''; this.mCode = ''; this.flash('Code sent on WhatsApp'); }
+      catch (e) { this.mErr = e.message; }
+    },
+    async mLogin() {
+      this.mErr = '';
+      try { const r = await api('POST', '/api/mentor/login', { phone: this.mPhone, code: this.mCode }); this.mtoken = r.token; this.mName = r.name; ls.set('mb_mtoken', r.token); ls.set('mb_mname', r.name); this.mOtpSent = false; this.mDemoCode = ''; this.loadMentor(); }
+      catch (e) { this.mErr = e.message; }
+    },
+    mLogout() { this.mtoken = ''; ls.set('mb_mtoken', ''); this.mBookings = []; this.mSel = null; this.loadAccounts(); },
+    async loadMentor(quiet) {
+      try { const r = await api('GET', '/api/mentor/me', null, this.mtoken); this.mName = r.name; this.mBookings = r.bookings; this.mAltChoices = r.altChoices; if (!quiet || !this._availDirty) this.mAvail = r.avail; }
+      catch (e) { if (e.status === 401) this.mLogout(); else if (!quiet) this.flash(e.message); }
+    },
+    mTag(r) { return { await: ['Awaiting your reply', 'tag t-wait'], confirmed: ['Confirmed', 'tag t-ok'], repick: ['Student re-picking', 'tag t-grey'], done: ['Completed', 'tag t-grey'] }[r.status] || [r.status, 'tag t-grey']; },
+    toggleAlt(k) { const i = this.mPicked.indexOf(k); i >= 0 ? this.mPicked.splice(i, 1) : this.mPicked.push(k); },
+    async mAction(action) {
+      const b = this.mCur; if (!b) return;
+      try {
+        await api('POST', '/api/mentor/bookings/' + b.id + '/action', { action, alts: this.mPicked }, this.mtoken);
+        this.mDeclining = false; this.mSel = b.id;
+        this.flash({ accept: 'Accepted: ' + b.student + ' notified on WhatsApp', decline: this.mPicked.length + ' new slots sent to ' + b.student, done: 'Marked completed', undo: 'Back to awaiting reply' }[action]);
+        this.mPicked = []; await this.loadMentor();
+      } catch (e) { this.flash(e.message); }
+    },
+    toggleAvail(k) { this._availDirty = true; const i = this.mAvail.indexOf(k); i >= 0 ? this.mAvail.splice(i, 1) : this.mAvail.push(k); },
+    async saveAvail() { try { await api('PUT', '/api/mentor/availability', { avail: this.mAvail }, this.mtoken); this._availDirty = false; this.flash('Availability saved. Students see the new slots now.'); } catch (e) { this.flash(e.message); } },
+    // ----- admin -----
+    async aLogin() {
+      this.aErr = '';
+      try { const r = await api('POST', '/api/admin/login', { email: this.aEmail, password: this.aPass }); this.atoken = r.token; ls.set('mb_atoken', r.token); this.aPass = ''; this.loadAdmin(); }
+      catch (e) { this.aErr = e.message; }
+    },
+    aLogout() { this.atoken = ''; ls.set('mb_atoken', ''); this.onScreen(); },
+    async loadAdmin(quiet) {
+      try { const r = await api('GET', '/api/admin/data', null, this.atoken); this.aBookings = r.bookings; this.aMentors = r.mentors; this.aDemand = r.demand; this.aLog = r.log; }
+      catch (e) { if (e.status === 401) this.aLogout(); else if (!quiet) this.flash(e.message); }
+    },
+    async aAction(action, extra) {
+      const b = this.aCur; if (!b) return;
+      try { const r = await api('POST', '/api/admin/bookings/' + b.id + '/action', Object.assign({ action }, extra || {}), this.atoken); this.flash(b.id + ' ' + r.msg); this.proof = ''; this.verified = false; await this.loadAdmin(); }
+      catch (e) { this.flash(e.message); }
+    },
+    async aReset() {
+      if (!this.resetArmed) { this.resetArmed = true; setTimeout(() => { this.resetArmed = false; }, 4000); return; }
+      this.resetArmed = false;
+      try { const r = await api('POST', '/api/admin/reset', {}, this.atoken); this.atoken = r.token; ls.set('mb_atoken', r.token); this.aSel = null; ls.set('mb_mtoken', ''); this.mtoken = ''; await this.loadAdmin(); this.flash('Demo data reset to the starting sample'); }
+      catch (e) { this.flash(e.message); }
+    },
+    async aLaunch(d) { try { await api('POST', '/api/admin/launch', { id: d.id }, this.atoken); await this.loadAdmin(); this.flash(d.name + ' is now open; ' + d.count + ' students notified on WhatsApp'); } catch (e) { this.flash(e.message); } },
+    exportCsv(d) {
+      const rows = [['Path', 'Mobile', 'Email', 'Would pay']].concat(d.contacts.map(c => [d.name, c.phone, c.email, c.price]));
+      const csv = rows.map(r => r.map(v => '"' + String(v || '').replace(/"/g, '""') + '"').join(',')).join('\n');
+      void csv; this.flash((d.contacts.length || d.count) + ' contacts ready. The CSV download works on the hosted site.');
+    }
+  },
+  async mounted() {
+    await detect(); this.mode = MODE;
+    window.addEventListener('hashchange', this.route); this.route();
+    try { const r = await api('GET', '/api/mentors'); this.mentors = r.mentors; } catch (e) { this.flash(e.message); }
+    this.onScreen();
+    setInterval(this.refresh, 15000);
+    window.addEventListener('storage', e => { if (MODE === 'local' && e.key === 'mbdemo:v2' && LSTORE) { LSTORE.load(); this.refresh(); } });
+  }
+});
+app.mount('#app');
+</script>
+</body>
+</html>
