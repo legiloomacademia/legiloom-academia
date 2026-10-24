@@ -14,6 +14,7 @@ function d1Store(db) {
     async all(tbl) { const r = await db.prepare('SELECT data FROM docs WHERE tbl = ?').bind(tbl).all(); return (r.results || []).map(x => JSON.parse(x.data)); },
     async get(tbl, id) { const r = await db.prepare('SELECT data FROM docs WHERE tbl = ? AND id = ?').bind(tbl, id).first(); return r ? JSON.parse(r.data) : null; },
     async put(tbl, id, obj) { await db.prepare('INSERT INTO docs (tbl, id, data) VALUES (?, ?, ?) ON CONFLICT(tbl, id) DO UPDATE SET data = excluded.data').bind(tbl, id, JSON.stringify(obj)).run(); },
+    async add(tbl, id, obj) { const r = await db.prepare('INSERT INTO docs (tbl, id, data) VALUES (?, ?, ?) ON CONFLICT(tbl, id) DO NOTHING').bind(tbl, id, JSON.stringify(obj)).run(); return !!(r.meta && r.meta.changes); },
     async del(tbl, id) { await db.prepare('DELETE FROM docs WHERE tbl = ? AND id = ?').bind(tbl, id).run(); },
     async clear() { await db.prepare('DELETE FROM docs').run(); }
   };

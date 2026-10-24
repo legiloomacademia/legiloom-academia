@@ -39,6 +39,7 @@ function nextDays(now, n, from) { const out = []; for (let i = from; i < from + 
 function stamp(ms) { const p = istParts(ms); return p.d + ' ' + MON[p.m] + ', ' + pad(p.h) + ':' + pad(new Date(ms + IST).getUTCMinutes()); }
 
 // ---------- misc helpers ----------
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 export function normPhone(s) { const d = String(s || '').replace(/\D/g, ''); const t = d.slice(-10); return /^[6-9]\d{9}$/.test(t) ? t : null; }
 export function showPhone(t) { return t ? '+91 ' + t.slice(0, 5) + ' ' + t.slice(5) : '—'; }
 function rnd(n, chars) { chars = chars || 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'; const a = new Uint8Array(n); crypto.getRandomValues(a); let s = ''; for (let i = 0; i < n; i++) s += chars[a[i] % chars.length]; return s; }
@@ -87,7 +88,7 @@ const DEMAND_BASE = { abroad: { count: 23, price: '₹199' }, corporate: { count
 
 // ---------- the core ----------
 export function createCore(opts) {
-  const store = opts.store;            // { all, get, put, del, clear } async
+  const store = opts.store;            // { all, get, put, add, del, clear } async; add = insert only if absent, returns true/false
   const env = opts.env || {};
   const ai = opts.ai || null;          // async (q) => { category, answer } | null
   const now = () => Date.now();
@@ -99,7 +100,7 @@ export function createCore(opts) {
     await store.clear();
     const t = now();
     for (const m of MENTORS) await store.put('mentor', m.id, Object.assign({}, m, { avail: defaultAvail() }));
-    for (const b of seedBookings(t)) await store.put('booking', b.id, b);
+    for (const b of seedBookings(t)) { await store.put('booking', b.id, b); if (['await', 'confirmed', 'done'].includes(b.status)) await store.put('lock', b.mentorId + '|' + b.slot, { b: b.id }); }
     await store.put('meta', 'seq', { n: 1042 });
     await store.put('audit', 'a0', { at: t - 7200000, who: 'system', text: 'daily payment settlement synced' });
     await store.put('meta', 'seed', { at: t });
@@ -117,17 +118,48 @@ export function createCore(opts) {
   async function newSession(role, sub, hours) { const tok = rnd(32); await store.put('sess', tok, { role, sub, exp: now() + hours * 3600000 }); return tok; }
 
   async function mentors() { return (await store.all('mentor')).sort((a, b) => a.id.localeCompare(b.id)); }
-  async function bookings() { return (await store.all('booking')).sort((a, b) => b.createdAt - a.createdAt); }
+  async function bookings() { return (await store.all('booking')).filter(b => !b.reserved).sort((a, b) => b.createdAt - a.createdAt); }
   const BLOCKING = ['await', 'confirmed', 'done'];
 
   async function slotsFor(mentorId) {
     const m = await store.get('mentor', mentorId); if (!m) return null;
-    const taken = new Set((await bookings()).filter(b => b.mentorId === mentorId && BLOCKING.includes(b.status)).map(b => b.slot));
+    const taken = await takenSet(mentorId);
     const earliest = now() + DAY; const av = new Set(m.avail || []);
     return nextDays(now(), 6, 1).map(d => ({
       key: d.key, dow: d.dowLabel, label: d.label,
       slots: HOURS.map(h => { const k = slotKey(d.key, h); const state = slotMs(k) < earliest ? 'soon' : !av.has(d.dow + '-' + h) ? 'closed' : taken.has(k) ? 'taken' : 'open'; return { key: k, label: hourLabel(h), state }; })
     }));
+  }
+  // Atomic slot claim: store.add inserts only if absent, so two simultaneous bookings cannot both win.
+  async function claimSlot(mentorId, slot, bookingId) {
+    const id = mentorId + '|' + slot;
+    if ((await takenSet(mentorId, bookingId)).has(slot)) return false;
+    if (await store.add('lock', id, { b: bookingId })) return true;
+    const l = await store.get('lock', id); const holder = l && (await store.get('booking', l.b));
+    if (!holder || holder.id === bookingId || holder.mentorId !== mentorId || holder.slot !== slot || !BLOCKING.includes(holder.status)) { await store.put('lock', id, { b: bookingId }); return true; }
+    return false;
+  }
+  async function newBookingId() {
+    const seq = (await store.get('meta', 'seq')) || { n: 1042 };
+    for (let n = seq.n + 1; n < seq.n + 500; n++) {
+      if (await store.add('booking', 'BK-' + n, { reserved: true, createdAt: now() })) { await store.put('meta', 'seq', { n }); return 'BK-' + n; }
+    }
+    return 'BK-' + Date.now();
+  }
+  // Slots that are booked, plus alternative times a mentor has offered (held for that student until they pick).
+  async function takenSet(mentorId, exceptId) {
+    const set = new Set();
+    for (const b of await bookings()) {
+      if (b.mentorId !== mentorId || b.id === exceptId) continue;
+      if (BLOCKING.includes(b.status)) set.add(b.slot);
+      if (b.status === 'repick') (b.alts || []).forEach(k => set.add(k));
+    }
+    return set;
+  }
+  async function altChoicesFor(mentorId, exceptSlot) {
+    const taken = await takenSet(mentorId); const earliest = now() + DAY; const out = [];
+    for (const d of nextDays(now(), 6, 1)) for (const h of HOURS) { const k = slotKey(d.key, h); if (slotMs(k) >= earliest && !taken.has(k) && k !== exceptSlot) out.push({ key: k, label: slotLabel(k) }); }
+    return out.slice(0, 12);
   }
   async function isOpen(mentorId, key) { const days = await slotsFor(mentorId); if (!days) return false; for (const d of days) for (const s of d.slots) if (s.key === key) return s.state === 'open'; return false; }
 
@@ -171,6 +203,8 @@ export function createCore(opts) {
     if (p0 === 'interest' && method === 'POST') {
       const phone = normPhone(body.phone); const path2 = PATHS.find(x => x.id === body.path);
       if (!path2) return err(400, 'Unknown career path');
+      if (path2.avail) return err(400, 'We already have ' + path2.name + ' mentors. Book one in the Book my mentor section.');
+      if (body.email && !EMAIL.test(String(body.email).trim())) return err(400, 'That email address does not look right.');
       if (!phone) return err(400, 'Enter a valid 10-digit Indian mobile number.');
       const id = path2.id + ':' + phone;
       if (await store.get('interest', id)) return ok({ duplicate: true });
@@ -184,12 +218,14 @@ export function createCore(opts) {
       const name = clean(body.name, 80);
       if (name.length < 2) return err(400, 'Enter your full name.');
       if (!phone) return err(400, 'Enter a valid 10-digit Indian mobile number.');
+      if (body.email && !EMAIL.test(String(body.email).trim())) return err(400, 'That email address does not look right.');
       if (!body.agree) return err(400, 'Please accept the privacy note.');
       if (!(await isOpen(m.id, body.slot))) return err(409, 'That slot was just taken or is less than 24 hours away. Please pick another.');
-      if (!(await limit('book:' + phone, 6, DAY))) return err(429, 'Too many booking attempts from this number today.');
-      const seq = (await store.get('meta', 'seq')) || { n: 1042 }; seq.n++; await store.put('meta', 'seq', seq);
+      if (!(await limit('book:' + phone, 25, DAY))) return err(429, 'Too many booking attempts from this number today.');
       const fail = !!body.simulateFail;
-      const b = { id: 'BK-' + seq.n, mentorId: m.id, student: name, phone, email: clean(body.email, 120), college: clean(body.college, 120), degree: clean(body.degree, 40), sem: clean(body.sem, 20), lang: clean(body.lang, 20), doubt: clean(body.doubt, 600), challenge: clean(body.challenge, 600),
+      const bid = await newBookingId();
+      if (!fail && !(await claimSlot(m.id, body.slot, bid))) { await store.del('booking', bid); return err(409, 'That slot was just taken or is less than 24 hours away. Please pick another.'); }
+      const b = { id: bid, mentorId: m.id, student: name, phone, email: clean(body.email, 120), college: clean(body.college, 120), degree: clean(body.degree, 40), sem: clean(body.sem, 20), lang: clean(body.lang, 20), doubt: clean(body.doubt, 600), challenge: clean(body.challenge, 600),
         slot: body.slot, pay: fail ? 'failed' : 'paid', status: fail ? 'none' : 'await', createdAt: now(), order: 'order_' + rnd(14), pid: fail ? '—' : 'pay_' + rnd(14), utr: digits(12), alts: [] };
       await store.put('booking', b.id, b);
       return ok({ booking: studentView(b, { [m.id]: m }) });
@@ -203,6 +239,7 @@ export function createCore(opts) {
       const b = await store.get('booking', p1); const phone = normPhone(body.phone);
       if (!b || b.phone !== phone) return err(404, 'Booking not found');
       if (b.status !== 'repick' || !(b.alts || []).includes(body.slot)) return err(400, 'That slot is no longer offered.');
+      if ((await takenSet(b.mentorId, b.id)).has(body.slot) || !(await claimSlot(b.mentorId, body.slot, b.id))) { b.alts = b.alts.filter(k => k !== body.slot); await store.put('booking', b.id, b); return err(409, 'Sorry, that time was just taken. Please pick another of the offered slots.'); }
       b.slot = body.slot; b.status = 'confirmed'; b.alts = []; await store.put('booking', b.id, b);
       await audit(b.student, b.id + ' picked a new slot');
       const m = await store.get('mentor', b.mentorId); return ok({ booking: studentView(b, { [b.mentorId]: m }) });
@@ -231,15 +268,14 @@ export function createCore(opts) {
       const m = await store.get('mentor', s.sub);
       if (p1 === 'me' && method === 'GET') {
         const list = (await bookings()).filter(b => b.mentorId === m.id && (b.pay === 'paid' || b.pay === 'manual') && b.status !== 'cancelled').map(mentorView);
-        const alts = nextDays(now(), 4, 2).flatMap(d => [11, 18].map(h => ({ key: slotKey(d.key, h), label: slotLabel(slotKey(d.key, h)) })));
-        return ok({ name: m.name, avail: m.avail || [], bookings: list, altChoices: alts });
+        return ok({ name: m.name, avail: m.avail || [], bookings: list, altChoices: await altChoicesFor(m.id) });
       }
       if (p1 === 'availability' && method === 'PUT') { m.avail = (body.avail || []).filter(k => /^[0-6]-\d{1,2}$/.test(k)).slice(0, 60); await store.put('mentor', m.id, m); return ok({ saved: true }); }
       if (p1 === 'bookings' && p3 === 'action' && method === 'POST') {
         const b = await store.get('booking', p2); if (!b || b.mentorId !== m.id) return err(404, 'Booking not found');
         const a = body.action;
         if (a === 'accept' && b.status === 'await') b.status = 'confirmed';
-        else if (a === 'decline' && b.status === 'await') { const alts = (body.alts || []).filter(k => /^\d{4}-\d\d-\d\d@\d\d$/.test(k)); if (alts.length < 2) return err(400, 'Pick at least 2 slots.'); b.alts = alts.slice(0, 8); b.status = 'repick'; }
+        else if (a === 'decline' && b.status === 'await') { const taken = await takenSet(m.id, b.id); const alts = [...new Set((body.alts || []).filter(k => /^\d{4}-\d\d-\d\d@\d\d$/.test(k) && slotMs(k) >= now() + DAY - 3600000 && k !== b.slot && !taken.has(k)))]; if (alts.length < 2) return err(400, 'Pick at least 2 free slots that are at least 24 hours away.'); b.alts = alts.slice(0, 8); b.status = 'repick'; }
         else if (a === 'done' && b.status === 'confirmed') b.status = 'done';
         else if (a === 'undo' && b.status === 'confirmed') b.status = 'await';
         else return err(400, 'That action is not possible right now.');
@@ -272,11 +308,11 @@ export function createCore(opts) {
       if (p1 === 'bookings' && p3 === 'action' && method === 'POST') {
         const b = await store.get('booking', p2); if (!b) return err(404, 'Booking not found');
         const a = body.action; let msg = '';
-        if (a === 'reassign') { const m = await store.get('mentor', body.mentorId); if (!m) return err(400, 'Pick a mentor'); b.mentorId = m.id; if (b.status !== 'none') b.status = 'await'; msg = 'reassigned to ' + m.name; }
+        if (a === 'reassign') { const m = await store.get('mentor', body.mentorId); if (!m) return err(400, 'Pick a mentor'); if (m.id === b.mentorId) return err(400, 'Already with ' + m.name + '.'); if (BLOCKING.includes(b.status) && b.status !== 'done' && slotMs(b.slot) > now() && !(await claimSlot(m.id, b.slot, b.id))) return err(409, m.name + ' already has a session at ' + slotLabel(b.slot) + '. Pick another mentor.'); b.mentorId = m.id; if (b.status !== 'none') b.status = 'await'; msg = 'reassigned to ' + m.name; }
         else if (a === 'done') { b.status = 'done'; msg = 'marked completed'; }
         else if (a === 'refund') { if (b.pay !== 'paid' && b.pay !== 'manual') return err(400, 'Only paid bookings can be refunded.'); b.pay = 'refunded'; b.status = 'cancelled'; msg = 'refunded ₹30'; }
         else if (a === 'resend') { msg = 'confirmations resent'; }
-        else if (a === 'verify') { if (b.pay !== 'failed' && b.pay !== 'pending') return err(400, 'This payment is already settled.'); if (!clean(body.proof, 200)) return err(400, 'Note what proof you checked.'); b.pay = 'manual'; b.status = 'await'; b.proof = clean(body.proof, 200); msg = 'manually booked after matching UPI ' + b.utr + ' (' + b.proof + ')'; }
+        else if (a === 'verify') { if (b.pay !== 'failed' && b.pay !== 'pending') return err(400, 'This payment is already settled.'); if (!clean(body.proof, 200)) return err(400, 'Note what proof you checked.'); b.pay = 'manual'; b.proof = clean(body.proof, 200); if (slotMs(b.slot) > now() + 3600000 && await claimSlot(b.mentorId, b.slot, b.id)) { b.status = 'await'; msg = 'manually booked after matching UPI ' + b.utr + ' (' + b.proof + ')'; } else { b.alts = (await altChoicesFor(b.mentorId)).slice(0, 4).map(x => x.key); b.status = 'repick'; msg = 'payment verified (UPI ' + b.utr + '); original slot was taken, so the student was sent ' + b.alts.length + ' new slots to pick from'; } }
         else return err(400, 'Unknown action');
         await store.put('booking', b.id, b); await audit('admin', b.id + ' ' + msg);
         return ok({ done: true, msg });

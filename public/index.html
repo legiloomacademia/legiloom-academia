@@ -468,7 +468,8 @@ a{color:var(--acc)}a:hover{color:var(--acc2)}
       </div>
 
       <template v-if="mTab==='req'">
-        <p v-if="!mBookings.length" class="card" style="margin:0;padding:22px;color:var(--mut);">No session requests yet. New paid bookings appear here automatically.</p>
+        <p v-if="!mLoaded" class="card" style="margin:0;padding:22px;color:var(--mut);">Loading your requests…</p>
+        <p v-else-if="!mBookings.length" class="card" style="margin:0;padding:22px;color:var(--mut);">No session requests yet. New paid bookings appear here automatically.</p>
         <div style="display:flex;flex-direction:column;gap:8px;">
           <button v-for="r in mBookings" type="button" :class="['row', mCur && mCur.id===r.id ? 'on':'']" @click="mSel=r.id;mDeclining=false;mPicked=[]">
             <span><b>{{ r.student }}</b> · {{ r.id }}<br><span style="color:var(--mut);font-size:13px;">{{ r.slotLabel }}</span></span>
@@ -583,10 +584,10 @@ a{color:var(--acc)}a:hover{color:var(--acc2)}
 
   <main v-else style="max-width:1280px;margin:0 auto;padding:24px;display:flex;flex-direction:column;gap:20px;box-sizing:border-box;">
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;">
-      <button type="button" class="card kpi" @click="aTab='bookings';aFilter='all'"><div style="font-size:13px;color:var(--mut);font-weight:700;">Bookings</div><div class="disp" style="font-size:34px;font-weight:800;">{{ aBookings.length }}</div></button>
-      <button type="button" class="card kpi" @click="aTab='bookings';aFilter='paid'"><div style="font-size:13px;color:var(--mut);font-weight:700;">Payments captured</div><div class="disp" style="font-size:34px;font-weight:800;">{{ aPaid.length }} · ₹{{ aPaid.length*30 }}</div></button>
-      <button type="button" class="card kpi" @click="aTab='tx'"><div style="font-size:13px;color:var(--mut);font-weight:700;">Failed / pending: call these</div><div class="disp" style="font-size:34px;font-weight:800;color:#991B1B;">{{ aFailed.length }}</div></button>
-      <button type="button" class="card kpi" @click="aTab='bookings';aFilter='wait'"><div style="font-size:13px;color:var(--mut);font-weight:700;">Awaiting mentor reply</div><div class="disp" style="font-size:34px;font-weight:800;color:#92400E;">{{ aBookings.filter(b=>b.status==='await').length }}</div></button>
+      <button type="button" class="card kpi" @click="aTab='bookings';aFilter='all'"><div style="font-size:13px;color:var(--mut);font-weight:700;">Bookings</div><div class="disp" style="font-size:34px;font-weight:800;">{{ aLoaded ? aBookings.length : '…' }}</div></button>
+      <button type="button" class="card kpi" @click="aTab='bookings';aFilter='paid'"><div style="font-size:13px;color:var(--mut);font-weight:700;">Payments captured</div><div class="disp" style="font-size:34px;font-weight:800;">{{ aLoaded ? aPaid.length + ' · ₹' + aPaid.length*30 : '…' }}</div></button>
+      <button type="button" class="card kpi" @click="aTab='tx'"><div style="font-size:13px;color:var(--mut);font-weight:700;">Failed / pending: call these</div><div class="disp" style="font-size:34px;font-weight:800;color:#991B1B;">{{ aLoaded ? aFailed.length : '…' }}</div></button>
+      <button type="button" class="card kpi" @click="aTab='bookings';aFilter='wait'"><div style="font-size:13px;color:var(--mut);font-weight:700;">Awaiting mentor reply</div><div class="disp" style="font-size:34px;font-weight:800;color:#92400E;">{{ aLoaded ? aBookings.filter(b=>b.status==='await').length : '…' }}</div></button>
     </div>
 
     <div role="tablist" aria-label="Admin sections" style="display:flex;flex-wrap:wrap;gap:8px;">
@@ -614,7 +615,8 @@ a{color:var(--acc)}a:hover{color:var(--acc2)}
               </tr>
             </tbody>
           </table>
-          <p v-if="!aFiltered.length" style="margin:0;padding:18px;color:var(--mut);">No bookings match this filter.</p>
+          <p v-if="!aLoaded" style="margin:0;padding:18px;color:var(--mut);">Loading bookings…</p>
+          <p v-else-if="!aFiltered.length" style="margin:0;padding:18px;color:var(--mut);">No bookings match this filter.</p>
         </div>
         <div class="card" style="flex:1 1 320px;min-width:0;padding:18px;display:flex;flex-direction:column;gap:12px;">
           <template v-if="aCur">
@@ -729,7 +731,7 @@ function localStore() {
   const cp = v => v == null ? null : JSON.parse(JSON.stringify(v));
   load();
   return { load, async all(t) { return Object.values(mem[t] || {}).map(cp); }, async get(t, id) { return cp((mem[t] || {})[id]); },
-    async put(t, id, o) { (mem[t] = mem[t] || {})[id] = cp(o); save(); }, async del(t, id) { if (mem[t]) { delete mem[t][id]; save(); } }, async clear() { mem = {}; save(); } };
+    async put(t, id, o) { (mem[t] = mem[t] || {})[id] = cp(o); save(); }, async add(t, id, o) { load(); if ((mem[t] || {})[id]) return false; (mem[t] = mem[t] || {})[id] = cp(o); save(); return true; }, async del(t, id) { if (mem[t]) { delete mem[t][id]; save(); } }, async clear() { mem = {}; save(); } };
 }
 async function detect() {
   try {
@@ -785,11 +787,11 @@ const app = Vue.createApp({
       reviews: [['★★★★★', 'I was switching between judiciary and litigation every week. One call and I had a plan for the next six months.', '4th year, Pune'], ['★★★★★', 'Booking took two minutes and the mentor actually called on time. Worth way more than ₹30.', '2nd year, Mumbai'], ['★★★★', "The AI guide pointed me to CS mentors I didn't know existed here. Clear, practical advice.", '3rd year, Nagpur']],
       // mentor
       mtoken: ls.get('mb_mtoken'), mName: ls.get('mb_mname'), mPhone: '', mCode: '', mOtpSent: false, mDemoCode: '', mErr: '', mAccounts: [],
-      mBookings: [], mAvail: [], mAltChoices: [], mSel: null, mDeclining: false, mPicked: [], mTab: 'req',
+      mLoaded: false, mBookings: [], mAvail: [], mAltChoices: [], mSel: null, mDeclining: false, mPicked: [], mTab: 'req',
       hours: HOURS, dows: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
       // admin
       atoken: ls.get('mb_atoken'), aEmail: '', aPass: '', aErr: '', aHint: { show: false },
-      aBookings: [], aMentors: [], aDemand: [], aLog: [], aTab: 'bookings', aFilter: 'all', aSel: null, reassignTo: 'm2', txQ: '', proof: '', verified: false, resetArmed: false
+      aLoaded: false, aBookings: [], aMentors: [], aDemand: [], aLog: [], aTab: 'bookings', aFilter: 'all', aSel: null, reassignTo: 'm2', txQ: '', proof: '', verified: false, resetArmed: false
     };
   },
   computed: {
@@ -842,10 +844,11 @@ const app = Vue.createApp({
       if (this.screen === 'admin' && this.atoken) this.loadAdmin(true);
     },
     // ----- student -----
+    go(id) { this.$nextTick(() => { const el = document.getElementById(id); if (el) el.scrollIntoView({ behavior: 'smooth' }); }); },
     openPaths() { this.showPaths = true; this.$nextTick(() => { const el = document.getElementById('paths'); if (el) el.scrollIntoView({ behavior: 'smooth' }); }); },
     pickPath(p) {
-      if (p.avail) { this.selectCat(p.id); location.hash = '#book'; }
-      else { this.ai = { category: p.id, name: p.name, avail: false, answer: 'We are adding ' + p.name + ' mentors soon. Leave your details and we will message you first.', source: 'demo' }; this.interestSent = false; location.hash = '#ask'; }
+      if (p.avail) { this.selectCat(p.id); this.go('book'); }
+      else { this.ai = { category: p.id, name: p.name, avail: false, answer: 'We are adding ' + p.name + ' mentors soon. Leave your details and we will message you first.', source: 'demo' }; this.interestSent = false; this.interestErr = ''; this.go('ask'); }
     },
     selectCat(id) { this.cat = id; this.backToList(); },
     async analyse() {
@@ -862,13 +865,14 @@ const app = Vue.createApp({
       try { const r = await api('POST', '/api/interest', Object.assign({ path: this.ai.category }, this.interest)); this.interestSent = true; if (r.duplicate) this.flash('You had already asked for this. We have your request.'); }
       catch (e) { this.interestErr = e.message; }
     },
-    async pickMentor(m) { this.sel = m; this.step = 'form'; this.slot = null; this.dayIdx = 0; this.agree = false; this.bookErr = ''; this.days = []; await this.loadSlots(); },
-    async loadSlots() { try { const r = await api('GET', '/api/slots', { mentor: this.sel.id }); this.days = r.days; const i = r.days.findIndex(d => d.slots.some(s => s.state === 'open')); if (this.dayIdx === 0 && i > 0 && !r.days[0].slots.some(s => s.state === 'open')) this.dayIdx = i; } catch (e) { this.bookErr = e.message; } },
+    async pickMentor(m) { this.sel = m; this.step = 'form'; this.slot = null; this.dayIdx = 0; this.agree = false; this.bookErr = ''; this.days = []; await this.loadSlots(true); },
+    async loadSlots(first) { try { const r = await api('GET', '/api/slots', { mentor: this.sel.id }); this.days = r.days; if (first) { const i = r.days.findIndex(d => d.slots.some(s => s.state === 'open')); this.dayIdx = i > 0 ? i : 0; } } catch (e) { this.bookErr = e.message; } },
     backToList() { this.sel = null; this.step = 'form'; this.slot = null; this.agree = false; this.bookErr = ''; },
     async pay() {
       this.bookErr = '';
       if (!this.f.name.trim()) { this.bookErr = 'Enter your full name.'; return; }
       if (!/^[6-9]\d{9}$/.test(this.f.phone.replace(/\D/g, '').slice(-10))) { this.bookErr = 'Enter a valid 10-digit Indian mobile number.'; return; }
+      if (this.f.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(this.f.email.trim())) { this.bookErr = 'That email address does not look right.'; return; }
       this.step = 'paying';
       try {
         const [r] = await Promise.all([api('POST', '/api/bookings', Object.assign({ mentorId: this.sel.id, slot: this.slot, agree: this.agree, simulateFail: this.failPay }, this.f)), new Promise(res => setTimeout(res, 1300))]);
@@ -897,9 +901,9 @@ const app = Vue.createApp({
       try { const r = await api('POST', '/api/mentor/login', { phone: this.mPhone, code: this.mCode }); this.mtoken = r.token; this.mName = r.name; ls.set('mb_mtoken', r.token); ls.set('mb_mname', r.name); this.mOtpSent = false; this.mDemoCode = ''; this.loadMentor(); }
       catch (e) { this.mErr = e.message; }
     },
-    mLogout() { this.mtoken = ''; ls.set('mb_mtoken', ''); this.mBookings = []; this.mSel = null; this.loadAccounts(); },
+    mLogout() { this.mtoken = ''; this.mLoaded = false; ls.set('mb_mtoken', ''); this.mBookings = []; this.mSel = null; this.loadAccounts(); },
     async loadMentor(quiet) {
-      try { const r = await api('GET', '/api/mentor/me', null, this.mtoken); this.mName = r.name; this.mBookings = r.bookings; this.mAltChoices = r.altChoices; if (!quiet || !this._availDirty) this.mAvail = r.avail; }
+      try { const r = await api('GET', '/api/mentor/me', null, this.mtoken); this.mName = r.name; this.mBookings = r.bookings; this.mLoaded = true; this.mAltChoices = r.altChoices; if (!quiet || !this._availDirty) this.mAvail = r.avail; }
       catch (e) { if (e.status === 401) this.mLogout(); else if (!quiet) this.flash(e.message); }
     },
     mTag(r) { return { await: ['Awaiting your reply', 'tag t-wait'], confirmed: ['Confirmed', 'tag t-ok'], repick: ['Student re-picking', 'tag t-grey'], done: ['Completed', 'tag t-grey'] }[r.status] || [r.status, 'tag t-grey']; },
@@ -921,9 +925,9 @@ const app = Vue.createApp({
       try { const r = await api('POST', '/api/admin/login', { email: this.aEmail, password: this.aPass }); this.atoken = r.token; ls.set('mb_atoken', r.token); this.aPass = ''; this.loadAdmin(); }
       catch (e) { this.aErr = e.message; }
     },
-    aLogout() { this.atoken = ''; ls.set('mb_atoken', ''); this.onScreen(); },
+    aLogout() { this.atoken = ''; this.aLoaded = false; ls.set('mb_atoken', ''); this.onScreen(); },
     async loadAdmin(quiet) {
-      try { const r = await api('GET', '/api/admin/data', null, this.atoken); this.aBookings = r.bookings; this.aMentors = r.mentors; this.aDemand = r.demand; this.aLog = r.log; }
+      try { const r = await api('GET', '/api/admin/data', null, this.atoken); this.aBookings = r.bookings; this.aMentors = r.mentors; this.aLoaded = true; this.aDemand = r.demand; this.aLog = r.log; }
       catch (e) { if (e.status === 401) this.aLogout(); else if (!quiet) this.flash(e.message); }
     },
     async aAction(action, extra) {
