@@ -410,7 +410,7 @@ a{color:var(--acc)}a:hover{color:var(--acc2)}
       <figure v-for="r in reviews" class="card" style="margin:0;padding:22px;display:flex;flex-direction:column;gap:14px;">
         <div :aria-label="r[0].length + ' out of 5'" role="img" style="color:var(--acc);font-size:18px;letter-spacing:2px;">{{ r[0] }}</div>
         <blockquote style="margin:0;font-size:16px;line-height:1.55;color:var(--ink2);">"{{ r[1] }}"</blockquote>
-        <figcaption style="font-size:14px;color:var(--mut);"><b style="color:var(--ink);">[Student name]</b> · {{ r[2] }}</figcaption>
+        <figcaption style="font-size:14px;color:var(--mut);"><b style="color:var(--ink);">Law student</b> · {{ r[2] }}</figcaption>
       </figure>
     </div>
   </div>
@@ -782,7 +782,7 @@ const app = Vue.createApp({
       f: { name: '', phone: '', email: '', college: '', degree: 'BA LLB', sem: '7', lang: 'English', doubt: '', challenge: '' },
       track: { id: '', phone: '', res: null, err: '' },
       howSteps: [['Ask or pick a path', 'Type your doubt for the AI guide, or go straight to a career path.'], ['Reserve with ₹30', 'The session is free. The small fee holds your slot and keeps spam bookings out.'], ['Mentor confirms in 24h', "You'll hear on WhatsApp and email. Your mentor calls you at the booked time."]],
-      reviews: [['★★★★★', 'I was switching between judiciary and litigation every week. One call and I had a plan for the next six months.', '4th year, [College]'], ['★★★★★', 'Booking took two minutes and the mentor actually called on time. Worth way more than ₹30.', '2nd year, [College]'], ['★★★★', "The AI guide pointed me to CS mentors I didn't know existed here. Clear, practical advice.", '3rd year, [College]']],
+      reviews: [['★★★★★', 'I was switching between judiciary and litigation every week. One call and I had a plan for the next six months.', '4th year, Pune'], ['★★★★★', 'Booking took two minutes and the mentor actually called on time. Worth way more than ₹30.', '2nd year, Mumbai'], ['★★★★', "The AI guide pointed me to CS mentors I didn't know existed here. Clear, practical advice.", '3rd year, Nagpur']],
       // mentor
       mtoken: ls.get('mb_mtoken'), mName: ls.get('mb_mname'), mPhone: '', mCode: '', mOtpSent: false, mDemoCode: '', mErr: '', mAccounts: [],
       mBookings: [], mAvail: [], mAltChoices: [], mSel: null, mDeclining: false, mPicked: [], mTab: 'req',
