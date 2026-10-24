@@ -897,28 +897,104 @@ const MENTORS = [
 ];
 function defaultAvail() { const a = []; [1, 2, 3, 4, 5].forEach(d => [10, 12, 17, 19].forEach(h => a.push(d + '-' + h))); [10, 12, 15].forEach(h => a.push('6-' + h)); [12, 17].forEach(h => a.push('0-' + h)); return a; }
 
+// Realistic sample data: every mentor gets a mix of requests to act on.
+// status: await = waiting for mentor reply, confirmed, repick = student choosing a new time, done = completed
+const SEED = {
+  m1: [
+    ['Aarav Mehta', '9822014821', 'ILS Law College, Pune', 'BA LLB', '7', 'Marathi', 'Which state judiciary exam should I target first, and can I prepare in final year?', 'Planning a timetable around internships.', 'await'],
+    ['Sneha Kulkarni', '9890211457', 'Symbiosis Law School, Pune', 'BBA LLB', '9', 'English', 'My mains answers run too long. How do I structure them within the word limit?', 'Time management in the exam hall.', 'await'],
+    ['Kabir Shah', '9923077731', 'DES Law College, Pune', 'LLB (3-year)', '5', 'Hindi', 'How many months do I need for prelims if I start now?', 'I work part-time in the evenings.', 'confirmed'],
+    ['Pooja Deshmukh', '9767341208', 'Government Law College, Mumbai', 'BA LLB', '10', 'Marathi', 'Is coaching necessary for the Maharashtra judiciary, or can I self-study?', 'Limited budget for coaching.', 'done'],
+    ['Rahul Jadhav', '9579023316', 'Dr. Ambedkar College of Law, Nagpur', 'LLB (3-year)', 'Graduated', 'Hindi', 'I cleared prelims once but failed mains. What should I change?', 'Low confidence after the last attempt.', 'done']
+  ],
+  m2: [
+    ['Ishita Patel', '9011033317', 'Symbiosis Law School, Pune', 'BBA LLB', '8', 'English', 'How do I practise judgment writing on my own?', 'No one to check my answers.', 'repick'],
+    ['Aditya Rane', '9860745521', 'ILS Law College, Pune', 'BA LLB', '6', 'Marathi', 'Which bare acts should I start with for judiciary preparation?', 'Feeling overwhelmed by the syllabus.', 'await'],
+    ['Nikita Joshi', '9822576190', 'MNLU Mumbai', 'BA LLB', '8', 'English', 'Can you review my revision timetable for the next six months?', 'Balancing moot court and preparation.', 'confirmed'],
+    ['Omkar Pawar', '8806132479', 'Bharati Vidyapeeth New Law College, Pune', 'LLB (3-year)', '6', 'Marathi', 'How important is the language paper and how do I prepare for it?', 'Weak in English translation.', 'done']
+  ],
+  m3: [
+    ['Zoya Khan', '9819460238', 'Government Law College, Mumbai', 'BA LLB', '9', 'Hindi', 'Should I join a senior in the district court or the High Court first?', 'Unsure how to approach chambers.', 'await'],
+    ['Arjun Nair', '9004581736', 'ILS Law College, Pune', 'BA LLB', '10', 'English', 'What does a junior advocate earn in the first two years, realistically?', 'Family expects me to be independent soon.', 'await'],
+    ['Fatima Shaikh', '9930127645', 'Siddharth College of Law, Mumbai', 'LLB (3-year)', 'Graduated', 'Hindi', 'How do I build drafting skills before I start practice?', 'Never drafted a plaint on my own.', 'confirmed'],
+    ['Varun Bhosale', '9763820415', 'DES Law College, Pune', 'BA LLB', '10', 'Marathi', 'How do I get enrolled with the Bar Council and what comes next?', 'Confused about AIBE timing.', 'done']
+  ],
+  m4: [
+    ['Siddharth Gaikwad', '9890645123', 'ILS Law College, Pune', 'BA LLB', '8', 'Marathi', 'How do I get my first internship on the criminal side?', 'No contacts in chambers.', 'await'],
+    ['Tanvi Kadam', '9545012876', 'MNLU Nagpur', 'BA LLB', '7', 'Marathi', 'What should I observe during trial-court internships to learn the most?', 'Interns are often given only filing work.', 'repick'],
+    ['Yash Chavan', '9823390214', 'Symbiosis Law School, Pune', 'BBA LLB', '10', 'English', 'Is criminal practice viable without a family background in law?', 'First lawyer in my family.', 'confirmed'],
+    ['Sneha Rao', '8805062245', 'ILS Law College, Pune', 'BA LLB', '10', 'Marathi', 'How do I prepare for bail matters as a junior?', 'Nervous about speaking in court.', 'done']
+  ],
+  m5: [
+    ['Priya Agarwal', '9821738450', 'Symbiosis Law School, Pune', 'BBA LLB', '6', 'English', 'Can I clear CS Executive alongside my law degree, and in which semester should I start?', 'Worried about exam clashes.', 'await'],
+    ['Karan Malhotra', '9930561287', 'NMIMS School of Law, Mumbai', 'BA LLB', '4', 'Hindi', 'What roles do Company Secretaries with a law degree get in companies?', 'Choosing between CS and an LLM.', 'await'],
+    ['Shruti Wagh', '9765203398', 'ILS Law College, Pune', 'B.Com LLB', '8', 'Marathi', 'How should I plan CS Professional with final-year exams?', 'Two big exams in the same year.', 'confirmed'],
+    ['Meghna Shetty', '9820674519', 'Government Law College, Mumbai', 'BA LLB', '10', 'English', 'Which CS papers overlap most with company law in my degree?', 'Want to save preparation time.', 'done']
+  ],
+  m6: [
+    ['Ananya Kulkarni', '9881245063', 'ILS Law College, Pune', 'BA LLB', '2', 'Marathi', 'I like law but I am not sure which direction suits me.', 'Everyone around me is preparing for judiciary.', 'await'],
+    ['Dev Mishra', '9420318765', 'Dr. Ambedkar College of Law, Nagpur', 'LLB (3-year)', '2', 'Hindi', 'I switched from engineering to law. Is it too late to build a good career?', 'Older than my batchmates.', 'await'],
+    ['Sakshi Patil', '9673054281', 'Bharati Vidyapeeth New Law College, Pune', 'BBA LLB', '4', 'Marathi', 'Corporate law or litigation: how do I decide?', 'Internships so far were in both.', 'confirmed'],
+    ['Manav Thakur', '9850217346', 'DES Law College, Pune', 'BA LLB', '6', 'Hindi', 'How do I choose internships that help me decide my career?', 'Too many options, no guidance.', 'done']
+  ]
+};
+// Bookings the admin needs to act on (not shown to mentors until paid)
+const SEED_ADMIN = [
+  ['m3', 'Neha Iyer', '9765411190', 'Government Law College, Mumbai', 'BA LLB', '9', 'English', 'Should I specialise early in civil or criminal practice?', 'Unsure which side suits me.', 'failed', 'none'],
+  ['m6', 'Riya Das', '9850055604', 'Bharati Vidyapeeth New Law College, Pune', 'BBA LLB', '4', 'Hindi', 'Family wants judiciary, but I enjoy research. What should I do?', 'Pressure at home.', 'pending', 'none'],
+  ['m5', 'Harsh Vora', '9819023476', 'NMIMS School of Law, Mumbai', 'BA LLB', '6', 'Hindi', 'Is CS worth it if I want to work in a law firm?', 'Not sure about the time commitment.', 'failed', 'none'],
+  ['m4', 'Rohit More', '9604127358', 'ILS Law College, Pune', 'BA LLB', '9', 'Marathi', 'How do I approach a criminal lawyer for a junior position?', 'No references.', 'refunded', 'cancelled']
+];
+const SEED_INTEREST = [
+  ['abroad', '9822130457', 'aditi.s@example.com', '₹199', 'LLM in the UK, one-year programmes'],
+  ['abroad', '9890374512', 'rohan.k@example.com', '₹299', 'Scholarships for an LLM in Germany'],
+  ['abroad', '9767203148', 'meera.p@example.com', '₹199', ''],
+  ['corporate', '9930217465', 'nikhil.a@example.com', '₹299', 'Getting into a tier-1 law firm'],
+  ['corporate', '9821456037', 'sana.m@example.com', '₹499 or more', 'In-house counsel roles'],
+  ['academia', '9420576318', 'prakash.d@example.com', '₹99', 'UGC-NET preparation plan']
+];
+const SEED_VERSION = 2;   // bump when the sample data changes: the site reloads it once on next start
+const DEMAND_BASE = { abroad: { count: 20, price: '₹199' }, corporate: { count: 15, price: '₹299' }, academia: { count: 5, price: '₹99' } };
+
 function seedBookings(now) {
-  const dk = off => dateKey(istParts(now + off * DAY));
-  const S = [
-    ['BK-1042', 'm1', 'Aarav Mehta', '9822014821', 'aarav@example.com', 'ILS Law College, Pune', 'BA LLB', '7', 'Marathi', 'Which state judiciary exam should I target first, and can I prepare in final year?', 'Planning a timetable around internships.', slotKey(dk(3), 17), 'paid', 'await', -2],
-    ['BK-1041', 'm1', 'Kabir Shah', '9923077731', 'kabir@example.com', 'DES Law College', 'LLB (3-year)', '5', 'Hindi', 'How many months do I need for prelims if I start now?', 'Working part-time.', slotKey(dk(4), 19), 'paid', 'confirmed', -20],
-    ['BK-1040', 'm2', 'Ishita Patel', '9011033317', 'ishita@example.com', 'Symbiosis Law School', 'BBA LLB', '8', 'English', 'How do I practise judgment writing on my own?', 'No feedback on my answers.', slotKey(dk(3), 12), 'paid', 'repick', -26],
-    ['BK-1039', 'm3', 'Neha Iyer', '9765411190', 'neha@example.com', 'Government Law College, Mumbai', 'BA LLB', '9', 'English', 'Should I join a senior in the district court or the High Court?', 'Unsure how to approach chambers.', slotKey(dk(5), 17), 'failed', 'none', -3],
-    ['BK-1037', 'm6', 'Riya Das', '9850055604', 'riya@example.com', 'Bharati Vidyapeeth New Law College', 'BBA LLB', '4', 'Hindi', 'I like law but not sure which direction suits me.', 'Family wants judiciary, I am unsure.', slotKey(dk(4), 12), 'pending', 'none', -5],
-    ['BK-1038', 'm4', 'Sneha Rao', '8805062245', 'sneha@example.com', 'ILS Law College, Pune', 'BA LLB', '10', 'Marathi', 'How do I get my first internship on the criminal side?', 'No contacts in chambers.', slotKey(dk(-1), 15), 'paid', 'done', -60]
-  ];
-  return S.map(r => ({
-    id: r[0], mentorId: r[1], student: r[2], phone: r[3], email: r[4], college: r[5], degree: r[6], sem: r[7], lang: r[8], doubt: r[9], challenge: r[10],
-    slot: r[11], pay: r[12], status: r[13], createdAt: now + r[14] * 3600000,
-    order: 'order_' + rnd(14), pid: r[12] === 'paid' ? 'pay_' + rnd(14) : '—', utr: digits(12),
-    alts: r[13] === 'repick' ? [slotKey(dk(5), 10), slotKey(dk(6), 17)] : []
+  const avail = new Set(defaultAvail());
+  const used = {};                      // mentorId -> Set of slot keys already given out
+  const take = (mid, fromDay) => {      // next free future slot inside the mentor's hours, at least 24h away
+    used[mid] = used[mid] || new Set();
+    for (let d = fromDay; d < 12; d++) {
+      const p = istParts(now + d * DAY); const dk = dateKey(p);
+      for (const h of HOURS) { const k = slotKey(dk, h); if (avail.has(p.dow + '-' + h) && slotMs(k) >= now + DAY + 3600000 && !used[mid].has(k)) { used[mid].add(k); return k; } }
+    }
+    return slotKey(dateKey(istParts(now + 9 * DAY)), 12);
+  };
+  const past = (daysAgo, h) => slotKey(dateKey(istParts(now - daysAgo * DAY)), h);
+  const rows = [];
+  let i = 0;
+  for (const mid of Object.keys(SEED)) {
+    SEED[mid].forEach((r, j) => {
+      const st = r[8];
+      let slot, created, alts = [];
+      if (st === 'await') { slot = take(mid, 2 + j); created = now - (2 + i * 37 % 19) * 3600000; }
+      else if (st === 'confirmed') { slot = take(mid, 2); created = now - (22 + i % 7) * 3600000; }
+      else if (st === 'repick') { slot = take(mid, 2); alts = [take(mid, 3), take(mid, 4)]; created = now - 30 * 3600000; }
+      else { const ago = 1 + (i % 6); slot = past(ago, [10, 12, 17, 19][i % 4]); created = now - (ago + 2) * DAY; }
+      rows.push({ mentorId: mid, student: r[0], phone: r[1], email: r[0].split(' ')[0].toLowerCase() + '@example.com', college: r[2], degree: r[3], sem: r[4], lang: r[5], doubt: r[6], challenge: r[7], slot, pay: 'paid', status: st, createdAt: created, alts });
+      i++;
+    });
+  }
+  SEED_ADMIN.forEach((r, j) => {
+    const slot = take(r[0], 3);
+    rows.push({ mentorId: r[0], student: r[1], phone: r[2], email: r[1].split(' ')[0].toLowerCase() + '@example.com', college: r[3], degree: r[4], sem: r[5], lang: r[6], doubt: r[7], challenge: r[8], slot, pay: r[9], status: r[10], createdAt: now - (3 + j * 5) * 3600000, alts: [] });
+    used[r[0]].delete(slot);            // failed/refunded bookings don't hold the slot
+  });
+  rows.sort((a, b) => a.createdAt - b.createdAt);
+  return rows.map((b, n) => Object.assign(b, {
+    id: 'BK-' + (1001 + n), order: 'order_' + rnd(14), pid: (b.pay === 'paid' || b.pay === 'refunded') ? 'pay_' + rnd(14) : '—', utr: digits(12)
   }));
 }
-const DEMAND_BASE = { abroad: { count: 23, price: '₹199' }, corporate: { count: 17, price: '₹299' }, academia: { count: 6, price: '₹99' } };
-
 // ---------- the core ----------
 function createCore(opts) {
-  const store = opts.store;            // { all, get, put, add, del, clear } async; add = insert only if absent, returns true/false
+  const store = opts.store;            // { all, get, put, putMany, add, del, clear } async; add = insert only if absent, returns true/false
   const env = opts.env || {};
   const ai = opts.ai || null;          // async (q) => { category, answer } | null
   const now = () => Date.now();
@@ -929,13 +1005,20 @@ function createCore(opts) {
   async function seed() {
     await store.clear();
     const t = now();
-    for (const m of MENTORS) await store.put('mentor', m.id, Object.assign({}, m, { avail: defaultAvail() }));
-    for (const b of seedBookings(t)) { await store.put('booking', b.id, b); if (['await', 'confirmed', 'done'].includes(b.status)) await store.put('lock', b.mentorId + '|' + b.slot, { b: b.id }); }
-    await store.put('meta', 'seq', { n: 1042 });
-    await store.put('audit', 'a0', { at: t - 7200000, who: 'system', text: 'daily payment settlement synced' });
-    await store.put('meta', 'seed', { at: t });
+    const rows = [];
+    for (const m of MENTORS) rows.push(['mentor', m.id, Object.assign({}, m, { avail: defaultAvail() })]);
+    const bks = seedBookings(t);
+    for (const b of bks) { rows.push(['booking', b.id, b]); if (['await', 'confirmed', 'done'].includes(b.status)) rows.push(['lock', b.mentorId + '|' + b.slot, { b: b.id }]); }
+    SEED_INTEREST.forEach((r, k) => rows.push(['interest', r[0] + ':' + r[1], { path: r[0], phone: r[1], email: r[2], price: r[3], note: r[4], at: t - (k * 7 + 2) * 3600000 }]));
+    const byStatus = st => bks.find(b => b.status === st);
+    [[26, 'system', 'daily payment settlement synced'], [20, byStatus('confirmed') ? MENTORS.find(m => m.id === byStatus('confirmed').mentorId).name : 'mentor', (byStatus('confirmed') || {}).id + ' accepted'],
+     [18, 'admin', (bks.find(b => b.pay === 'refunded') || {}).id + ' refunded ₹30'], [6, 'admin', 'logged in'], [2, 'system', 'daily payment settlement synced']]
+      .forEach((a, k) => rows.push(['audit', 'a' + k, { at: t - a[0] * 3600000, who: a[1], text: a[2] }]));
+    rows.push(['meta', 'seq', { n: 1000 + bks.length }]);
+    rows.push(['meta', 'seed', { at: t, v: SEED_VERSION }]);
+    await store.putMany(rows);
   }
-  async function ensureSeed() { if (!(await store.get('meta', 'seed'))) await seed(); }
+  async function ensureSeed() { const m = await store.get('meta', 'seed'); if (!m || (m.v || 1) < SEED_VERSION) await seed(); }
   async function audit(who, text) { const t = now(); await store.put('audit', 'a' + t + rnd(3), { at: t, who, text }); }
   async function limit(key, max, windowMs) {
     const t = now(); const id = key + ':' + Math.floor(t / windowMs);
@@ -1206,7 +1289,7 @@ function localStore() {
   const cp = v => v == null ? null : JSON.parse(JSON.stringify(v));
   load();
   return { load, async all(t) { return Object.values(mem[t] || {}).map(cp); }, async get(t, id) { return cp((mem[t] || {})[id]); },
-    async put(t, id, o) { (mem[t] = mem[t] || {})[id] = cp(o); save(); }, async add(t, id, o) { load(); if ((mem[t] || {})[id]) return false; (mem[t] = mem[t] || {})[id] = cp(o); save(); return true; }, async del(t, id) { if (mem[t]) { delete mem[t][id]; save(); } }, async clear() { mem = {}; save(); } };
+    async put(t, id, o) { (mem[t] = mem[t] || {})[id] = cp(o); save(); }, async putMany(rows) { rows.forEach(r => { (mem[r[0]] = mem[r[0]] || {})[r[1]] = cp(r[2]); }); save(); }, async add(t, id, o) { load(); if ((mem[t] || {})[id]) return false; (mem[t] = mem[t] || {})[id] = cp(o); save(); return true; }, async del(t, id) { if (mem[t]) { delete mem[t][id]; save(); } }, async clear() { mem = {}; save(); } };
 }
 async function detect() {
   try {

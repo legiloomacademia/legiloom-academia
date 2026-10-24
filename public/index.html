@@ -841,7 +841,7 @@ function localStore() {
   const cp = v => v == null ? null : JSON.parse(JSON.stringify(v));
   load();
   return { load, async all(t) { return Object.values(mem[t] || {}).map(cp); }, async get(t, id) { return cp((mem[t] || {})[id]); },
-    async put(t, id, o) { (mem[t] = mem[t] || {})[id] = cp(o); save(); }, async add(t, id, o) { load(); if ((mem[t] || {})[id]) return false; (mem[t] = mem[t] || {})[id] = cp(o); save(); return true; }, async del(t, id) { if (mem[t]) { delete mem[t][id]; save(); } }, async clear() { mem = {}; save(); } };
+    async put(t, id, o) { (mem[t] = mem[t] || {})[id] = cp(o); save(); }, async putMany(rows) { rows.forEach(r => { (mem[r[0]] = mem[r[0]] || {})[r[1]] = cp(r[2]); }); save(); }, async add(t, id, o) { load(); if ((mem[t] || {})[id]) return false; (mem[t] = mem[t] || {})[id] = cp(o); save(); return true; }, async del(t, id) { if (mem[t]) { delete mem[t][id]; save(); } }, async clear() { mem = {}; save(); } };
 }
 async function detect() {
   try {
