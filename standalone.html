@@ -12,6 +12,7 @@
 <style>
 :root{--ink:#0E2A3F;--ink2:#24445C;--mut:#4A6478;--soft:#3D5A70;--acc:#0B6CAD;--acc2:#084F80;--bg2:#F2F9FE;--line:#DCEEFA;--line2:#CFE6F5}
 html,body{margin:0;background:#FFFFFF;color:var(--ink);font-family:'Nunito',system-ui,sans-serif;overflow-x:hidden}
+@supports (overflow-x:clip){html,body{overflow-x:clip}}
 body{padding-bottom:76px}
 [v-cloak]{display:none}
 a{color:var(--acc)}a:hover{color:var(--acc2)}
@@ -92,6 +93,54 @@ a{color:var(--acc)}a:hover{color:var(--acc2)}
 .hint{background:#FFFBEB;border:1.5px dashed #F2C94C;border-radius:14px;padding:12px 14px;font-size:14px;color:#6B4E00;line-height:1.5}
 .mode{font:700 12px 'Nunito',sans-serif;border-radius:999px;padding:4px 10px}
 .mode.live{background:#ECFDF5;color:#065F46}.mode.local{background:#FEF3C7;color:#92400E}
+
+/* admin layout (desktop + phone) */
+.a-head{background:var(--ink);color:#FFFFFF;position:sticky;top:0;z-index:30}
+.a-head-in{max-width:1280px;margin:0 auto;padding:14px 24px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;box-sizing:border-box}
+.a-brand{font-size:20px;font-weight:800}
+.a-head-actions{display:flex;gap:10px;align-items:center}
+.hbtn{background:transparent;color:#FFFFFF;border:1.5px solid #5F7F96;border-radius:12px;padding:9px 14px;font:800 14px 'Nunito',sans-serif;cursor:pointer;min-height:40px;white-space:nowrap}
+.hbtn:hover{background:#1B3B52}
+.a-main{max-width:1280px;margin:0 auto;padding:24px;display:flex;flex-direction:column;gap:20px;box-sizing:border-box}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px}
+.kpi-l{font-size:13px;color:var(--mut);font-weight:700}
+.kpi-n{font-size:34px;font-weight:800}
+.a-tabs,.a-filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.dot{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;border-radius:999px;background:#DC2626;color:#FFFFFF;font-size:11px;font-weight:800;margin-left:6px;padding:0 5px;box-sizing:border-box}
+.a-actions{display:flex;flex-wrap:wrap;gap:8px}
+.contact.big .cbtn{font-size:14px;padding:9px 14px;min-height:40px}
+.m-list{display:flex;flex-direction:column;gap:10px;width:100%}
+.m-card{background:#FFFFFF;border:1.5px solid var(--line);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:6px;cursor:pointer;text-align:left}
+.m-card.alert{background:#FFF7F5;border-color:#FBC9B8}
+.m-card:active{transform:scale(.99)}
+.m-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px}
+.m-name{font-weight:800;font-size:17px;color:var(--ink)}
+.m-meta{font-size:14px;color:var(--soft);line-height:1.45}
+.m-empty{margin:0;padding:18px;color:var(--mut);background:#FFFFFF;border-radius:16px;border:1.5px solid var(--line)}
+.sheet{position:fixed;inset:0;z-index:70;background:var(--bg2);display:flex;flex-direction:column;animation:sheetin .2s ease-out}
+@keyframes sheetin{from{transform:translateY(24px);opacity:.4}to{transform:none;opacity:1}}
+.sheet-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#FFFFFF;border-bottom:1px solid #E6F3FC;padding:10px 12px;flex:0 0 auto}
+.sheet-back{border:0;background:var(--bg2);color:var(--acc);font:800 15px 'Nunito',sans-serif;border-radius:12px;padding:10px 14px;min-height:44px;cursor:pointer}
+.sheet-body{flex:1 1 auto;overflow-y:auto;padding:16px 16px 32px;display:flex;flex-direction:column;gap:14px;-webkit-overflow-scrolling:touch}
+.sheet-body .a-actions .btn,.sheet-body .a-actions .btn-ghost,.sheet-body .a-actions .btn-warn{flex:1 1 140px}
+body.noscroll{overflow:hidden}
+@media (max-width:760px){
+  .a-head-in{padding:10px 16px;flex-wrap:nowrap}
+  .a-brand{font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .a-head-actions{gap:6px}
+  .hbtn{padding:7px 10px;font-size:13px;min-height:36px}
+  .a-main{padding:14px 16px 24px;gap:14px}
+  .kpis{grid-template-columns:1fr 1fr;gap:10px}
+  .kpi{padding:12px}
+  .kpi-l{font-size:12px}
+  .kpi-n{font-size:24px}
+  .a-tabs{position:sticky;top:56px;z-index:20;background:var(--bg2);flex-wrap:nowrap;overflow-x:auto;margin:0 -16px;padding:8px 16px;scrollbar-width:none}
+  .a-tabs::-webkit-scrollbar,.a-filters::-webkit-scrollbar{display:none}
+  .a-tabs .pill{flex:0 0 auto;padding:8px 14px;font-size:14px;min-height:40px}
+  .a-filters{flex-wrap:nowrap;overflow-x:auto;margin:0 -16px;padding:0 16px;scrollbar-width:none}
+  .a-filters .pill{flex:0 0 auto;padding:7px 12px;font-size:13px;min-height:38px}
+  .cbtn{min-height:34px;padding:6px 12px;font-size:13px}
+}
 /* demo bar */
 .demo-bar{position:fixed;right:16px;bottom:16px;z-index:50;display:flex;gap:6px;background:var(--ink);padding:6px;border-radius:999px;box-shadow:0 10px 30px -12px rgba(14,42,63,.6);font:700 13px 'Nunito',sans-serif}
 .demo-bar a,.demo-bar label{color:#DCEAF4;text-decoration:none;padding:8px 12px;border-radius:999px;display:inline-flex;align-items:center;gap:6px;cursor:pointer}
@@ -472,12 +521,12 @@ a{color:var(--acc)}a:hover{color:var(--acc2)}
         <p v-if="!mLoaded" class="card" style="margin:0;padding:22px;color:var(--mut);">Loading your requests…</p>
         <p v-else-if="!mBookings.length" class="card" style="margin:0;padding:22px;color:var(--mut);">No session requests yet. New paid bookings appear here automatically.</p>
         <div style="display:flex;flex-direction:column;gap:8px;">
-          <button v-for="r in mBookings" type="button" :class="['row', mCur && mCur.id===r.id ? 'on':'']" @click="mSel=r.id;mDeclining=false;mPicked=[]">
+          <button v-for="r in mBookings" type="button" :class="['row', mCur && mCur.id===r.id ? 'on':'']" @click="mSel=r.id;mDeclining=false;mPicked=[];if(isMobile)go('m-detail')">
             <span><b>{{ r.student }}</b> · {{ r.id }}<br><span style="color:var(--mut);font-size:13px;">{{ r.slotLabel }}</span></span>
             <span :class="mTag(r)[1]">{{ mTag(r)[0] }}</span>
           </button>
         </div>
-        <article v-if="mCur" class="card" style="padding:22px;display:flex;flex-direction:column;gap:18px;">
+        <article v-if="mCur" id="m-detail" class="card" style="padding:22px;display:flex;flex-direction:column;gap:18px;">
           <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
             <div style="display:flex;flex-direction:column;gap:2px;">
               <span class="disp" style="font-size:22px;font-weight:800;">{{ mCur.student }}</span>
@@ -560,13 +609,13 @@ a{color:var(--acc)}a:hover{color:var(--acc2)}
 
 <!-- ===================== ADMIN ===================== -->
 <div v-if="screen==='admin'" class="app-bg sm">
-  <header style="background:var(--ink);color:#FFFFFF;">
-    <div style="max-width:1280px;margin:0 auto;padding:14px 24px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;box-sizing:border-box;">
-      <span class="disp" style="font-size:20px;font-weight:800;">{{ brand }} · Admin</span>
-      <div v-if="atoken" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+  <header class="a-head">
+    <div class="a-head-in">
+      <span class="disp a-brand">{{ brand }} · Admin</span>
+      <div v-if="atoken" class="a-head-actions">
         <span class="hide-sm" style="font-size:13px;color:#CFE2EF;">Refreshes every 15 s</span>
-        <button type="button" class="btn-ghost" style="background:transparent;color:#FFFFFF;border-color:#5F7F96;" @click="aReset">{{ resetArmed ? 'Click again to reset' : 'Reset demo data' }}</button>
-        <button type="button" class="btn-ghost" style="background:transparent;color:#FFFFFF;border-color:#5F7F96;" @click="aLogout">Log out</button>
+        <button type="button" class="hbtn" @click="aReset">{{ resetArmed ? 'Tap again to reset' : (isMobile ? 'Reset data' : 'Reset demo data') }}</button>
+        <button type="button" class="hbtn" @click="aLogout">Log out</button>
       </div>
     </div>
   </header>
@@ -583,29 +632,30 @@ a{color:var(--acc)}a:hover{color:var(--acc2)}
     </div>
   </main>
 
-  <main v-else style="max-width:1280px;margin:0 auto;padding:24px;display:flex;flex-direction:column;gap:20px;box-sizing:border-box;">
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;">
-      <button type="button" class="card kpi" @click="aTab='bookings';aFilter='all'"><div style="font-size:13px;color:var(--mut);font-weight:700;">Bookings</div><div class="disp" style="font-size:34px;font-weight:800;">{{ aLoaded ? aBookings.length : '…' }}</div></button>
-      <button type="button" class="card kpi" @click="aTab='bookings';aFilter='paid'"><div style="font-size:13px;color:var(--mut);font-weight:700;">Payments captured</div><div class="disp" style="font-size:34px;font-weight:800;">{{ aLoaded ? aPaid.length + ' · ₹' + aPaid.length*30 : '…' }}</div></button>
-      <button type="button" class="card kpi" @click="aTab='tx'"><div style="font-size:13px;color:var(--mut);font-weight:700;">Failed / pending: call these</div><div class="disp" style="font-size:34px;font-weight:800;color:#991B1B;">{{ aLoaded ? aFailed.length : '…' }}</div></button>
-      <button type="button" class="card kpi" @click="aTab='bookings';aFilter='wait'"><div style="font-size:13px;color:var(--mut);font-weight:700;">Awaiting mentor reply</div><div class="disp" style="font-size:34px;font-weight:800;color:#92400E;">{{ aLoaded ? aBookings.filter(b=>b.status==='await').length : '…' }}</div></button>
+  <main v-else class="a-main">
+    <div class="kpis">
+      <button type="button" class="card kpi" @click="aTab='bookings';aFilter='all'"><div class="kpi-l">Bookings</div><div class="disp kpi-n">{{ aLoaded ? aBookings.length : '…' }}</div></button>
+      <button type="button" class="card kpi" @click="aTab='bookings';aFilter='paid'"><div class="kpi-l">Payments captured</div><div class="disp kpi-n">{{ aLoaded ? aPaid.length + ' · ₹' + aPaid.length*30 : '…' }}</div></button>
+      <button type="button" class="card kpi" @click="aTab='tx'"><div class="kpi-l">Failed payments: call</div><div class="disp kpi-n" style="color:#991B1B;">{{ aLoaded ? aFailed.length : '…' }}</div></button>
+      <button type="button" class="card kpi" @click="aTab='bookings';aFilter='wait'"><div class="kpi-l">Awaiting mentor</div><div class="disp kpi-n" style="color:#92400E;">{{ aLoaded ? aBookings.filter(b=>b.status==='await').length : '…' }}</div></button>
     </div>
 
-    <div role="tablist" aria-label="Admin sections" style="display:flex;flex-wrap:wrap;gap:8px;">
-      <button v-for="t in [['bookings','Bookings'],['tx','Transactions'],['demand','Career paths requested']]" type="button" role="tab" :aria-selected="aTab===t[0]" :class="['pill', aTab===t[0]?'on':'']" @click="aTab=t[0]">{{ t[1] }}</button>
+    <div class="a-tabs" role="tablist" aria-label="Admin sections">
+      <button v-for="t in [['bookings','Bookings'],['tx','Transactions'],['demand', isMobile ? 'Paths requested' : 'Career paths requested']]" type="button" role="tab" :aria-selected="aTab===t[0]" :class="['pill', aTab===t[0]?'on':'']" @click="aTab=t[0]">{{ t[1] }}<span v-if="t[0]==='tx' && aFailed.length" class="dot">{{ aFailed.length }}</span></button>
     </div>
 
     <template v-if="aTab==='bookings'">
-      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-        <span style="font-size:13px;font-weight:800;color:var(--ink2);">Filter:</span>
+      <div class="a-filters">
+        <span class="hide-sm" style="font-size:13px;font-weight:800;color:var(--ink2);">Filter:</span>
         <button v-for="f in [['all','All'],['paid','Paid'],['fail','Failed / pending'],['wait','Awaiting mentor']]" type="button" :class="['pill', aFilter===f[0]?'on':'']" @click="aFilter=f[0]">{{ f[1] }}</button>
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start;">
-        <div class="card" style="flex:999 1 640px;min-width:0;overflow-x:auto;">
+        <!-- desktop table -->
+        <div v-if="!isMobile" class="card" style="flex:999 1 640px;min-width:0;overflow-x:auto;">
           <table class="tbl">
             <thead><tr><th>Booking</th><th>Student &amp; mobile</th><th>Mentor</th><th>Slot</th><th>Payment</th><th>Status</th></tr></thead>
             <tbody>
-              <tr v-for="b in aFiltered" :class="['click', aSel===b.id?'sel':'', isFail(b)?'alert':'']" @click="aSel=b.id;proof='';verified=false">
+              <tr v-for="b in aFiltered" :class="['click', aSel===b.id?'sel':'', isFail(b)?'alert':'']" @click="openBk(b)">
                 <td class="mono">{{ b.id }}<br><span style="color:var(--mut);">{{ b.created }}</span></td>
                 <td class="who"><b>{{ b.student }}</b><br><span class="mono">{{ b.phoneShown }}</span><br>
                   <span class="contact" @click.stop><a class="cbtn" :href="'tel:+91'+b.phone">Call</a><a class="cbtn wa" :href="waLink(b)" target="_blank" rel="noopener">WhatsApp</a></span></td>
@@ -619,41 +669,68 @@ a{color:var(--acc)}a:hover{color:var(--acc2)}
           <p v-if="!aLoaded" style="margin:0;padding:18px;color:var(--mut);">Loading bookings…</p>
           <p v-else-if="!aFiltered.length" style="margin:0;padding:18px;color:var(--mut);">No bookings match this filter.</p>
         </div>
-        <div class="card" style="flex:1 1 320px;min-width:0;padding:18px;display:flex;flex-direction:column;gap:12px;">
+        <!-- phone cards -->
+        <div v-else class="m-list">
+          <p v-if="!aLoaded" class="m-empty">Loading bookings…</p>
+          <p v-else-if="!aFiltered.length" class="m-empty">No bookings match this filter.</p>
+          <div v-for="b in aFiltered" :class="['m-card', isFail(b)?'alert':'']" role="button" tabindex="0" @click="openBk(b)" @keydown.enter="openBk(b)">
+            <div class="m-row"><span class="mono" style="color:var(--mut);">{{ b.id }} · {{ b.created }}</span><span :class="statTag(b.status)[1]">{{ statTag(b.status)[0] }}</span></div>
+            <div class="m-name">{{ b.student }}</div>
+            <div class="m-meta">{{ b.mentor }}<br>{{ b.status==='none' ? 'Requested ' + b.slotLabel : b.slotLabel }}</div>
+            <div class="m-row" style="margin-top:4px;">
+              <span :class="payTag(b.pay)[1]">{{ payTag(b.pay)[0] }}</span>
+              <span class="contact" style="margin:0;" @click.stop><a class="cbtn" :href="'tel:+91'+b.phone">Call</a><a class="cbtn wa" :href="waLink(b)" target="_blank" rel="noopener">WhatsApp</a></span>
+            </div>
+          </div>
+        </div>
+        <!-- details: side panel on desktop, full-screen sheet on phone -->
+        <div v-if="!isMobile || aCur" :class="isMobile ? 'sheet' : 'card'" :style="isMobile ? '' : 'flex:1 1 320px;min-width:0;padding:18px;display:flex;flex-direction:column;gap:12px;'">
+          <div v-if="isMobile" class="sheet-bar">
+            <button type="button" class="sheet-back" @click="closeBk" aria-label="Back to bookings">← Back</button>
+            <span class="disp" style="font-size:17px;font-weight:800;">{{ aCur && aCur.id }}</span>
+            <span style="width:64px;"></span>
+          </div>
+          <div :class="isMobile ? 'sheet-body' : ''" :style="isMobile ? '' : 'display:flex;flex-direction:column;gap:12px;'">
           <template v-if="aCur">
-            <h2 class="disp" style="margin:0;font-size:20px;font-weight:800;">{{ aCur.id }} · {{ aCur.student }}</h2>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;">
+              <h2 class="disp" style="margin:0;font-size:20px;font-weight:800;">{{ isMobile ? aCur.student : aCur.id + ' · ' + aCur.student }}</h2>
+              <span :class="statTag(aCur.status)[1]">{{ statTag(aCur.status)[0] }}</span>
+            </div>
             <div style="background:var(--bg2);border-radius:12px;padding:12px;font-size:14px;line-height:1.6;">
-              <b>Contact</b><br><span class="mono" style="font-size:15px;">{{ aCur.phoneShown }}</span>{{ aCur.email ? ' · ' + aCur.email : '' }}
-              <div class="contact"><a class="cbtn" :href="'tel:+91'+aCur.phone">Call student</a><a class="cbtn wa" :href="waLink(aCur)" target="_blank" rel="noopener">WhatsApp student</a></div>
+              <b>Contact</b><br><span class="mono" style="font-size:16px;">{{ aCur.phoneShown }}</span><br v-if="aCur.email"><span v-if="aCur.email">{{ aCur.email }}</span>
+              <div class="contact big"><a class="cbtn" :href="'tel:+91'+aCur.phone">Call student</a><a class="cbtn wa" :href="waLink(aCur)" target="_blank" rel="noopener">WhatsApp student</a></div>
             </div>
-            <div style="font-size:14px;line-height:1.7;color:var(--ink2);">
-              Mentor: <b>{{ aCur.mentor }}</b><br>Slot: {{ aCur.slotLabel }}<br>College: {{ aCur.college || '—' }} · {{ aCur.degree }} · Sem {{ aCur.sem }}<br>
-              Payment: <span :class="payTag(aCur.pay)[1]">{{ payTag(aCur.pay)[0] }}</span> · UPI ref <span class="mono">{{ aCur.utr }}</span><br>
-              Status: <span :class="statTag(aCur.status)[1]">{{ statTag(aCur.status)[0] }}</span>
-              <template v-if="aCur.alts.length"><br>Slots offered: {{ aCur.alts.map(a=>a.label).join(' · ') }}</template>
-            </div>
+            <dl class="kv" style="margin:0;">
+              <dt>Mentor</dt><dd><b>{{ aCur.mentor }}</b></dd>
+              <dt>Slot</dt><dd>{{ aCur.slotLabel }}</dd>
+              <dt>College</dt><dd>{{ aCur.college || '—' }} · {{ aCur.degree }} · Sem {{ aCur.sem }}</dd>
+              <dt>Payment</dt><dd><span :class="payTag(aCur.pay)[1]">{{ payTag(aCur.pay)[0] }}</span> · UPI <span class="mono">{{ aCur.utr }}</span></dd>
+              <template v-if="aCur.doubt"><dt>Doubt</dt><dd>{{ aCur.doubt }}</dd></template>
+              <template v-if="aCur.alts.length"><dt>Slots offered</dt><dd>{{ aCur.alts.map(a=>a.label).join(' · ') }}</dd></template>
+            </dl>
             <template v-if="isFail(aCur)">
               <div style="border-top:1px solid #E6F3FC;padding-top:12px;display:flex;flex-direction:column;gap:10px;">
                 <b style="font-size:14px;">Payment failed: call the student, then book by hand if they paid</b>
                 <label class="fld">Proof checked<input type="text" v-model="proof" placeholder="e.g. Razorpay settlement, UTR matched"></label>
-                <label style="display:flex;gap:10px;align-items:flex-start;font-size:14px;cursor:pointer;"><input type="checkbox" v-model="verified" style="width:20px;height:20px;accent-color:#0B6CAD;">I've matched the UPI ref and amount to a real credit</label>
+                <label style="display:flex;gap:10px;align-items:flex-start;font-size:14px;cursor:pointer;"><input type="checkbox" v-model="verified" style="width:20px;height:20px;accent-color:#0B6CAD;flex:0 0 auto;">I've matched the UPI ref and amount to a real credit</label>
                 <button type="button" class="btn" :disabled="!verified || !proof.trim()" @click="aAction('verify',{proof})">Verify &amp; book session</button>
               </div>
             </template>
             <template v-else>
               <label class="fld">Reassign to another mentor<select v-model="reassignTo"><option v-for="m in aMentors" :value="m.id">{{ m.name }}</option></select></label>
-              <div style="display:flex;flex-wrap:wrap;gap:8px;">
+              <div class="a-actions">
                 <button type="button" class="btn" @click="aAction('reassign',{mentorId:reassignTo})">Reassign</button>
                 <button type="button" class="btn-ghost" @click="aAction('done')">Mark completed</button>
                 <button v-if="aCur.pay==='paid'||aCur.pay==='manual'" type="button" class="btn-warn" @click="aAction('refund')">Refund ₹30</button>
+                <button type="button" class="btn-ghost" @click="aAction('resend')">Resend confirmations</button>
               </div>
-              <button type="button" class="btn-ghost" style="align-self:flex-start;" @click="aAction('resend')">Resend confirmations</button>
             </template>
           </template>
           <template v-else>
             <h2 class="disp" style="margin:0;font-size:20px;font-weight:800;">Booking details</h2>
             <p style="margin:0;font-size:14px;color:var(--mut);">Click any row to see the student's mobile number, call or WhatsApp them, reassign, mark completed, refund, or book a failed payment by hand.</p>
           </template>
+          </div>
         </div>
       </div>
     </template>
@@ -661,13 +738,13 @@ a{color:var(--acc)}a:hover{color:var(--acc2)}
     <template v-if="aTab==='tx'">
       <div v-if="aFailed.length" class="card" style="padding:16px;border-color:#FBC9B8;background:#FFF7F5;display:flex;flex-direction:column;gap:10px;">
         <b style="color:#991B1B;">{{ aFailed.length }} student{{ aFailed.length>1?'s':'' }} to contact about a failed or pending payment</b>
-        <div v-for="b in aFailed" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;border-top:1px solid #FBDCD0;padding-top:10px;">
-          <span style="font-size:14px;"><b>{{ b.student }}</b> · <span class="mono">{{ b.phoneShown }}</span> · {{ b.id }} · {{ b.mentor }}</span>
-          <span class="contact" style="margin:0;"><a class="cbtn" :href="'tel:+91'+b.phone">Call</a><a class="cbtn wa" :href="waLink(b)" target="_blank" rel="noopener">WhatsApp</a><button type="button" class="cbtn" @click="aTab='bookings';aFilter='fail';aSel=b.id">Book by hand</button></span>
+        <div v-for="b in aFailed" style="display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;justify-content:space-between;border-top:1px solid #FBDCD0;padding-top:10px;">
+          <span style="font-size:14px;line-height:1.5;"><b>{{ b.student }}</b> · <span class="mono">{{ b.phoneShown }}</span><br><span style="color:var(--mut);">{{ b.id }} · {{ b.mentor }}</span></span>
+          <span class="contact" style="margin:0;flex-wrap:wrap;"><a class="cbtn" :href="'tel:+91'+b.phone">Call</a><a class="cbtn wa" :href="waLink(b)" target="_blank" rel="noopener">WhatsApp</a><button type="button" class="cbtn" @click="aTab='bookings';aFilter='fail';openBk(b)">Book by hand</button></span>
         </div>
       </div>
-      <label class="fld" style="max-width:420px;">Search by UPI ref, student, mobile or order ID<input type="search" v-model="txQ" placeholder="e.g. 98220 or BK-1039"></label>
-      <div class="card" style="overflow-x:auto;">
+      <label class="fld" style="max-width:420px;">Search by UPI ref, student, mobile or booking ID<input type="search" v-model="txQ" placeholder="e.g. 98220 or BK-1039"></label>
+      <div v-if="!isMobile" class="card" style="overflow-x:auto;">
         <table class="tbl">
           <thead><tr><th>Time</th><th>Order / payment ID</th><th>UPI ref</th><th>Student &amp; mobile</th><th>Amount</th><th>Status</th></tr></thead>
           <tbody>
@@ -683,6 +760,15 @@ a{color:var(--acc)}a:hover{color:var(--acc2)}
         </table>
         <p v-if="!aTx.length" style="margin:0;padding:18px;color:var(--mut);">No transaction matches that search.</p>
       </div>
+      <div v-else class="m-list">
+        <p v-if="!aTx.length" class="m-empty">No transaction matches that search.</p>
+        <div v-for="b in aTx" :class="['m-card', isFail(b)?'alert':'']">
+          <div class="m-row"><span class="mono" style="color:var(--mut);">{{ b.id }} · {{ b.created }}</span><span :class="payTag(b.pay)[1]">{{ payTag(b.pay)[0] }} · ₹30</span></div>
+          <div class="m-name">{{ b.student }} <span class="mono" style="font-weight:400;font-size:13px;">{{ b.phoneShown }}</span></div>
+          <div class="m-meta mono" style="font-size:12px;">UPI {{ b.utr }}<br>{{ b.order }} · {{ b.pid }}</div>
+          <span class="contact" style="margin:0;"><a class="cbtn" :href="'tel:+91'+b.phone">Call</a><a class="cbtn wa" :href="waLink(b)" target="_blank" rel="noopener">WhatsApp</a></span>
+        </div>
+      </div>
       <div class="card" style="padding:16px;display:flex;flex-direction:column;gap:6px;">
         <b style="font-size:14px;">Audit log</b>
         <span v-for="l in aLog" style="font-size:13px;color:var(--soft);">{{ l }}</span>
@@ -690,7 +776,7 @@ a{color:var(--acc)}a:hover{color:var(--acc2)}
     </template>
 
     <template v-if="aTab==='demand'">
-      <div class="card" style="overflow-x:auto;">
+      <div v-if="!isMobile" class="card" style="overflow-x:auto;">
         <table class="tbl">
           <thead><tr><th>Career path asked for</th><th>Requests</th><th>Most common price</th><th>Latest request</th><th></th></tr></thead>
           <tbody>
@@ -702,6 +788,17 @@ a{color:var(--acc)}a:hover{color:var(--acc2)}
               </div></td></tr>
           </tbody>
         </table>
+      </div>
+      <div v-else class="m-list">
+        <div v-for="d in aDemand" class="m-card">
+          <div class="m-row"><span class="m-name" style="margin:0;">{{ d.name }}</span><span class="disp" style="font-size:22px;font-weight:800;">{{ d.count }}</span></div>
+          <div class="m-meta">Requests{{ d.real ? ' (' + d.real + ' new)' : '' }} · usual price {{ d.price }} · latest {{ d.latest }}</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
+            <button type="button" class="btn-ghost" @click="exportCsv(d)">Export contacts</button>
+            <button v-if="!d.live" type="button" class="btn" @click="aLaunch(d)">Open this path</button>
+            <span v-else class="tag t-ok" style="align-self:center;">Live · {{ d.count }} notified</span>
+          </div>
+        </div>
       </div>
     </template>
   </main>
@@ -1157,7 +1254,7 @@ const app = Vue.createApp({
       hours: HOURS, dows: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
       // admin
       atoken: ls.get('mb_atoken'), aEmail: '', aPass: '', aErr: '', aHint: { show: false },
-      aLoaded: false, aBookings: [], aMentors: [], aDemand: [], aLog: [], aTab: 'bookings', aFilter: 'all', aSel: null, reassignTo: 'm2', txQ: '', proof: '', verified: false, resetArmed: false
+      isMobile: false, aLoaded: false, aBookings: [], aMentors: [], aDemand: [], aLog: [], aTab: 'bookings', aFilter: 'all', aSel: null, reassignTo: 'm2', txQ: '', proof: '', verified: false, resetArmed: false
     };
   },
   computed: {
@@ -1169,16 +1266,28 @@ const app = Vue.createApp({
       return this.aBookings.filter(F[this.aFilter]);
     },
     aCur() { return this.aBookings.find(b => b.id === this.aSel) || null; },
+    sheetOpen() { return this.isMobile && this.screen === 'admin' && this.aTab === 'bookings' && !!this.aCur; },
     aTx() {
       const q = this.txQ.toLowerCase().replace(/\s/g, '');
       return this.aBookings.filter(b => !q || (b.utr + b.student + b.order + b.phone + b.id).toLowerCase().replace(/\s/g, '').includes(q));
     }
   },
   watch: {
-    screen() { this.onScreen(); },
+    screen() { this.onScreen(); if (this.isMobile) this.aSel = null; },
+    aTab(t) { if (this.isMobile && t !== 'bookings') this.aSel = null; },
+    sheetOpen(v) { try { document.body.classList.toggle('noscroll', v); } catch (e) {} },
     aCur(v) { if (v) this.reassignTo = (this.aMentors.find(m => m.id !== v.mentorId) || {}).id || 'm1'; }
   },
   methods: {
+    openBk(b) {
+      this.aSel = b.id; this.proof = ''; this.verified = false;
+      if (this.isMobile) { try { history.pushState({ sheet: 1 }, ''); } catch (e) {} }
+    },
+    closeBk() {
+      let viaHistory = false;
+      try { if (history.state && history.state.sheet) { viaHistory = true; history.back(); } } catch (e) {}
+      if (!viaHistory) this.aSel = null;
+    },
     flash(m) { this.toast = m; clearTimeout(this._t); this._t = setTimeout(() => { this.toast = ''; }, 2600); },
     icon(id) { return ICONS[id]; },
     initials(n) { const p = n.replace(/^(Adv\.|CS)\s+/, '').split(' '); return (p[0][0] + (p[1] ? p[1][0] : '')).toUpperCase(); },
@@ -1315,6 +1424,8 @@ const app = Vue.createApp({
     }
   },
   async mounted() {
+    try { const mq = window.matchMedia('(max-width: 760px)'); this.isMobile = mq.matches; (mq.addEventListener ? mq.addEventListener('change', e => { this.isMobile = e.matches; }) : mq.addListener(e => { this.isMobile = e.matches; })); } catch (e) {}
+    window.addEventListener('popstate', () => { if (this.aSel && this.isMobile) this.aSel = null; });
     await detect(); this.mode = MODE;
     window.addEventListener('hashchange', this.route); this.route();
     try { const r = await api('GET', '/api/mentors'); this.mentors = r.mentors; } catch (e) { this.flash(e.message); }
