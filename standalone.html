@@ -112,6 +112,8 @@ a{color:var(--acc)}a:hover{color:var(--acc2)}
 .sm .btn-ghost{font-size:14px;padding:9px 14px;border-radius:12px}
 .contact{display:inline-flex;gap:6px;flex-wrap:nowrap;margin-top:6px}
 .tbl td.who{min-width:190px}
+.tbl td.mono{white-space:nowrap}
+.grid2.end{align-items:end}
 @media (max-width:560px){.hide-sm{display:none}}
 .cbtn{display:inline-flex;align-items:center;gap:4px;font:800 12px 'Nunito',sans-serif;border-radius:999px;padding:5px 10px;text-decoration:none;border:1.5px solid #BFE3F8;color:#0B5A91;background:#FFFFFF;min-height:30px;box-sizing:border-box;cursor:pointer}
 .cbtn:hover{border-color:var(--acc);color:var(--acc2)}
@@ -143,6 +145,7 @@ a{color:var(--acc)}a:hover{color:var(--acc2)}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px}
 .kpi-l{font-size:13px;color:var(--mut);font-weight:700}
 .kpi-n{font-size:30px;font-weight:800}
+.a-tabs .pill{padding:9px 14px;font-size:14px}
 .a-tabs,.a-filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .dot{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;border-radius:999px;background:#DC2626;color:#FFFFFF;font-size:12px;font-weight:800;margin-left:6px;padding:0 5px;box-sizing:border-box}
 .a-actions{display:flex;flex-wrap:wrap;gap:8px}
@@ -342,7 +345,7 @@ body.noscroll{overflow:hidden}
       <h2 class="disp" style="margin:0;font-size:clamp(30px,4vw,40px);font-weight:800;">Write, check and publish your research with a mentor</h2>
       <p style="margin:0;font-size:17px;color:var(--soft);max-width:760px;">Get free guidance from a research mentor, have your paper reviewed, and check it for plagiarism and AI-generated content before you submit it.</p>
     </div>
-    <div class="c-grid" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr));">
+    <div class="c-grid" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr));">
       <div class="card" style="padding:20px;display:flex;flex-direction:column;gap:10px;border-color:#BBF7D0;">
         <span class="badge badge-free" style="align-self:flex-start;">FREE</span>
         <h3 class="disp" style="margin:0;font-size:21px;font-weight:800;">Guidance from a research mentor</h3>
@@ -1224,7 +1227,7 @@ body.noscroll{overflow:hidden}
     <template v-if="aTab==='settings' && me.owner">
       <div class="card" style="padding:20px;display:flex;flex-direction:column;gap:14px;max-width:720px;">
         <h3 class="disp" style="margin:0;font-size:22px;">Prices &amp; rules</h3>
-        <div class="grid2">
+        <div class="grid2 end">
           <label class="fld">Mentor base price per verified session (₹)<input type="number" min="0" v-model.number="setf.basePrice" data-t="set-base"></label>
           <label class="fld">Student booking fee (₹)<input type="number" min="0" v-model.number="setf.sessionFee"></label>
           <label class="fld">Plagiarism &amp; AI check fee (₹)<input type="number" min="0" v-model.number="setf.checkFee"></label>
