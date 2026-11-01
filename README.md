@@ -2,9 +2,9 @@
 
 A working demo of the student–mentor booking platform. Everything runs on free plans.
 
-- **Student site**: career paths, AI guide (Gemini), mentor profiles, real slot booking with the 24-hour rule, simulated ₹30 payment (success or failure), and booking tracking. The student can pick a new slot when the mentor offers other times.
-- **Mentor portal** (`/#/mentor`): one-time-code login, session requests, accept or offer other slots, mark completed, and edit weekly availability. Students see the changes straight away.
-- **Admin console** (`/#/admin`): email + password login; all bookings and transactions with the student's **mobile number** and one-tap **Call / WhatsApp** buttons; a "failed payments to call" list; manual verify-and-book; reassign, refund, and complete bookings; career-path demand with CSV export; an audit log; and **Reset demo data** for before each presentation.
+- **Student site**: career paths (Research & Publication first and free, Judiciary, Litigation, CS, CLAT, Moot Court, ADR, Internships, "Something else"), a detailed AI guide (Gemini), mentor booking with the 24-hour rule, free research sessions with paper upload, a **plagiarism & AI-content check** (upload, consent, simulated Razorpay payment, 48-hour result, tracking and report download), private **chat** and a **NyayPath call line with session PIN** so phone numbers are never shared, and session feedback.
+- **Mentor portal** (`/#/mentor`): one-time-code login, accept or offer other slots, decline warnings (1, 2, final, then auto-pause), chat, call line, paper download and review, "mark session held", weekly availability, and a Team console when the admin grants extra access.
+- **Admin console** (`/#/admin`): owner login (email + password) and team login (one-time code). Role-based tabs: Bookings (with session verification for payouts), Transactions, Research desk, Feedback, Payouts (weekly, base price × verified sessions), Requests, Alerts, and owner-only Mentors (register, pause, restore, extra access), Team & access (grant/revoke per section) and Settings.
 
 All data lives in one Cloudflare D1 database, so every phone and laptop sees the same bookings.
 
@@ -46,7 +46,9 @@ Every push to GitHub redeploys automatically.
 ## Logins in the demo
 
 - **Admin:** `/#/admin`, using `ADMIN_EMAIL` and `ADMIN_PASSWORD`. If you set no password, the demo uses `admin@demo.in` / `Demo@2026` and shows that hint on the login page.
-- **Mentor:** `/#/mentor`. Pick a mentor from the list, then tap "Send code". The code appears on screen. Sample mentor numbers are +91 98765 43210 to +91 98765 43215.
+- **Mentor:** `/#/mentor`. Pick a mentor from the list, then tap "Send code". The code appears on screen. Sample mentor numbers are +91 98765 43210 to +91 98765 43221.
+- **Team member:** `/#/admin`, "Team member" tab. Sample numbers: +91 90000 00101 (Rahul, bookings/feedback/requests) and +91 90000 00102 (Sneha, research desk/feedback).
+- Optional `MAX_FILE_MB` sets the upload limit (default 4 MB).
 
 ## Run locally
 
