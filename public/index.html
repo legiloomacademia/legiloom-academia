@@ -205,6 +205,18 @@ body.noscroll{overflow:hidden}
 }
 @media (max-width:420px){.ring,.ring2{width:240px!important;height:240px!important;margin:-120px 0 0 -120px!important}}
 /* demo bar */
+.room-bg{position:fixed;inset:0;z-index:95;background:#0B1B28;display:flex;flex-direction:column}
+.room-bar{display:flex;align-items:center;gap:10px;padding:10px 14px;background:#0E2A3F;color:#fff;flex:0 0 auto}
+.room-frame{flex:1 1 auto;border:0;width:100%;background:#000}
+.room-sim{flex:1 1 auto;display:flex;flex-direction:column;justify-content:center;gap:20px;padding:16px;overflow-y:auto}
+.room-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;max-width:900px;width:100%;margin:0 auto}
+.room-tile{position:relative;background:#16384F;border-radius:20px;min-height:220px;display:flex;align-items:center;justify-content:center;border:2px solid #24546F}
+.room-tile.me{border-color:#0B6CAD}
+.room-av{width:96px;height:96px;border-radius:50%;background:#DFF1FC;color:#0B5A91;display:flex;align-items:center;justify-content:center;font:800 34px 'Baloo 2',sans-serif}
+.room-name{position:absolute;left:12px;bottom:10px;background:rgba(0,0,0,.45);color:#fff;border-radius:8px;padding:4px 10px;font-size:13px;font-weight:700}
+.room-ctl{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.rbtn{border:1.5px solid #5F7F96;background:transparent;color:#fff;border-radius:999px;padding:11px 20px;font:800 14px 'Nunito',sans-serif;cursor:pointer;min-height:44px}
+.rbtn.off{background:#B91C1C;border-color:#B91C1C}
 .demo-bar{position:fixed;right:16px;bottom:16px;z-index:50;display:flex;gap:6px;background:var(--ink);padding:6px;border-radius:999px;box-shadow:0 10px 30px -12px rgba(14,42,63,.6);font:700 13px 'Nunito',sans-serif}
 .demo-bar a,.demo-bar label{color:#DCEAF4;text-decoration:none;padding:8px 12px;border-radius:999px;display:inline-flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap}
 .demo-bar a.on{background:var(--acc);color:#FFFFFF}
@@ -592,7 +604,7 @@ body.noscroll{overflow:hidden}
         <div style="display:flex;flex-direction:column;gap:14px;border-top:1.5px dashed var(--line2);padding-top:18px;">
           <label style="display:flex;gap:12px;align-items:flex-start;font-size:14px;line-height:1.5;color:var(--ink2);cursor:pointer;">
             <input type="checkbox" v-model="agree" style="width:20px;height:20px;margin-top:2px;accent-color:#0B6CAD;flex:0 0 auto;" data-t="agree">
-            <span>I agree my details are used only to run this session and are never sold or shared. My phone number and my mentor's stay private: we talk through NyayPath chat and the NyayPath call line, so neither of us sees the other's number.</span>
+            <span>I agree my details are used only to run this session and are never sold or shared. My phone number and my mentor's stay private: we talk through NyayPath chat and a private video room, so neither of us sees the other's number.</span>
           </label>
           <p v-if="bookErr" class="err">{{ bookErr }}</p>
           <div style="display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;">
@@ -620,7 +632,7 @@ body.noscroll{overflow:hidden}
           <ol style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:10px;font-size:15px;color:var(--ink2);">
             <li style="display:flex;gap:10px;"><b style="color:#047857;">✓</b><span>{{ last && last.free ? 'Free session' : '₹' + fees.session + ' received' }} · {{ last && last.slotLabel }} · Booking ID <b>{{ last && last.id }}</b></span></li>
             <li style="display:flex;gap:10px;"><b style="color:var(--acc);">●</b><span>Your mentor confirms within 24 hours. You'll get it on WhatsApp and email.</span></li>
-            <li style="display:flex;gap:10px;"><b style="color:var(--acc);">●</b><span>Chat with your mentor and call through the NyayPath line from <b>Track booking</b>. Your session PIN is <b class="mono">{{ last && last.pin }}</b>.</span></li>
+            <li style="display:flex;gap:10px;"><b style="color:var(--acc);">●</b><span>Chat with your mentor and join the private video session from <b>Track booking</b>. Phone numbers are never shared.</span></li>
           </ol>
           <div style="display:flex;gap:10px;flex-wrap:wrap;"><button type="button" class="btn-ghost" @click="track.id=last.id;track.phone=lastPhone;lookup();go('track')">Track this booking</button><button type="button" class="btn-ghost" @click="backToList">Book another session</button></div>
         </div>
@@ -646,7 +658,7 @@ body.noscroll{overflow:hidden}
   <div style="max-width:820px;margin:0 auto;padding:64px 24px;display:flex;flex-direction:column;gap:18px;box-sizing:border-box;">
     <div style="text-align:center;display:flex;flex-direction:column;gap:6px;">
       <h2 class="disp" style="margin:0;font-size:36px;font-weight:800;">Track your booking</h2>
-      <p style="margin:0;font-size:16px;color:var(--soft);">See your status, chat with your mentor, call through the NyayPath line and leave feedback.</p>
+      <p style="margin:0;font-size:16px;color:var(--soft);">See your status, chat with your mentor, join your video session and leave feedback.</p>
     </div>
     <div class="card" style="padding:20px;display:flex;flex-direction:column;gap:14px;">
       <div class="grid2">
@@ -665,12 +677,8 @@ body.noscroll{overflow:hidden}
         <div v-if="track.res.review" class="note" style="background:#fff;"><b>Your mentor's review of your paper:</b><br>{{ track.res.review }}</div>
         <template v-if="['confirmed','done','await','repick'].includes(track.res.status)">
           <div v-if="['confirmed','done'].includes(track.res.status)" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;background:#fff;border-radius:14px;padding:12px;">
-            <span style="font-size:14px;color:var(--ink2);"><b>Call your mentor privately.</b> Dial the NyayPath line and enter your session PIN. Neither of you sees the other's number.</span>
-            <button type="button" class="btn" @click="callBridge('student')" data-t="trk-call">Call via NyayPath line</button>
-          </div>
-          <div v-if="callInfo" class="okbox pop" style="flex-direction:column;align-items:flex-start;gap:4px;">
-            <span>Dial <a :href="'tel:' + callInfo.bridge.replace(/\s/g,'')" class="mono" style="font-size:16px;">{{ callInfo.bridge }}</a> and enter PIN <b class="mono" style="font-size:16px;">{{ callInfo.pin }}</b>.</span>
-            <span style="font-weight:600;font-size:13px;">You'll be connected to your mentor. Calls are recorded only for quality and safety.</span>
+            <span style="font-size:14px;color:var(--ink2);"><b>Talk to your mentor on video or audio.</b> Join from this page: no app, no phone numbers shared. Your camera starts off.</span>
+            <button type="button" class="btn green" @click="joinRoom('student')" data-t="trk-call">Join video session</button>
           </div>
           <div class="chatbox">
             <div style="padding:10px 12px;border-bottom:1px solid #E6F3FC;font-weight:800;font-size:14px;display:flex;justify-content:space-between;gap:8px;"><span>Chat with {{ track.res.mentor }}</span><span style="font-weight:600;color:var(--mut);font-size:12px;">Numbers &amp; emails are hidden automatically</span></div>
@@ -841,16 +849,12 @@ body.noscroll{overflow:hidden}
           </div>
           <div v-if="mCur.status==='confirmed'" style="display:flex;flex-direction:column;gap:10px;background:#ECFDF5;border-radius:14px;padding:16px;color:#065F46;">
             <b>Confirmed. The student was notified on WhatsApp and email.</b>
-            <span style="font-size:14px;">At the booked time, call the student through the NyayPath line. Your number stays hidden.</span>
+            <span style="font-size:14px;">At the booked time, join the private video room. Your number and email stay hidden, and so do the student's.</span>
             <div style="display:flex;gap:10px;flex-wrap:wrap;">
-              <button type="button" class="btn" @click="callBridge('mentor')" data-t="m-call">Call student via NyayPath line</button>
+              <button type="button" class="btn" @click="joinRoom('mentor')" data-t="m-call">Join video session</button>
               <button type="button" class="btn-ghost" @click="mAction('done')">Mark session held</button>
               <button type="button" class="btn-ghost" @click="mAction('undo')">Undo</button>
             </div>
-          </div>
-          <div v-if="mCall" class="okbox pop" style="flex-direction:column;align-items:flex-start;gap:4px;">
-            <span>Dial <a :href="'tel:' + mCall.bridge.replace(/\s/g,'')" class="mono" style="font-size:16px;">{{ mCall.bridge }}</a> and enter session PIN <b class="mono" style="font-size:16px;">{{ mCall.pin }}</b>.</span>
-            <span style="font-weight:600;font-size:13px;">The student sees the NyayPath number, not yours.</span>
           </div>
           <div v-if="mCur.status==='repick'" style="display:flex;flex-direction:column;gap:8px;background:var(--bg2);border-radius:14px;padding:16px;color:var(--ink2);">
             <b>New slots sent. You'll be notified when the student picks one.</b>
@@ -899,7 +903,7 @@ body.noscroll{overflow:hidden}
         </div>
       </div>
       <div class="card" style="padding:20px;font-size:14px;color:var(--soft);line-height:1.55;">
-        <b style="color:var(--ink);">Privacy:</b> you see the student's name, college, degree, language, doubt and topic. Phone numbers and emails stay hidden on both sides; talk through chat and the NyayPath call line. You never see payment details.
+        <b style="color:var(--ink);">Privacy:</b> you see the student's name, college, degree, language, doubt and topic. Phone numbers and emails stay hidden on both sides; talk through chat and the private video room. You never see payment details.
       </div>
       <div class="card" style="padding:20px;font-size:14px;color:var(--soft);line-height:1.55;">
         <b style="color:var(--ink);">Payouts:</b> sessions are paid weekly once the admin confirms with you and the student that they took place.
@@ -1023,7 +1027,7 @@ body.noscroll{overflow:hidden}
               <template v-if="aCur.doubt"><dt>Doubt</dt><dd>{{ aCur.doubt }}</dd></template>
               <template v-if="aCur.alts.length"><dt>Slots offered</dt><dd>{{ aCur.alts.map(a=>a.label).join(' · ') }}</dd></template>
               <template v-if="aCur.paper"><dt>Paper</dt><dd><button type="button" class="cbtn" @click="download('admin', aCur.paper.id)">{{ aCur.paper.name }}</button></dd></template>
-              <template v-if="aCur.calls && aCur.calls.length"><dt>Bridge calls</dt><dd>{{ aCur.calls.length }} call{{ aCur.calls.length>1?'s':'' }} via NyayPath line</dd></template>
+              <template v-if="aCur.calls && aCur.calls.length"><dt>Video joins</dt><dd>{{ aCur.calls.length }} session join{{ aCur.calls.length>1?'s':'' }} via private video room</dd></template>
               <template v-if="aCur.feedback"><dt>Feedback</dt><dd><b style="color:#B45309;">{{ '★'.repeat(aCur.feedback.rating) }}</b> {{ aCur.feedback.text }} <span class="tag" :class="aCur.feedback.held==='yes'?'t-ok':'t-fail'">Student says {{ aCur.feedback.held==='yes' ? 'it happened' : 'it did not happen' }}</span></dd></template>
             </dl>
             <div v-if="['done','confirmed'].includes(aCur.status)" style="border:1.5px solid #FCD34D;background:#FFFBEB;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px;" data-t="verify-box">
@@ -1235,7 +1239,7 @@ body.noscroll{overflow:hidden}
         </div>
         <label style="display:flex;gap:10px;align-items:center;font-size:14px;"><input type="checkbox" v-model="setf.autoPause" style="width:18px;height:18px;accent-color:#0B6CAD;">Pause a mentor's access automatically when they cross the decline limit</label>
         <div><button type="button" class="btn" @click="saveSettings">Save settings</button></div>
-        <div class="note">AI guide: <b>{{ aiOn ? 'connected to Google Gemini' : 'using built-in answers (no Gemini key on this copy)' }}</b> · Private call line: <b>{{ A.settings.bridge }}</b></div>
+        <div class="note">AI guide: <b>{{ aiOn ? 'connected to Google Gemini' : 'using built-in answers (no Gemini key on this copy)' }}</b> · Video calls: <b>{{ videoOn ? 'live (Daily.co)' : 'demo room (add a Daily key for real video)' }}</b></div>
       </div>
     </template>
 
@@ -1338,6 +1342,18 @@ body.noscroll{overflow:hidden}
   </div>
 </div>
 
+<div v-if="room" class="room-bg" role="dialog" aria-modal="true" aria-label="Video session" data-t="room">
+  <div class="room-bar"><b class="disp" style="font-size:17px;">Private video session</b><span v-if="room.mode==='demo'" class="tag t-wait">Demo room</span><span v-else class="tag t-ok">Live</span><button type="button" class="btn" style="margin-left:auto;background:#B91C1C;" @click="leaveRoom" data-t="room-leave">Leave</button></div>
+  <iframe v-if="room.mode==='daily'" :src="room.url" allow="camera; microphone; fullscreen; display-capture; autoplay" class="room-frame" title="Video session"></iframe>
+  <div v-else class="room-sim">
+    <div class="room-tiles">
+      <div class="room-tile"><div class="room-av">{{ initials(room.other) }}</div><span class="room-name">{{ room.other }}</span></div>
+      <div class="room-tile me"><div class="room-av" :style="{opacity: camOn?0.4:1}">{{ initials(room.name) }}</div><span class="room-name">{{ room.name }} (you) {{ micOn ? '' : '· muted' }}</span></div>
+    </div>
+    <div style="text-align:center;color:#CFE2EF;font-size:14px;line-height:1.5;padding:0 16px;">Connected for <b class="mono">{{ roomClock }}</b>. This is a demo room: the same screen becomes a real video call when the Daily.co key is added. Phone numbers and emails are never shown to either side.</div>
+    <div class="room-ctl"><button type="button" :class="['rbtn', micOn?'':'off']" @click="micOn=!micOn">{{ micOn ? 'Mute' : 'Unmute' }}</button><button type="button" class="rbtn" @click="camOn=!camOn">{{ camOn ? 'Stop video' : 'Start video' }}</button><button type="button" class="rbtn" @click="flash('Screen sharing works in the live video room.')">Share screen</button></div>
+  </div>
+</div>
 <nav class="demo-bar" aria-label="Demo screens">
   <a href="#top" :class="screen==='main'?'on':''">Student site</a>
   <a href="#/mentor" :class="screen==='mentor'?'on':''">Mentor</a>
@@ -1355,7 +1371,7 @@ const BRAND = 'NyayPath';
 const HELPLINE = '+91 90000 12345 (test number)';
 
 // ---------- API: live server when deployed, in-browser core otherwise ----------
-let MODE = 'local', LOCAL = null, LSTORE = null, AI_ON = false;
+let MODE = 'local', LOCAL = null, LSTORE = null, AI_ON = false, VIDEO_ON = false;
 function localStore() {
   const KEY = 'mbdemo:v3'; let mem = {};
   const load = () => { try { mem = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { mem = mem || {}; } };
@@ -1372,7 +1388,7 @@ async function detect() {
   try {
     const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 4000);
     const r = await fetch('/api/health', { signal: ctl.signal, cache: 'no-store' }); clearTimeout(t);
-    const j = await r.json(); if (j.ok && j.db) { MODE = 'live'; AI_ON = !!j.ai; return; }
+    const j = await r.json(); if (j.ok && j.db) { MODE = 'live'; AI_ON = !!j.ai; VIDEO_ON = !!j.video; return; }
   } catch (e) {}
   MODE = 'local'; LSTORE = localStore(); LOCAL = createCore({ store: LSTORE, env: { MAX_FILE_MB: 1 }, ai: null });
 }
@@ -1429,9 +1445,9 @@ const app = Vue.createApp({
       sel: null, days: [], dayIdx: 0, slot: null, agree: false, step: 'form', bookErr: '', last: null, paper: null,
       f: blankForm(), lastPhone: '',
       track: { id: '', phone: '', res: null, err: '', chat: '', fbRating: 0, fbText: '', fbHeld: 'yes' }, callInfo: null,
-      howSteps: [['Ask or pick a path', 'Type your doubt for the AI guide, or go straight to a career path.'], ['Book in two minutes', 'Research guidance is free. Other sessions are free with a small ₹30 booking fee that keeps spam away.'], ['Talk privately', 'Chat and call through NyayPath. Neither you nor your mentor sees the other\'s number.'], ['Grow with feedback', 'Rate your session so we keep quality high.']],
+      howSteps: [['Ask or pick a path', 'Type your doubt for the AI guide, or go straight to a career path.'], ['Book in two minutes', 'Research guidance is free. Other sessions are free with a small ₹30 booking fee that keeps spam away.'], ['Talk privately', 'Chat and video-call on NyayPath. Neither you nor your mentor sees the other\'s number.'], ['Grow with feedback', 'Rate your session so we keep quality high.']],
       reviews: [['★★★★★', 'I was switching between judiciary and litigation every week. One call and I had a plan for the next six months.', '4th year, Pune'], ['★★★★★', 'My research mentor helped me narrow my topic and pick the right journal. The plagiarism report came back in a day.', 'LLM, Mumbai'], ['★★★★', 'The AI guide pointed me to a CLAT mentor who fixed my mock-test strategy. Clear, practical advice.', 'CLAT aspirant, Nagpur']],
-      maxMB: 4,
+      maxMB: 4, videoOn: false, room: null, micOn: true, camOn: false, roomClock: '00:00', _rt: null,
       // mentor
       mtoken: ls.get('mb_mtoken'), mName: ls.get('mb_mname'), mPhone: '', mCode: '', mOtpSent: false, mDemoCode: '', mErr: '', mAccounts: [],
       mLoaded: false, mBookings: [], mAvail: [], mAltChoices: [], mSel: null, mDeclining: false, mPicked: [], mTab: 'req', mDeclines: null, mPerms: [], mChat: '', mReview: '', mCall: null,
@@ -1482,7 +1498,7 @@ const app = Vue.createApp({
       return Object.keys(by).map(k => ({ mentor: k, count: by[k].length, avg: (by[k].reduce((a, b) => a + b, 0) / by[k].length).toFixed(1) })).sort((a, b) => b.avg - a.avg);
     },
     modalTitle() { const m = this.modal; if (!m) return ''; return m.type === 'research' ? 'Research submission' : m.type === 'mentor' ? (this.mf.id ? 'Edit mentor' : 'Register a mentor') : m.type === 'team' ? (this.tf.id ? 'Edit team member' : 'Add team member') : 'Extra access for ' + m.name; },
-    sheetOpen() { return (this.isMobile && this.screen === 'admin' && this.aTab === 'bookings' && !!this.aCur) || !!this.modal; }
+    sheetOpen() { if (this.room) return true; return (this.isMobile && this.screen === 'admin' && this.aTab === 'bookings' && !!this.aCur) || !!this.modal; }
   },
   watch: {
     screen() { this.onScreen(); if (this.isMobile) this.aSel = null; this.modal = null; },
@@ -1633,6 +1649,16 @@ const app = Vue.createApp({
       try { const r = await api('POST', '/api/bookings/' + this.track.res.id + '/msg', { phone: this.track.phone, text }); this.track.res = r.booking; this.track.chat = ''; if (r.masked) this.flash('Contact details were hidden to protect your privacy.'); this.scrollChat(); }
       catch (e) { this.flash(e.message); }
     },
+    async joinRoom(who) {
+      try {
+        const r = who === 'student' ? await api('POST', '/api/bookings/' + this.track.res.id + '/room', { phone: this.track.phone }) : await api('POST', '/api/mentor/bookings/' + this.mCur.id + '/room', {}, this.mtoken);
+        if (r.mode === 'demo') { r.name = who === 'student' ? this.track.res.student || 'You' : this.mName.replace(/^(Adv\.|CS|Dr\.)\s+/, '').split(' ')[0]; r.other = who === 'student' ? this.track.res.mentor : this.mCur.student; }
+        this.micOn = true; this.camOn = false; this.roomClock = '00:00'; const t0 = Date.now(); clearInterval(this._rt);
+        this._rt = setInterval(() => { const s = Math.floor((Date.now() - t0) / 1000); this.roomClock = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); }, 1000);
+        this.room = r;
+      } catch (e) { this.flash(e.message); }
+    },
+    leaveRoom() { clearInterval(this._rt); this.room = null; this.flash('You left the video session.'); },
     async callBridge(who) {
       try {
         if (who === 'student') { const r = await api('POST', '/api/bookings/' + this.track.res.id + '/call', { phone: this.track.phone }); this.callInfo = r; }
@@ -1764,7 +1790,7 @@ const app = Vue.createApp({
   async mounted() {
     try { const mq = window.matchMedia('(max-width: 760px)'); this.isMobile = mq.matches; (mq.addEventListener ? mq.addEventListener('change', e => { this.isMobile = e.matches; }) : mq.addListener(e => { this.isMobile = e.matches; })); } catch (e) {}
     window.addEventListener('popstate', () => { if (this.aSel && this.isMobile) this.aSel = null; });
-    await detect(); this.mode = MODE; this.aiOn = AI_ON; this.maxMB = MODE === 'live' ? 4 : 1;
+    await detect(); this.mode = MODE; this.aiOn = AI_ON; this.videoOn = VIDEO_ON; this.maxMB = MODE === 'live' ? 4 : 1;
     window.addEventListener('hashchange', this.route); this.route();
     await this.refreshMentors();
     this.loadChal('oth');

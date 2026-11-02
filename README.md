@@ -48,6 +48,7 @@ Every push to GitHub redeploys automatically.
 - **Admin:** `/#/admin`, using `ADMIN_EMAIL` and `ADMIN_PASSWORD`. If you set no password, the demo uses `admin@demo.in` / `Demo@2026` and shows that hint on the login page.
 - **Mentor:** `/#/mentor`. Pick a mentor from the list, then tap "Send code". The code appears on screen. Sample mentor numbers are +91 98765 43210 to +91 98765 43221.
 - **Team member:** `/#/admin`, "Team member" tab. Sample numbers: +91 90000 00101 (Rahul, bookings/feedback/requests) and +91 90000 00102 (Sneha, research desk/feedback).
+- Optional `DAILY_API_KEY` (secret): turns the demo video room into real private Daily.co video calls (free: 10,000 minutes a month).
 - Optional `MAX_FILE_MB` sets the upload limit (default 4 MB).
 
 ## Run locally

@@ -285,6 +285,26 @@ export function createCore(opts) {
     return { name: meta.name, mime: meta.mime, size: meta.size, owner: meta.owner, data };
   }
 
+  const DAILY_KEY = env.DAILY_API_KEY || '';
+  const doFetch = opts.fetch || ((...a) => fetch(...a));
+  // Private video room per booking. Real (Daily.co) when DAILY_API_KEY is set, otherwise a labelled demo room.
+  async function roomFor(b, who, name) {
+    if (!DAILY_KEY) return { mode: 'demo', name, who, mentor: b.mentorName || 'Mentor' };
+    const H = { 'content-type': 'application/json', authorization: 'Bearer ' + DAILY_KEY };
+    try {
+      let room = b.room;
+      if (!room || room.exp < now() + 10 * 60000) {
+        const rname = 'np-' + b.id.toLowerCase().replace(/[^a-z0-9]/g, '') + '-' + rnd(4).toLowerCase();
+        const exp = Math.floor((now() + 3 * 3600000) / 1000);
+        const r1 = await doFetch('https://api.daily.co/v1/rooms', { method: 'POST', headers: H, body: JSON.stringify({ name: rname, privacy: 'private', properties: { exp, max_participants: 2, enable_chat: true, enable_screenshare: true, start_video_off: true, enable_prejoin_ui: true } }) });
+        const j1 = await r1.json(); if (!r1.ok || !j1.url) throw new Error('room');
+        room = b.room = { name: rname, url: j1.url, exp: exp * 1000 };
+      }
+      const r2 = await doFetch('https://api.daily.co/v1/meeting-tokens', { method: 'POST', headers: H, body: JSON.stringify({ properties: { room_name: room.name, user_name: name, is_owner: who === 'mentor', exp: Math.floor(room.exp / 1000) } }) });
+      const j2 = await r2.json(); if (!r2.ok || !j2.token) throw new Error('token');
+      return { mode: 'daily', url: room.url + '?t=' + j2.token, name, who };
+    } catch (e) { return { mode: 'error' }; }
+  }
   async function settings() { return Object.assign({}, DEFAULT_SETTINGS, (await store.get('meta', 'settings')) || {}); }
 
   async function seed() {
@@ -405,7 +425,7 @@ export function createCore(opts) {
   }
   async function studentView(b) {
     const m = await store.get('mentor', b.mentorId); const fb = await store.get('feedback', b.id); const sets = await settings();
-    return { id: b.id, mentor: (m || {}).name || '', mentorRole: (m || {}).role || '', slotLabel: slotLabel(b.slot), pay: b.pay, status: b.status,
+    return { id: b.id, student: b.student, mentor: (m || {}).name || '', mentorRole: (m || {}).role || '', slotLabel: slotLabel(b.slot), pay: b.pay, status: b.status,
       alts: (b.alts || []).filter(k => slotMs(k) > now()).map(k => ({ key: k, label: slotLabel(k) })),
       pin: b.pin, bridge: sets.bridge, messages: await msgsFor(b.id), review: b.review || '', paper: b.paper ? { name: b.paper.name } : null,
       feedback: fb ? { rating: fb.rating, text: fb.text, held: fb.held } : null, canFeedback: b.status === 'done', free: b.pay === 'free' };
@@ -431,7 +451,7 @@ export function createCore(opts) {
     const seg = path.replace(/^\/api\/?/, '').split('/').filter(Boolean);
     const p0 = seg[0], p1 = seg[1], p2 = seg[2], p3 = seg[3];
 
-    if (p0 === 'health') return ok({ ok: true, db: true, ai: !!ai });
+    if (p0 === 'health') return ok({ ok: true, db: true, ai: !!ai, video: !!DAILY_KEY });
 
     // ================= public =================
     if (p0 === 'mentors' && method === 'GET') {
@@ -526,6 +546,14 @@ export function createCore(opts) {
         b.calls = (b.calls || []).concat([{ by: 'student', at: now() }]).slice(-20); await store.put('booking', b.id, b);
         await audit(b.student, b.id + ' called via NyayPath line');
         const sets = await settings(); return ok({ bridge: sets.bridge, pin: b.pin });
+      }
+      if (p2 === 'room' && method === 'POST') {
+        if (!['confirmed', 'done'].includes(b.status)) return err(400, 'The video room opens once your mentor confirms the session.');
+        const rm = await roomFor(b, 'student', String(b.student || 'Student').split(' ')[0]);
+        if (rm.mode === 'error') return err(502, 'Could not open the video room. Please try again in a moment.');
+        b.calls = (b.calls || []).concat([{ by: 'student', at: now(), via: 'video' }]).slice(-20); await store.put('booking', b.id, b);
+        await audit(b.student, b.id + ' joined the video room');
+        return ok(rm);
       }
       if (p2 === 'feedback' && method === 'POST') {
         if (b.status !== 'done') return err(400, 'Feedback opens after the session is completed.');
@@ -622,6 +650,15 @@ export function createCore(opts) {
           return ok({ sent: true, masked: text !== clean(body.text, 600) });
         }
         if (p3 === 'review' && method === 'POST') { b.review = clean(body.text, 2000); await store.put('booking', b.id, b); await audit(m.name, b.id + ' paper review saved'); return ok({ saved: true }); }
+        if (p3 === 'room' && method === 'POST') {
+          if (!['confirmed', 'done'].includes(b.status)) return err(400, 'Accept the session first.');
+          const rm = await roomFor(b, 'mentor', m.name.replace(/^(Adv\.|CS|Dr\.)\s+/, '').split(' ')[0]);
+          if (rm.mode === 'error') return err(502, 'Could not open the video room. Please try again in a moment.');
+          rm.student = String(b.student || 'Student').split(' ')[0];
+          b.calls = (b.calls || []).concat([{ by: 'mentor', at: now(), via: 'video' }]).slice(-20); await store.put('booking', b.id, b);
+          await audit(m.name, b.id + ' joined the video room');
+          return ok(rm);
+        }
         if (p3 === 'call' && method === 'POST') {
           if (!['confirmed', 'done'].includes(b.status)) return err(400, 'Accept the session first.');
           b.calls = (b.calls || []).concat([{ by: 'mentor', at: now() }]).slice(-20); await store.put('booking', b.id, b);
