@@ -288,7 +288,15 @@ export function createCore(opts) {
   const DAILY_KEY = env.DAILY_API_KEY || '';
   const doFetch = opts.fetch || ((...a) => fetch(...a));
   // Private video room per booking. Real (Daily.co) when DAILY_API_KEY is set, otherwise a labelled demo room.
+  // Free option: the mentor pastes their own Google Meet / Zoom / Teams link on the booking; both sides join through it.
+  const LINK_HOSTS = /^(meet\.google\.com|([a-z0-9-]+\.)?zoom\.us|teams\.microsoft\.com|teams\.live\.com)$/i;
+  function cleanLink(raw) {
+    let u; try { u = new URL(String(raw || '').trim()); } catch (e) { return ''; }
+    if (u.protocol !== 'https:' || u.username || u.password || !LINK_HOSTS.test(u.hostname)) return '';
+    return u.toString().slice(0, 300);
+  }
   async function roomFor(b, who, name) {
+    if (b.link && b.link.url) return { mode: 'link', url: b.link.url, who };
     if (!DAILY_KEY) return { mode: 'demo', name, who, mentor: b.mentorName || 'Mentor' };
     const H = { 'content-type': 'application/json', authorization: 'Bearer ' + DAILY_KEY };
     try {
@@ -421,14 +429,14 @@ export function createCore(opts) {
     return { id: b.id, student: b.student, college: b.college, degree: b.degree + ' · Semester ' + b.sem, lang: b.lang, doubt: b.doubt, challenge: b.challenge,
       slot: b.slot, slotLabel: slotLabel(b.slot), status: b.status, alts: (b.alts || []).map(k => ({ key: k, label: slotLabel(k) })),
       free: b.pay === 'free', paper: b.paper || null, review: b.review || '', verified: !!b.verified, mentorMarked: !!b.mentorMarked,
-      feedback: fbmap[b.id] ? { rating: fbmap[b.id].rating, text: fbmap[b.id].text } : null, messages: mm[b.id] || [], pin: b.pin, bridge: sets.bridge };
+      feedback: fbmap[b.id] ? { rating: fbmap[b.id].rating, text: fbmap[b.id].text } : null, messages: mm[b.id] || [], pin: b.pin, bridge: sets.bridge, link: b.link ? b.link.url : '' };
   }
   async function studentView(b) {
     const m = await store.get('mentor', b.mentorId); const fb = await store.get('feedback', b.id); const sets = await settings();
     return { id: b.id, student: b.student, mentor: (m || {}).name || '', mentorRole: (m || {}).role || '', slotLabel: slotLabel(b.slot), pay: b.pay, status: b.status,
       alts: (b.alts || []).filter(k => slotMs(k) > now()).map(k => ({ key: k, label: slotLabel(k) })),
       pin: b.pin, bridge: sets.bridge, messages: await msgsFor(b.id), review: b.review || '', paper: b.paper ? { name: b.paper.name } : null,
-      feedback: fb ? { rating: fb.rating, text: fb.text, held: fb.held } : null, canFeedback: b.status === 'done', free: b.pay === 'free' };
+      feedback: fb ? { rating: fb.rating, text: fb.text, held: fb.held } : null, canFeedback: b.status === 'done', free: b.pay === 'free', link: b.link ? b.link.url : '' };
   }
   function researchStudentView(r) {
     const left = r.dueAt - now();
@@ -650,6 +658,14 @@ export function createCore(opts) {
           return ok({ sent: true, masked: text !== clean(body.text, 600) });
         }
         if (p3 === 'review' && method === 'POST') { b.review = clean(body.text, 2000); await store.put('booking', b.id, b); await audit(m.name, b.id + ' paper review saved'); return ok({ saved: true }); }
+        if (p3 === 'link' && method === 'POST') {
+          if (!['confirmed', 'done'].includes(b.status)) return err(400, 'Accept the session first.');
+          const raw = String(body.url || '').trim();
+          if (!raw) { delete b.link; await store.put('booking', b.id, b); await audit(m.name, b.id + ' removed the session link'); return ok({ link: '' }); }
+          const url = cleanLink(raw); if (!url) return err(400, 'Paste a Google Meet, Zoom or Teams link (it must start with https://).');
+          b.link = { url, at: now() }; await store.put('booking', b.id, b); await audit(m.name, b.id + ' added a session link');
+          return ok({ link: url });
+        }
         if (p3 === 'room' && method === 'POST') {
           if (!['confirmed', 'done'].includes(b.status)) return err(400, 'Accept the session first.');
           const rm = await roomFor(b, 'mentor', m.name.replace(/^(Adv\.|CS|Dr\.)\s+/, '').split(' ')[0]);

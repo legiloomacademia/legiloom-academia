@@ -677,8 +677,9 @@ body.noscroll{overflow:hidden}
         <div v-if="track.res.review" class="note" style="background:#fff;"><b>Your mentor's review of your paper:</b><br>{{ track.res.review }}</div>
         <template v-if="['confirmed','done','await','repick'].includes(track.res.status)">
           <div v-if="['confirmed','done'].includes(track.res.status)" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;background:#fff;border-radius:14px;padding:12px;">
-            <span style="font-size:14px;color:var(--ink2);"><b>Talk to your mentor on video or audio.</b> Join from this page: no app, no phone numbers shared. Your camera starts off.</span>
-            <button type="button" class="btn green" @click="joinRoom('student')" data-t="trk-call">Join video session</button>
+            <span v-if="track.res.link" style="font-size:14px;color:var(--ink2);"><b>Your mentor added the session link.</b> It opens Google Meet or Zoom in a new tab. No phone numbers are shared.</span>
+            <span v-else style="font-size:14px;color:var(--ink2);"><b>Talk to your mentor on video or audio.</b> Join from this page: no app, no phone numbers shared. Your camera starts off.</span>
+            <button type="button" class="btn green" @click="joinRoom('student')" data-t="trk-call">{{ track.res.link ? 'Open session link' : 'Join video session' }}</button>
           </div>
           <div class="chatbox">
             <div style="padding:10px 12px;border-bottom:1px solid #E6F3FC;font-weight:800;font-size:14px;display:flex;justify-content:space-between;gap:8px;"><span>Chat with {{ track.res.mentor }}</span><span style="font-weight:600;color:var(--mut);font-size:12px;">Numbers &amp; emails are hidden automatically</span></div>
@@ -825,7 +826,7 @@ body.noscroll{overflow:hidden}
             <dt>Call language</dt><dd>{{ mCur.lang }}</dd>
             <dt>Doubt</dt><dd>{{ mCur.doubt || '—' }}</dd>
             <dt>Challenges / topic</dt><dd>{{ mCur.challenge || '—' }}</dd>
-            <dt>Contact</dt><dd>Private. Use the chat below or call through the NyayPath line.</dd>
+            <dt>Contact</dt><dd>Private. Use the chat below or join the session link or video room.</dd>
           </dl>
           <div v-if="mCur.paper" class="note" style="display:flex;flex-direction:column;gap:10px;">
             <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;"><span><b>Student's paper:</b> {{ mCur.paper.name }}</span><button type="button" class="btn-ghost" @click="download('mentor', mCur.paper.id)">Download paper</button></div>
@@ -849,9 +850,13 @@ body.noscroll{overflow:hidden}
           </div>
           <div v-if="mCur.status==='confirmed'" style="display:flex;flex-direction:column;gap:10px;background:#ECFDF5;border-radius:14px;padding:16px;color:#065F46;">
             <b>Confirmed. The student was notified on WhatsApp and email.</b>
-            <span style="font-size:14px;">At the booked time, join the private video room. Your number and email stay hidden, and so do the student's.</span>
+            <span style="font-size:14px;">At the booked time, join the session. Your number and email stay hidden, and so do the student's. Paste your own free Google Meet or Zoom link below and the student gets a button for it, or leave it empty to use the built-in room.</span>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <label class="fld" style="flex:1;min-width:200px;"><input type="url" placeholder="https://meet.google.com/abc-defg-hij" autocomplete="off" :value="mLinkDraft[mCur.id] !== undefined ? mLinkDraft[mCur.id] : (mCur.link || '')" @input="mLinkDraft[mCur.id] = $event.target.value" data-t="m-link"></label>
+              <button type="button" class="btn-ghost" @click="mSaveLink" data-t="m-link-save">Save link</button>
+            </div>
             <div style="display:flex;gap:10px;flex-wrap:wrap;">
-              <button type="button" class="btn" @click="joinRoom('mentor')" data-t="m-call">Join video session</button>
+              <button type="button" class="btn" @click="joinRoom('mentor')" data-t="m-call">{{ mCur.link ? 'Open session link' : 'Join video session' }}</button>
               <button type="button" class="btn-ghost" @click="mAction('done')">Mark session held</button>
               <button type="button" class="btn-ghost" @click="mAction('undo')">Undo</button>
             </div>
@@ -1449,7 +1454,7 @@ const app = Vue.createApp({
       reviews: [['★★★★★', 'I was switching between judiciary and litigation every week. One call and I had a plan for the next six months.', '4th year, Pune'], ['★★★★★', 'My research mentor helped me narrow my topic and pick the right journal. The plagiarism report came back in a day.', 'LLM, Mumbai'], ['★★★★', 'The AI guide pointed me to a CLAT mentor who fixed my mock-test strategy. Clear, practical advice.', 'CLAT aspirant, Nagpur']],
       maxMB: 4, videoOn: false, room: null, micOn: true, camOn: false, roomClock: '00:00', _rt: null,
       // mentor
-      mtoken: ls.get('mb_mtoken'), mName: ls.get('mb_mname'), mPhone: '', mCode: '', mOtpSent: false, mDemoCode: '', mErr: '', mAccounts: [],
+      mtoken: ls.get('mb_mtoken'), mName: ls.get('mb_mname'), mPhone: '', mLinkDraft: {}, mCode: '', mOtpSent: false, mDemoCode: '', mErr: '', mAccounts: [],
       mLoaded: false, mBookings: [], mAvail: [], mAltChoices: [], mSel: null, mDeclining: false, mPicked: [], mTab: 'req', mDeclines: null, mPerms: [], mChat: '', mReview: '', mCall: null,
       hours: HOURS, dows: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
       // admin
@@ -1649,7 +1654,18 @@ const app = Vue.createApp({
       try { const r = await api('POST', '/api/bookings/' + this.track.res.id + '/msg', { phone: this.track.phone, text }); this.track.res = r.booking; this.track.chat = ''; if (r.masked) this.flash('Contact details were hidden to protect your privacy.'); this.scrollChat(); }
       catch (e) { this.flash(e.message); }
     },
+    async mSaveLink() {
+      const id = this.mCur.id, v = this.mLinkDraft[id] !== undefined ? this.mLinkDraft[id] : (this.mCur.link || '');
+      try { const r = await api('POST', '/api/mentor/bookings/' + id + '/link', { url: v }, this.mtoken); this.mCur.link = r.link; this.mLinkDraft[id] = undefined; this.flash(r.link ? 'Link saved. The student can now open it.' : 'Link removed.'); }
+      catch (e) { this.flash(e.message); }
+    },
     async joinRoom(who) {
+      const known = who === 'student' ? (this.track.res && this.track.res.link) : (this.mCur && this.mCur.link);
+      if (known) {
+        window.open(known, '_blank', 'noopener');
+        try { if (who === 'student') await api('POST', '/api/bookings/' + this.track.res.id + '/room', { phone: this.track.phone }); else await api('POST', '/api/mentor/bookings/' + this.mCur.id + '/room', {}, this.mtoken); } catch (e) {}
+        return;
+      }
       try {
         const r = who === 'student' ? await api('POST', '/api/bookings/' + this.track.res.id + '/room', { phone: this.track.phone }) : await api('POST', '/api/mentor/bookings/' + this.mCur.id + '/room', {}, this.mtoken);
         if (r.mode === 'demo') { r.name = who === 'student' ? this.track.res.student || 'You' : this.mName.replace(/^(Adv\.|CS|Dr\.)\s+/, '').split(' ')[0]; r.other = who === 'student' ? this.track.res.mentor : this.mCur.student; }
