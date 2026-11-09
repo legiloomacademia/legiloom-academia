@@ -397,7 +397,11 @@ export function createCore(opts) {
   }
   async function isOpen(mentorId, key) { const days = await slotsFor(mentorId); if (!days) return false; for (const d of days) for (const s of d.slots) if (s.key === key) return s.state === 'open'; return false; }
   async function declinesThisMonth(mentorId, m) { m = m || await store.get('mentor', mentorId); const from = Math.max(monthStart(now()), (m && m.declineReset) || 0); return (await store.all('declog')).filter(d => d.mentorId === mentorId && d.at >= from); }
-  async function msgsFor(bookingId) { return (await store.all('msg')).filter(m => m.b === bookingId).sort((a, b) => a.at - b.at).map(m => ({ from: m.from, text: m.text, at: stamp(m.at) })); }
+  // Messages of one booking (keys start with "<bookingId>:"), optionally only those newer than `since` (ms).
+  async function msgsFor(bookingId, since) {
+    const rows = store.prefix ? await store.prefix('msg', bookingId + ':') : (await store.all('msg')).filter(m => m.b === bookingId);
+    return rows.filter(m => m.b === bookingId && (!since || m.at > since)).sort((a, b) => a.at - b.at).map(m => ({ from: m.from, text: m.text, at: stamp(m.at), ts: m.at }));
+  }
 
   function adminView(b, mmap, fbmap, full) {
     const v = Object.assign({}, b, { mentor: (mmap[b.mentorId] || {}).name || '—', slotLabel: slotLabel(b.slot), created: stamp(b.createdAt), alts: (b.alts || []).map(k => ({ key: k, label: slotLabel(k) })), feedback: fbmap[b.id] || null, verify: b.verify || { mentor: false, student: false } });
@@ -521,6 +525,7 @@ export function createCore(opts) {
         await audit(b.student, b.id + ' picked a new slot');
         return ok({ booking: await studentView(b) });
       }
+      if (p2 === 'msgs' && method === 'POST') return ok({ messages: await msgsFor(b.id, Number(body.since) || 0), status: b.status });
       if (p2 === 'msg' && method === 'POST') {
         const text = maskContact(clean(body.text, 600)); if (text.length < 1) return err(400, 'Type a message first.');
         if (['none', 'cancelled'].includes(b.status)) return err(400, 'Chat opens once the booking is confirmed.');
@@ -613,7 +618,7 @@ export function createCore(opts) {
         const fb = {}; (await store.all('feedback')).forEach(f => { fb[f.bookingId] = f; });
         const mine = (await bookings()).filter(b => b.mentorId === m.id && (b.pay === 'paid' || b.pay === 'manual' || b.pay === 'free') && b.status !== 'cancelled');
         const ids = new Set(mine.map(b => b.id)); const mm = {};
-        (await store.all('msg')).filter(x => ids.has(x.b)).sort((x, y) => x.at - y.at).forEach(x => { (mm[x.b] = mm[x.b] || []).push({ from: x.from, text: x.text, at: stamp(x.at) }); });
+        (await store.all('msg')).filter(x => ids.has(x.b)).sort((x, y) => x.at - y.at).forEach(x => { (mm[x.b] = mm[x.b] || []).push({ from: x.from, text: x.text, at: stamp(x.at), ts: x.at }); });
         return ok({ name: m.name, cat: m.cat, avail: m.avail || [], perms: a.perms, bookings: mine.map(b => mentorView(b, fb, mm, sets)), altChoices: await altChoicesFor(m.id), declines: await declines() });
       }
       if (p1 === 'availability' && method === 'PUT') { m.avail = (body.avail || []).filter(k => /^[0-6]-\d{1,2}$/.test(k)).slice(0, 60); await store.put('mentor', m.id, m); return ok({ saved: true }); }
@@ -624,6 +629,7 @@ export function createCore(opts) {
       }
       if (p1 === 'bookings' && p2) {
         const b = await store.get('booking', p2); if (!b || b.mentorId !== m.id) return err(404, 'Booking not found');
+        if (p3 === 'msgs' && method === 'GET') return ok({ messages: await msgsFor(b.id, Number(body.since) || 0), status: b.status });
         if (p3 === 'msg' && method === 'POST') {
           const text = maskContact(clean(body.text, 600)); if (!text) return err(400, 'Type a message first.');
           await store.put('msg', b.id + ':' + now() + ':' + rnd(3), { b: b.id, from: 'mentor', text, at: now() });

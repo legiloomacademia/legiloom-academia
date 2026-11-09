@@ -12,6 +12,7 @@ function d1Store(db) {
       ready = true;
     },
     async all(tbl) { const r = await db.prepare('SELECT data FROM docs WHERE tbl = ?').bind(tbl).all(); return (r.results || []).map(x => JSON.parse(x.data)); },
+    async prefix(tbl, pfx) { const r = await db.prepare('SELECT data FROM docs WHERE tbl = ? AND id >= ? AND id < ?').bind(tbl, pfx, pfx + '\uffff').all(); return (r.results || []).map(x => JSON.parse(x.data)); },
     async get(tbl, id) { const r = await db.prepare('SELECT data FROM docs WHERE tbl = ? AND id = ?').bind(tbl, id).first(); return r ? JSON.parse(r.data) : null; },
     async put(tbl, id, obj) { await db.prepare('INSERT INTO docs (tbl, id, data) VALUES (?, ?, ?) ON CONFLICT(tbl, id) DO UPDATE SET data = excluded.data').bind(tbl, id, JSON.stringify(obj)).run(); },
     async putMany(rows) {

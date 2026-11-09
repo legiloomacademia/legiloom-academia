@@ -94,6 +94,11 @@ a{color:var(--acc)}a:hover{color:var(--acc2)}
 .msg.me{align-self:flex-end;background:#0B6CAD;color:#fff;border-bottom-right-radius:4px}
 .msg.them{align-self:flex-start;background:#EEF5FB;color:var(--ink);border-bottom-left-radius:4px}
 .msg small{display:block;font-size:11px;opacity:.75;margin-top:3px}
+.live-dot{display:inline-flex;align-items:center;gap:5px;margin-left:8px;font:800 12px 'Nunito',sans-serif;color:#047857}
+.live-dot::before{content:"";width:8px;height:8px;border-radius:50%;background:#10B981;animation:livepulse 1.6s ease-in-out infinite}
+@keyframes livepulse{0%,100%{opacity:1}50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.live-dot::before{animation:none}}
+.unread{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#DC2626;color:#fff;font:800 12px 'Nunito',sans-serif;margin-left:6px}
 .chatin{display:flex;gap:8px;padding:10px;border-top:1px solid #E6F3FC}
 .chatin input{flex:1;font:400 15px 'Nunito',sans-serif;border:1.5px solid var(--line2);border-radius:12px;padding:10px 12px;min-height:44px;min-width:0}
 .stars{display:flex;gap:4px}.stars button{border:0;background:none;font-size:30px;cursor:pointer;color:#CBD5E1;padding:2px;line-height:1;min-height:40px}.stars button.on{color:#F59E0B}
@@ -671,7 +676,7 @@ body.noscroll{overflow:hidden}
             <button v-if="track.res.link" type="button" class="btn green" @click="joinRoom('student')" data-t="trk-call">Join on Zoom</button>
           </div>
           <div class="chatbox">
-            <div style="padding:10px 12px;border-bottom:1px solid #E6F3FC;font-weight:800;font-size:14px;display:flex;justify-content:space-between;gap:8px;"><span>Chat with {{ track.res.mentor }}</span><span style="font-weight:600;color:var(--mut);font-size:12px;">Numbers &amp; emails are hidden automatically</span></div>
+            <div style="padding:10px 12px;border-bottom:1px solid #E6F3FC;font-weight:800;font-size:14px;display:flex;justify-content:space-between;gap:8px;"><span>Chat with {{ track.res.mentor }}<span class="live-dot" v-if="!['none','cancelled'].includes(track.res.status)" data-t="trk-live" title="New messages appear automatically">Live</span></span><span style="font-weight:600;color:var(--mut);font-size:12px;">Numbers &amp; emails are hidden automatically</span></div>
             <div class="chatlog" ref="studentLog">
               <p v-if="!track.res.messages.length" style="margin:0;color:var(--mut);font-size:14px;">No messages yet. Say hello or share what you'd like to cover.</p>
               <div v-for="m in track.res.messages" :class="['msg', m.from==='student'?'me':'them']">{{ m.text }}<small>{{ m.from==='student'?'You':'Mentor' }} · {{ m.at }}</small></div>
@@ -797,7 +802,7 @@ body.noscroll{overflow:hidden}
         <p v-else-if="!mBookings.length" class="card" style="margin:0;padding:22px;color:var(--mut);">No session requests yet. New bookings appear here automatically.</p>
         <div style="display:flex;flex-direction:column;gap:8px;">
           <button v-for="r in mBookings" type="button" :class="['row', mCur && mCur.id===r.id ? 'on':'']" @click="mOpen(r)">
-            <span><b>{{ r.student }}</b> · {{ r.id }}<span v-if="r.paper" class="tag t-purple" style="margin-left:6px;">Paper attached</span><br><span style="color:var(--mut);font-size:13px;">{{ r.slotLabel }}</span></span>
+            <span><b>{{ r.student }}</b> · {{ r.id }}<span v-if="mUnread(r)" class="unread" :aria-label="mUnread(r) + ' new messages'" data-t="m-unread">{{ mUnread(r) }}</span><span v-if="r.paper" class="tag t-purple" style="margin-left:6px;">Paper attached</span><br><span style="color:var(--mut);font-size:13px;">{{ r.slotLabel }}</span></span>
             <span :class="mTag(r)[1]">{{ mTag(r)[0] }}</span>
           </button>
         </div>
@@ -860,8 +865,8 @@ body.noscroll{overflow:hidden}
             <span v-if="mCur.feedback" style="font-size:14px;">Student feedback: <b style="color:#B45309;">{{ '★'.repeat(mCur.feedback.rating) }}</b> {{ mCur.feedback.text }}</span>
           </div>
           <div v-if="['confirmed','done','repick','await'].includes(mCur.status)" class="chatbox">
-            <div style="padding:10px 12px;border-bottom:1px solid #E6F3FC;font-weight:800;font-size:14px;display:flex;justify-content:space-between;gap:8px;"><span>Chat with {{ mCur.student }}</span><span style="font-weight:600;color:var(--mut);font-size:12px;">Numbers &amp; emails are hidden automatically</span></div>
-            <div class="chatlog">
+            <div style="padding:10px 12px;border-bottom:1px solid #E6F3FC;font-weight:800;font-size:14px;display:flex;justify-content:space-between;gap:8px;"><span>Chat with {{ mCur.student }}<span class="live-dot" data-t="m-live" title="New messages appear automatically">Live</span></span><span style="font-weight:600;color:var(--mut);font-size:12px;">Numbers &amp; emails are hidden automatically</span></div>
+            <div class="chatlog" ref="mentorLog">
               <p v-if="!mCur.messages.length" style="margin:0;color:var(--mut);font-size:14px;">No messages yet.</p>
               <div v-for="m in mCur.messages" :class="['msg', m.from==='mentor'?'me':'them']">{{ m.text }}<small>{{ m.from==='mentor'?'You':'Student' }} · {{ m.at }}</small></div>
             </div>
@@ -1747,7 +1752,11 @@ function createCore(opts) {
   }
   async function isOpen(mentorId, key) { const days = await slotsFor(mentorId); if (!days) return false; for (const d of days) for (const s of d.slots) if (s.key === key) return s.state === 'open'; return false; }
   async function declinesThisMonth(mentorId, m) { m = m || await store.get('mentor', mentorId); const from = Math.max(monthStart(now()), (m && m.declineReset) || 0); return (await store.all('declog')).filter(d => d.mentorId === mentorId && d.at >= from); }
-  async function msgsFor(bookingId) { return (await store.all('msg')).filter(m => m.b === bookingId).sort((a, b) => a.at - b.at).map(m => ({ from: m.from, text: m.text, at: stamp(m.at) })); }
+  // Messages of one booking (keys start with "<bookingId>:"), optionally only those newer than `since` (ms).
+  async function msgsFor(bookingId, since) {
+    const rows = store.prefix ? await store.prefix('msg', bookingId + ':') : (await store.all('msg')).filter(m => m.b === bookingId);
+    return rows.filter(m => m.b === bookingId && (!since || m.at > since)).sort((a, b) => a.at - b.at).map(m => ({ from: m.from, text: m.text, at: stamp(m.at), ts: m.at }));
+  }
 
   function adminView(b, mmap, fbmap, full) {
     const v = Object.assign({}, b, { mentor: (mmap[b.mentorId] || {}).name || '—', slotLabel: slotLabel(b.slot), created: stamp(b.createdAt), alts: (b.alts || []).map(k => ({ key: k, label: slotLabel(k) })), feedback: fbmap[b.id] || null, verify: b.verify || { mentor: false, student: false } });
@@ -1871,6 +1880,7 @@ function createCore(opts) {
         await audit(b.student, b.id + ' picked a new slot');
         return ok({ booking: await studentView(b) });
       }
+      if (p2 === 'msgs' && method === 'POST') return ok({ messages: await msgsFor(b.id, Number(body.since) || 0), status: b.status });
       if (p2 === 'msg' && method === 'POST') {
         const text = maskContact(clean(body.text, 600)); if (text.length < 1) return err(400, 'Type a message first.');
         if (['none', 'cancelled'].includes(b.status)) return err(400, 'Chat opens once the booking is confirmed.');
@@ -1963,7 +1973,7 @@ function createCore(opts) {
         const fb = {}; (await store.all('feedback')).forEach(f => { fb[f.bookingId] = f; });
         const mine = (await bookings()).filter(b => b.mentorId === m.id && (b.pay === 'paid' || b.pay === 'manual' || b.pay === 'free') && b.status !== 'cancelled');
         const ids = new Set(mine.map(b => b.id)); const mm = {};
-        (await store.all('msg')).filter(x => ids.has(x.b)).sort((x, y) => x.at - y.at).forEach(x => { (mm[x.b] = mm[x.b] || []).push({ from: x.from, text: x.text, at: stamp(x.at) }); });
+        (await store.all('msg')).filter(x => ids.has(x.b)).sort((x, y) => x.at - y.at).forEach(x => { (mm[x.b] = mm[x.b] || []).push({ from: x.from, text: x.text, at: stamp(x.at), ts: x.at }); });
         return ok({ name: m.name, cat: m.cat, avail: m.avail || [], perms: a.perms, bookings: mine.map(b => mentorView(b, fb, mm, sets)), altChoices: await altChoicesFor(m.id), declines: await declines() });
       }
       if (p1 === 'availability' && method === 'PUT') { m.avail = (body.avail || []).filter(k => /^[0-6]-\d{1,2}$/.test(k)).slice(0, 60); await store.put('mentor', m.id, m); return ok({ saved: true }); }
@@ -1974,6 +1984,7 @@ function createCore(opts) {
       }
       if (p1 === 'bookings' && p2) {
         const b = await store.get('booking', p2); if (!b || b.mentorId !== m.id) return err(404, 'Booking not found');
+        if (p3 === 'msgs' && method === 'GET') return ok({ messages: await msgsFor(b.id, Number(body.since) || 0), status: b.status });
         if (p3 === 'msg' && method === 'POST') {
           const text = maskContact(clean(body.text, 600)); if (!text) return err(400, 'Type a message first.');
           await store.put('msg', b.id + ':' + now() + ':' + rnd(3), { b: b.id, from: 'mentor', text, at: now() });
@@ -2342,7 +2353,7 @@ const app = Vue.createApp({
       reviews: [['★★★★★', 'I was switching between judiciary and litigation every week. One call and I had a plan for the next six months.', '4th year, Pune'], ['★★★★★', 'My research mentor helped me narrow my topic and pick the right journal. The plagiarism report came back in a day.', 'LLM, Mumbai'], ['★★★★', 'The AI guide pointed me to a CLAT mentor who fixed my mock-test strategy. Clear, practical advice.', 'CLAT aspirant, Nagpur']],
       maxMB: 4,
       // mentor
-      mtoken: ls.get('mb_mtoken'), mName: ls.get('mb_mname'), mPhone: '', mLinkDraft: {}, mCode: '', mOtpSent: false, mDemoCode: '', mErr: '', mAccounts: [],
+      mtoken: ls.get('mb_mtoken'), mName: ls.get('mb_mname'), mPhone: '', mLinkDraft: {}, mSeen: {}, _polling: false, mCode: '', mOtpSent: false, mDemoCode: '', mErr: '', mAccounts: [],
       mLoaded: false, mBookings: [], mAvail: [], mAltChoices: [], mSel: null, mDeclining: false, mPicked: [], mTab: 'req', mDeclines: null, mPerms: [], mChat: '', mReview: '',
       hours: HOURS, dows: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
       // admin
@@ -2398,7 +2409,7 @@ const app = Vue.createApp({
     aTab(t) { if (this.isMobile && t !== 'bookings') this.aSel = null; },
     sheetOpen(v) { try { document.body.classList.toggle('noscroll', v); } catch (e) {} },
     aCur(v) { if (v) { this.reassignTo = ((this.A.mentors || []).find(m => m.id !== v.mentorId && m.active) || {}).id || 'm1'; this.vMentor = !!(v.verify && v.verify.mentor); this.vStudent = !!(v.verify && v.verify.student); } },
-    mSel() { const c = this.mCur; this.mReview = c ? c.review : ''; this.mChat = ''; }
+    mSel() { const c = this.mCur; this.mReview = c ? c.review : ''; this.mChat = ''; this.mMarkSeen(); this.$nextTick(() => { const el = this.$refs.mentorLog; if (el) el.scrollTop = el.scrollHeight; }); }
   },
   methods: {
     flash(m) { this.toast = m; clearTimeout(this._t); this._t = setTimeout(() => { this.toast = ''; }, 3200); },
@@ -2532,6 +2543,36 @@ const app = Vue.createApp({
       try { const r = await api('POST', '/api/bookings/lookup', { id: this.track.id, phone: this.track.phone }); this.track.res = r.booking; this.scrollChat(); }
       catch (e) { if (!quiet) { this.track.err = e.message; this.track.res = null; } }
     },
+    mUnread(r) { if (this.mCur && this.mCur.id === r.id) return 0; const seen = this.mSeen[r.id] || 0; return (r.messages || []).filter(m => m.from === 'student' && (m.ts || 0) > seen).length; },
+    mMarkSeen() { const c = this.mCur; if (!c) return; const last = (c.messages || []).reduce((x, m) => Math.max(x, m.ts || 0), 0); if (last > (this.mSeen[c.id] || 0)) { this.mSeen[c.id] = last; try { ls.set('mb_seen', JSON.stringify(this.mSeen)); } catch (e) {} } },
+    // Live chat: every 3 s while a chat is on screen, fetch only messages newer than the last one shown.
+    async pollChat() {
+      if (this._polling || document.hidden) return; this._polling = true;
+      try {
+        const t = this.track.res;
+        if (this.screen === 'main' && t && !['none', 'cancelled'].includes(t.status)) {
+          const since = (t.messages || []).reduce((x, m) => Math.max(x, m.ts || 0), 0);
+          const r = await api('POST', '/api/bookings/' + t.id + '/msgs', { phone: this.track.phone, since });
+          if (this.track.res && this.track.res.id === t.id && r.messages.length) {
+            const have = new Set(this.track.res.messages.map(m => m.ts + m.from + m.text));
+            const add = r.messages.filter(m => !have.has(m.ts + m.from + m.text));
+            if (add.length) { this.track.res.messages.push(...add); this.scrollChat(); }
+          }
+          if (this.track.res && r.status !== this.track.res.status) this.lookup(true);
+        }
+        const c = this.mCur;
+        if (this.screen === 'mentor' && this.mtoken && c && ['confirmed', 'done', 'repick', 'await'].includes(c.status)) {
+          const since = (c.messages || []).reduce((x, m) => Math.max(x, m.ts || 0), 0);
+          const r = await api('GET', '/api/mentor/bookings/' + c.id + '/msgs?since=' + since, null, this.mtoken);
+          const cur = this.mCur;
+          if (cur && cur.id === c.id && r.messages.length) {
+            const have = new Set(cur.messages.map(m => m.ts + m.from + m.text));
+            const add = r.messages.filter(m => !have.has(m.ts + m.from + m.text));
+            if (add.length) { cur.messages.push(...add); this.mMarkSeen(); this.$nextTick(() => { const el = this.$refs.mentorLog; if (el) el.scrollTop = el.scrollHeight; }); }
+          }
+        }
+      } catch (e) {} finally { this._polling = false; }
+    },
     scrollChat() { this.$nextTick(() => { const el = this.$refs.studentLog; if (el) el.scrollTop = el.scrollHeight; }); },
     async pickAlt(key) {
       try { const r = await api('POST', '/api/bookings/' + this.track.res.id + '/pick', { phone: this.track.phone, slot: key }); this.track.res = r.booking; this.flash('Confirmed for ' + r.booking.slotLabel); }
@@ -2573,7 +2614,7 @@ const app = Vue.createApp({
     async loadMentor(quiet) {
       try {
         const r = await api('GET', '/api/mentor/me', null, this.mtoken);
-        this.mName = r.name; this.mBookings = r.bookings; this.mAltChoices = r.altChoices; this.mDeclines = r.declines; this.mPerms = r.perms || []; this.mLoaded = true;
+        this.mName = r.name; this.mBookings = r.bookings; this.mAltChoices = r.altChoices; this.mDeclines = r.declines; this.mPerms = r.perms || []; this.mLoaded = true; this.mMarkSeen();
         if (!quiet || !this._availDirty) this.mAvail = r.avail;
         if (!quiet) { const c = this.mCur; this.mReview = c ? c.review : ''; }
       } catch (e) { if (e.status === 401) this.mLogout('Your session ended or your access was paused. Please log in again or contact the admin.'); else if (!quiet) this.flash(e.message); }
@@ -2684,6 +2725,9 @@ const app = Vue.createApp({
     this.loadChal('oth');
     this.onScreen();
     setInterval(this.refresh, 15000);
+    setInterval(this.pollChat, 3000);
+    try { this.mSeen = JSON.parse(ls.get('mb_seen') || '{}') || {}; } catch (e) { this.mSeen = {}; }
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) this.pollChat(); });
     window.addEventListener('storage', e => { if (MODE === 'local' && e.key === 'mbdemo:v3' && LSTORE) { LSTORE.load(); this.refresh(); } });
   }
 });
