@@ -99,6 +99,9 @@ a{color:var(--acc)}a:hover{color:var(--acc2)}
 @keyframes livepulse{0%,100%{opacity:1}50%{opacity:.35}}
 @media (prefers-reduced-motion:reduce){.live-dot::before{animation:none}}
 .unread{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#DC2626;color:#fff;font:800 12px 'Nunito',sans-serif;margin-left:6px}
+.chathead{padding:10px 12px;border-bottom:1px solid #E6F3FC;font-weight:800;font-size:14px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 8px}
+.chatnote{font-weight:600;color:var(--mut);font-size:12px;white-space:nowrap}
+.tips{margin:0;padding-left:18px;font-size:13px;line-height:1.55;display:flex;flex-direction:column;gap:2px}
 .chatin{display:flex;gap:8px;padding:10px;border-top:1px solid #E6F3FC}
 .chatin input{flex:1;font:400 15px 'Nunito',sans-serif;border:1.5px solid var(--line2);border-radius:12px;padding:10px 12px;min-height:44px;min-width:0}
 .stars{display:flex;gap:4px}.stars button{border:0;background:none;font-size:30px;cursor:pointer;color:#CBD5E1;padding:2px;line-height:1;min-height:40px}.stars button.on{color:#F59E0B}
@@ -670,13 +673,13 @@ body.noscroll{overflow:hidden}
         </template>
         <div v-if="track.res.review" class="note" style="background:#fff;"><b>Your mentor's review of your paper:</b><br>{{ track.res.review }}</div>
         <template v-if="['confirmed','done','await','repick'].includes(track.res.status)">
-          <div v-if="track.res.status==='confirmed' || (track.res.status==='done' && track.res.link)" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;background:#fff;border-radius:14px;padding:12px;">
+          <div v-if="track.res.status==='confirmed'" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;background:#fff;border-radius:14px;padding:12px;">
             <span v-if="track.res.link" style="font-size:14px;color:var(--ink2);"><b>Your Zoom session is ready.</b> It opens in a new tab or the Zoom app. Join with your first name only; phone numbers are never shared.</span>
             <span v-else style="font-size:14px;color:var(--ink2);" data-t="trk-nolink"><b>Your mentor will add the Zoom link here before the session.</b> Check back on this page, or ask in the chat below.</span>
             <button v-if="track.res.link" type="button" class="btn green" @click="joinRoom('student')" data-t="trk-call">Join on Zoom</button>
           </div>
           <div class="chatbox">
-            <div style="padding:10px 12px;border-bottom:1px solid #E6F3FC;font-weight:800;font-size:14px;display:flex;justify-content:space-between;gap:8px;"><span>Chat with {{ track.res.mentor }}<span class="live-dot" v-if="!['none','cancelled'].includes(track.res.status)" data-t="trk-live" title="New messages appear automatically">Live</span></span><span style="font-weight:600;color:var(--mut);font-size:12px;">Numbers &amp; emails are hidden automatically</span></div>
+            <div class="chathead"><span>Chat with {{ track.res.mentor }}<span class="live-dot" v-if="!['none','cancelled'].includes(track.res.status)" data-t="trk-live" title="New messages appear automatically">Live</span></span><span class="chatnote">Numbers &amp; emails are hidden automatically</span></div>
             <div class="chatlog" ref="studentLog">
               <p v-if="!track.res.messages.length" style="margin:0;color:var(--mut);font-size:14px;">No messages yet. Say hello or share what you'd like to cover.</p>
               <div v-for="m in track.res.messages" :class="['msg', m.from==='student'?'me':'them']">{{ m.text }}<small>{{ m.from==='student'?'You':'Mentor' }} · {{ m.at }}</small></div>
@@ -844,8 +847,13 @@ body.noscroll{overflow:hidden}
           </div>
           <div v-if="mCur.status==='confirmed'" style="display:flex;flex-direction:column;gap:10px;background:#ECFDF5;border-radius:14px;padding:16px;color:#065F46;">
             <b>Confirmed. The student was notified on WhatsApp and email.</b>
-            <span style="font-size:14px;">Create a Zoom meeting for this session and paste its link below. Only this student sees it, on their booking page. Your number and email stay hidden, and so do the student's.</span>
-            <span style="font-size:13px;line-height:1.5;" data-t="m-link-tips"><b>Keep it private:</b> create the meeting from the NyayPath Zoom account (not your personal one) · a new meeting for every booking, never your Personal Meeting ID · passcode and waiting room on · join with your first name only. Free Zoom ends meetings at 40 minutes.</span>
+            <span style="font-size:14px;">Create a Zoom meeting for this session and paste the link here. Only this student will see it.</span>
+            <ul class="tips" data-t="m-link-tips">
+              <li>Use the NyayPath Zoom account, not your personal one.</li>
+              <li>Create a new meeting for each booking, not your Personal Meeting ID.</li>
+              <li>Turn on the passcode and waiting room, and join with your first name.</li>
+              <li>Free Zoom ends meetings at 40 minutes.</li>
+            </ul>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
               <label class="fld" style="flex:1;min-width:200px;"><input type="url" placeholder="https://us05web.zoom.us/j/12345678901?pwd=…" autocomplete="off" :value="mLinkDraft[mCur.id] !== undefined ? mLinkDraft[mCur.id] : (mCur.link || '')" @input="mLinkDraft[mCur.id] = $event.target.value" data-t="m-link"></label>
               <button type="button" class="btn-ghost" @click="mSaveLink" data-t="m-link-save">Save link</button>
@@ -865,7 +873,7 @@ body.noscroll{overflow:hidden}
             <span v-if="mCur.feedback" style="font-size:14px;">Student feedback: <b style="color:#B45309;">{{ '★'.repeat(mCur.feedback.rating) }}</b> {{ mCur.feedback.text }}</span>
           </div>
           <div v-if="['confirmed','done','repick','await'].includes(mCur.status)" class="chatbox">
-            <div style="padding:10px 12px;border-bottom:1px solid #E6F3FC;font-weight:800;font-size:14px;display:flex;justify-content:space-between;gap:8px;"><span>Chat with {{ mCur.student }}<span class="live-dot" data-t="m-live" title="New messages appear automatically">Live</span></span><span style="font-weight:600;color:var(--mut);font-size:12px;">Numbers &amp; emails are hidden automatically</span></div>
+            <div class="chathead"><span>Chat with {{ mCur.student }}<span class="live-dot" data-t="m-live" title="New messages appear automatically">Live</span></span><span class="chatnote">Numbers &amp; emails are hidden automatically</span></div>
             <div class="chatlog" ref="mentorLog">
               <p v-if="!mCur.messages.length" style="margin:0;color:var(--mut);font-size:14px;">No messages yet.</p>
               <div v-for="m in mCur.messages" :class="['msg', m.from==='mentor'?'me':'them']">{{ m.text }}<small>{{ m.from==='mentor'?'You':'Student' }} · {{ m.at }}</small></div>
@@ -1027,6 +1035,7 @@ body.noscroll{overflow:hidden}
               <template v-if="aCur.doubt"><dt>Doubt</dt><dd>{{ aCur.doubt }}</dd></template>
               <template v-if="aCur.alts.length"><dt>Slots offered</dt><dd>{{ aCur.alts.map(a=>a.label).join(' · ') }}</dd></template>
               <template v-if="aCur.paper"><dt>Paper</dt><dd><button type="button" class="cbtn" @click="download('admin', aCur.paper.id)">{{ aCur.paper.name }}</button></dd></template>
+              <template v-if="['confirmed','done'].includes(aCur.status)"><dt>Zoom link</dt><dd>{{ aCur.link && aCur.link.url ? 'Added by the mentor' : 'Not added yet' }}</dd></template>
               <template v-if="aCur.calls && aCur.calls.length"><dt>Zoom joins</dt><dd>{{ aCur.calls.length }} time{{ aCur.calls.length>1?'s':'' }} the Zoom link was opened</dd></template>
               <template v-if="aCur.feedback"><dt>Feedback</dt><dd><b style="color:#B45309;">{{ '★'.repeat(aCur.feedback.rating) }}</b> {{ aCur.feedback.text }} <span class="tag" :class="aCur.feedback.held==='yes'?'t-ok':'t-fail'">Student says {{ aCur.feedback.held==='yes' ? 'it happened' : 'it did not happen' }}</span></dd></template>
             </dl>
@@ -1643,7 +1652,8 @@ function createCore(opts) {
   // Sessions run on Zoom: the mentor pastes a Zoom meeting link on the confirmed booking; only the booked student sees it.
   const LINK_HOSTS = /^([a-z0-9-]+\.)?zoom\.us$/i;
   function cleanLink(raw) {
-    let u; try { u = new URL(String(raw || '').trim()); } catch (e) { return ''; }
+    let t = String(raw || '').trim(); if (!/^[a-z]+:\/\//i.test(t)) t = 'https://' + t;
+    let u; try { u = new URL(t); } catch (e) { return ''; }
     if (u.protocol !== 'https:' || u.username || u.password || !LINK_HOSTS.test(u.hostname)) return '';
     return u.toString().slice(0, 300);
   }
@@ -2245,9 +2255,9 @@ function geminiClient(apiKey, model) {
   const sys = 'You are the expert AI career guide on NyayPath, an Indian mentoring platform for law students and CLAT aspirants. ' +
     'Reply ONLY with JSON: {"category": one of [' + PATHS.map(p => '"' + p.id + '"').join(', ') + '], "summary": string, "steps": [string, ...], "mentor": string}. ' +
     'Categories: ' + ids + '. Use "research" for research papers, publications, plagiarism, theses; "clat" for CLAT/NLU/law entrance; "moot" for moot courts; "adr" for arbitration/mediation/negotiation; "internship" for internships; "other" for anything not covered (for example LLM abroad, AIBE, UPSC). ' +
-    '"summary": 3 to 5 sentences (about 80-120 words) that show real knowledge of the Indian legal education and career landscape: acknowledge the student\'s situation, explain what matters most and why, and mention specific, accurate Indian context where helpful (exams, bodies like BCI/ICSI/NLUs, statutes, databases such as SCC Online or Manupatra). ' +
+    '"summary": 3 to 5 sentences (about 80-120 words) that show real knowledge of Indian legal education and law careers: acknowledge the student\'s situation, explain what matters most and why, and mention specific, accurate Indian context where helpful (exams, bodies like BCI/ICSI/NLUs, statutes, databases such as SCC Online or Manupatra). ' +
     '"steps": 4 or 5 concrete, practical next steps, each one sentence. "mentor": one or two sentences on how a NyayPath mentor in that category can help. ' +
-    'Be warm, specific and confident but honest. Do not give legal advice on a specific case, do not promise results, no markdown, no emojis. If the question is unrelated to law careers or education, use "counsel" and gently steer back.';
+    'Be warm, specific and confident but honest. Do not give legal advice on a specific case, do not promise results, no markdown, no emojis. Write plainly, like an experienced mentor talking to a student: short sentences, concrete facts, no filler. Do not praise the question, do not use buzzwords such as journey, navigate, landscape, unlock, leverage, empower, seamless or holistic, and do not use em dashes. If the question is unrelated to law careers or education, use "counsel" and gently steer back.';
   async function ask(m, q) {
     const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 15000);
     try {
@@ -2353,7 +2363,7 @@ const app = Vue.createApp({
       reviews: [['★★★★★', 'I was switching between judiciary and litigation every week. One call and I had a plan for the next six months.', '4th year, Pune'], ['★★★★★', 'My research mentor helped me narrow my topic and pick the right journal. The plagiarism report came back in a day.', 'LLM, Mumbai'], ['★★★★', 'The AI guide pointed me to a CLAT mentor who fixed my mock-test strategy. Clear, practical advice.', 'CLAT aspirant, Nagpur']],
       maxMB: 4,
       // mentor
-      mtoken: ls.get('mb_mtoken'), mName: ls.get('mb_mname'), mPhone: '', mLinkDraft: {}, mSeen: {}, _polling: false, mCode: '', mOtpSent: false, mDemoCode: '', mErr: '', mAccounts: [],
+      mtoken: ls.get('mb_mtoken'), mName: ls.get('mb_mname'), mPhone: '', mLinkDraft: {}, mSeen: (() => { try { return JSON.parse(ls.get('mb_seen') || '{}') || {}; } catch (e) { return {}; } })(), _polling: false, mCode: '', mOtpSent: false, mDemoCode: '', mErr: '', mAccounts: [],
       mLoaded: false, mBookings: [], mAvail: [], mAltChoices: [], mSel: null, mDeclining: false, mPicked: [], mTab: 'req', mDeclines: null, mPerms: [], mChat: '', mReview: '',
       hours: HOURS, dows: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
       // admin
@@ -2726,7 +2736,6 @@ const app = Vue.createApp({
     this.onScreen();
     setInterval(this.refresh, 15000);
     setInterval(this.pollChat, 3000);
-    try { this.mSeen = JSON.parse(ls.get('mb_seen') || '{}') || {}; } catch (e) { this.mSeen = {}; }
     document.addEventListener('visibilitychange', () => { if (!document.hidden) this.pollChat(); });
     window.addEventListener('storage', e => { if (MODE === 'local' && e.key === 'mbdemo:v3' && LSTORE) { LSTORE.load(); this.refresh(); } });
   }

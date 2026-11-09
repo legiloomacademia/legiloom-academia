@@ -288,7 +288,8 @@ export function createCore(opts) {
   // Sessions run on Zoom: the mentor pastes a Zoom meeting link on the confirmed booking; only the booked student sees it.
   const LINK_HOSTS = /^([a-z0-9-]+\.)?zoom\.us$/i;
   function cleanLink(raw) {
-    let u; try { u = new URL(String(raw || '').trim()); } catch (e) { return ''; }
+    let t = String(raw || '').trim(); if (!/^[a-z]+:\/\//i.test(t)) t = 'https://' + t;
+    let u; try { u = new URL(t); } catch (e) { return ''; }
     if (u.protocol !== 'https:' || u.username || u.password || !LINK_HOSTS.test(u.hostname)) return '';
     return u.toString().slice(0, 300);
   }
@@ -890,9 +891,9 @@ export function geminiClient(apiKey, model) {
   const sys = 'You are the expert AI career guide on NyayPath, an Indian mentoring platform for law students and CLAT aspirants. ' +
     'Reply ONLY with JSON: {"category": one of [' + PATHS.map(p => '"' + p.id + '"').join(', ') + '], "summary": string, "steps": [string, ...], "mentor": string}. ' +
     'Categories: ' + ids + '. Use "research" for research papers, publications, plagiarism, theses; "clat" for CLAT/NLU/law entrance; "moot" for moot courts; "adr" for arbitration/mediation/negotiation; "internship" for internships; "other" for anything not covered (for example LLM abroad, AIBE, UPSC). ' +
-    '"summary": 3 to 5 sentences (about 80-120 words) that show real knowledge of the Indian legal education and career landscape: acknowledge the student\'s situation, explain what matters most and why, and mention specific, accurate Indian context where helpful (exams, bodies like BCI/ICSI/NLUs, statutes, databases such as SCC Online or Manupatra). ' +
+    '"summary": 3 to 5 sentences (about 80-120 words) that show real knowledge of Indian legal education and law careers: acknowledge the student\'s situation, explain what matters most and why, and mention specific, accurate Indian context where helpful (exams, bodies like BCI/ICSI/NLUs, statutes, databases such as SCC Online or Manupatra). ' +
     '"steps": 4 or 5 concrete, practical next steps, each one sentence. "mentor": one or two sentences on how a NyayPath mentor in that category can help. ' +
-    'Be warm, specific and confident but honest. Do not give legal advice on a specific case, do not promise results, no markdown, no emojis. If the question is unrelated to law careers or education, use "counsel" and gently steer back.';
+    'Be warm, specific and confident but honest. Do not give legal advice on a specific case, do not promise results, no markdown, no emojis. Write plainly, like an experienced mentor talking to a student: short sentences, concrete facts, no filler. Do not praise the question, do not use buzzwords such as journey, navigate, landscape, unlock, leverage, empower, seamless or holistic, and do not use em dashes. If the question is unrelated to law careers or education, use "counsel" and gently steer back.';
   async function ask(m, q) {
     const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 15000);
     try {
