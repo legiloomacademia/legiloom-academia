@@ -54,7 +54,7 @@ function dateKey(p) { return p.y + '-' + pad(p.m + 1) + '-' + pad(p.d); }
 export function slotKey(dk, h) { return dk + '@' + pad(h); }
 export function slotMs(key) { const [dk, hh] = key.split('@'); const [y, m, d] = dk.split('-').map(Number); return Date.UTC(y, m - 1, d, +hh) - IST; }
 export function hourLabel(h) { const hh = h % 12 === 0 ? 12 : h % 12; return hh + ':00 ' + (h < 12 ? 'AM' : 'PM'); }
-export function slotLabel(key) { if (!key) return '—'; const p = istParts(slotMs(key)); return DOW[p.dow] + ' ' + p.d + ' ' + MON[p.m] + ', ' + hourLabel(p.h); }
+export function slotLabel(key) { if (!key) return 'Not set'; const p = istParts(slotMs(key)); return DOW[p.dow] + ' ' + p.d + ' ' + MON[p.m] + ', ' + hourLabel(p.h); }
 function nextDays(now, n, from) { const out = []; for (let i = from; i < from + n; i++) { const p = istParts(now + i * DAY); out.push({ key: dateKey(p), dow: p.dow, label: p.d + ' ' + MON[p.m], dowLabel: DOW[p.dow] }); } return out; }
 function stamp(ms) { const p = istParts(ms); return p.d + ' ' + MON[p.m] + ', ' + pad(p.h) + ':' + pad(new Date(ms + IST).getUTCMinutes()); }
 function monthStart(ms) { const p = istParts(ms); return Date.UTC(p.y, p.m, 1) - IST; }
@@ -65,7 +65,7 @@ function weekLabel(wk) { const [y, m, d] = wk.split('-').map(Number); const s = 
 // ---------- misc helpers ----------
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 export function normPhone(s) { const d = String(s || '').replace(/\D/g, ''); const t = d.slice(-10); return /^[6-9]\d{9}$/.test(t) ? t : null; }
-export function showPhone(t) { return t ? '+91 ' + t.slice(0, 5) + ' ' + t.slice(5) : '—'; }
+export function showPhone(t) { return t ? '+91 ' + t.slice(0, 5) + ' ' + t.slice(5) : 'Not given'; }
 function rnd(n, chars) { chars = chars || 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'; const a = new Uint8Array(n); crypto.getRandomValues(a); let s = ''; for (let i = 0; i < n; i++) s += chars[a[i] % chars.length]; return s; }
 function digits(n) { return rnd(n, '0123456789'); }
 function clean(s, max) { return String(s == null ? '' : s).replace(/[\u0000-\u0009\u000b-\u001f]/g, ' ').trim().slice(0, max || 300); }
@@ -188,7 +188,7 @@ const SEED_RESEARCH = [
   ['Shreya Kulkarni', '9890567342', 'Symbiosis Law School, Pune', 'Climate litigation and Article 21: a comparative study', 'Dissertation chapter', 'check', 'received', 8, null, null],
   ['Imran Shaikh', '9763890124', 'Siddharth College of Law, Mumbai', 'Bail jurisprudence after Satender Kumar Antil', 'Journal article', 'check', 'received', 51, null, null]
 ];
-const SEED_VERSION = 3;   // bump when the sample data changes: the site reloads it once on next start
+const SEED_VERSION = 4;   // bump when the sample data changes: the site reloads it once on next start
 const DEMAND_BASE = { corporate: { count: 15, price: '₹299' } };
 
 function seedAll(now) {
@@ -230,14 +230,14 @@ function seedAll(now) {
   });
   rows.sort((a, b) => a.createdAt - b.createdAt);
   rows.forEach((b, n) => {
-    b.id = 'BK-' + (1001 + n); b.order = 'order_' + rnd(14); b.pid = (b.pay === 'paid' || b.pay === 'refunded') ? 'pay_' + rnd(14) : '—'; b.utr = b.pay === 'free' ? '—' : digits(12);
+    b.id = 'BK-' + (1001 + n); b.order = 'order_' + rnd(14); b.pid = (b.pay === 'paid' || b.pay === 'refunded') ? 'pay_' + rnd(14) : ''; b.utr = b.pay === 'free' ? '' : digits(12);
     if (b._paper) { const fid = 'F' + rnd(10); files.push({ id: fid, name: b._paper.replace(/[^A-Za-z0-9 ._-]/g, '').slice(0, 60) + '.pdf', mime: 'application/pdf', data: makePdf(b._paper, ['Student: ' + b.student, 'College: ' + b.college, '', 'Abstract (sample draft for the demo).', 'This file shows how a student can attach a paper for mentor review.']), owner: { type: 'booking', id: b.id } }); b.paper = { id: fid, name: files[files.length - 1].name }; }
     if (b._fb) { const t = FB_TEXT[b._fb]; feedback.push({ bookingId: b.id, mentorId: b.mentorId, rating: b._fb, text: t[n % t.length], held: 'yes', at: slotMs(b.slot) + 5 * 3600000 }); }
     if (b._decline) declog.push({ mentorId: b.mentorId, bookingId: b.id, at: Math.max(ms + 3600000, now - 20 * 3600000) });
     delete b._paper; delete b._fb; delete b._decline;
   });
   // one extra decline this month for Vikram (second warning), so alerts have data
-  declog.push({ mentorId: 'm4', bookingId: '—', at: Math.max(ms + 2 * 3600000, now - 4 * DAY) });
+  declog.push({ mentorId: 'm4', bookingId: '', at: Math.max(ms + 2 * 3600000, now - 4 * DAY) });
   // sample chat messages on confirmed bookings (contacts are masked)
   const conf = rows.filter(b => b.status === 'confirmed').slice(0, 3);
   conf.forEach((b, k) => {
@@ -405,7 +405,7 @@ export function createCore(opts) {
   }
 
   function adminView(b, mmap, fbmap, full) {
-    const v = Object.assign({}, b, { mentor: (mmap[b.mentorId] || {}).name || '—', slotLabel: slotLabel(b.slot), created: stamp(b.createdAt), alts: (b.alts || []).map(k => ({ key: k, label: slotLabel(k) })), feedback: fbmap[b.id] || null, verify: b.verify || { mentor: false, student: false } });
+    const v = Object.assign({}, b, { mentor: (mmap[b.mentorId] || {}).name || 'Unassigned', slotLabel: slotLabel(b.slot), created: stamp(b.createdAt), alts: (b.alts || []).map(k => ({ key: k, label: slotLabel(k) })), feedback: fbmap[b.id] || null, verify: b.verify || { mentor: false, student: false } });
     if (full) v.phoneShown = showPhone(b.phone); else { v.phone = ''; v.phoneShown = 'hidden'; v.email = ''; }
     return v;
   }
@@ -506,7 +506,7 @@ export function createCore(opts) {
       const bid = await newId('booking', 'seq', 'BK-', 1042);
       if (!fail && !(await claimSlot(m.id, body.slot, bid))) { await store.del('booking', bid); return err(409, 'That slot was just taken or is less than 24 hours away. Please pick another.'); }
       const b = { id: bid, mentorId: m.id, student: name, phone, email: clean(body.email, 120), college: clean(body.college, 120), degree: clean(body.degree, 40), sem: clean(body.sem, 20), lang: clean(body.lang, 20), doubt: clean(body.doubt, 600), challenge: clean(body.challenge, 600),
-        slot: body.slot, pay: free ? 'free' : fail ? 'failed' : 'paid', status: fail ? 'none' : 'await', createdAt: now(), order: free ? '—' : 'order_' + rnd(14), pid: free || fail ? '—' : 'pay_' + rnd(14), utr: free ? '—' : digits(12), alts: [], pin: digits(4), calls: [] };
+        slot: body.slot, pay: free ? 'free' : fail ? 'failed' : 'paid', status: fail ? 'none' : 'await', createdAt: now(), order: free ? '' : 'order_' + rnd(14), pid: free || fail ? '' : 'pay_' + rnd(14), utr: free ? '' : digits(12), alts: [], pin: digits(4), calls: [] };
       if (paper) b.paper = await saveFile(paper, { type: 'booking', id: bid });
       await store.put('booking', b.id, b);
       return ok({ booking: await studentView(b) });
@@ -708,7 +708,7 @@ export function createCore(opts) {
         if (can(a, 'feedback')) out.feedback = fbs.sort((x, y) => y.at - x.at).map(f => { const b = all.find(x => x.id === f.bookingId) || {}; return Object.assign({}, f, { at: stamp(f.at), student: b.student || '', mentor: (mmap[f.mentorId] || {}).name || '', slotLabel: slotLabel(b.slot) }); });
         if (can(a, 'requests')) {
           const ints = await store.all('interest'); const live = (await store.get('meta', 'live')) || {};
-          out.demand = PATHS.filter(x => x.id === 'corporate').map(x => { const base = DEMAND_BASE[x.id] || { count: 0, price: '—' }; const mine = ints.filter(i => i.path === x.id); return { id: x.id, name: x.name, count: base.count + mine.length, real: mine.length, price: base.price, latest: mine.length ? stamp(Math.max(...mine.map(i => i.at))) : '—', live: !!live[x.id] || ms.some(m => m.cat === x.id && m.active !== false), contacts: mine.map(i => ({ name: i.name || '', phone: showPhone(i.phone), email: i.email, price: i.price, note: i.note })) }; });
+          out.demand = PATHS.filter(x => x.id === 'corporate').map(x => { const base = DEMAND_BASE[x.id] || { count: 0, price: 'not given' }; const mine = ints.filter(i => i.path === x.id); return { id: x.id, name: x.name, count: base.count + mine.length, real: mine.length, price: base.price, latest: mine.length ? stamp(Math.max(...mine.map(i => i.at))) : 'none yet', live: !!live[x.id] || ms.some(m => m.cat === x.id && m.active !== false), contacts: mine.map(i => ({ name: i.name || '', phone: showPhone(i.phone), email: i.email, price: i.price, note: i.note })) }; });
           out.other = ints.filter(i => i.path === 'other').sort((x, y) => y.at - x.at).map(i => ({ name: i.name || '', phone: showPhone(i.phone), email: i.email, price: i.price, note: i.note, at: stamp(i.at) }));
         }
         if (can(a, 'payouts')) {

@@ -15,7 +15,9 @@ html,body{margin:0;background:#FFFFFF;color:var(--ink);font-family:'Nunito',syst
 @supports (overflow-x:clip){html,body{overflow-x:clip}}
 body{padding-bottom:76px}
 [v-cloak]{display:none}
-a{color:var(--acc)}a:hover{color:var(--acc2)}
+a{color:var(--acc)}
+button:not(:disabled),a[href],summary,select,label[for],input[type=checkbox],input[type=radio],input[type=file]{cursor:pointer}
+button:disabled,input:disabled,select:disabled{cursor:not-allowed}a:hover{color:var(--acc2)}
 .disp{font-family:'Baloo 2','Nunito',sans-serif}
 @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
 @keyframes ring{0%{transform:scale(.92);opacity:.65}100%{transform:scale(1.32);opacity:0}}
@@ -37,6 +39,9 @@ a{color:var(--acc)}a:hover{color:var(--acc2)}
 .hero-svg .spark.s2{animation-delay:.8s}.hero-svg .spark.s3{animation-delay:1.6s}
 .hero-svg .qpop{transform-box:fill-box;transform-origin:center;animation:qpop 2.8s ease-in-out infinite}
 .hero-svg .student{animation:bob 4s ease-in-out .4s infinite}
+/* hero plays once on load (each loop ends within 5 s), then rests */
+.bob,.ring,.ring2,.hero-svg .fl1,.hero-svg .fl2,.hero-svg .fl3,.hero-svg .eye,.hero-svg .student,.hero-svg .qpop{animation-iteration-count:1}
+.hero-svg .wave-arm,.hero-svg .spark{animation-iteration-count:2}
 @media (prefers-reduced-motion: reduce){.bob,.ring,.ring2,.pop,.dots span,.spin,.hero-svg *{animation:none!important}}
 .wrap{max-width:1200px;margin:0 auto;padding-left:24px;padding-right:24px}
 @media (max-width:560px){.wrap{padding-left:16px;padding-right:16px}}
@@ -64,7 +69,7 @@ a{color:var(--acc)}a:hover{color:var(--acc2)}
 .btn-ghost:disabled{opacity:.45;cursor:not-allowed}
 .btn-warn{border:1.5px solid #B45309;background:#FFFFFF;color:#9A3412;border-radius:12px;padding:10px 16px;font:800 14px 'Nunito',sans-serif;cursor:pointer;min-height:44px;line-height:1.2}
 .btn-warn:hover{background:#FFF7ED}
-.btn:focus-visible,.btn-ghost:focus-visible,.pill:focus-visible,.chip:focus-visible,.btn-warn:focus-visible{outline:3px solid #8ACDF3;outline-offset:2px}
+.btn:focus-visible,.btn-ghost:focus-visible,.pill:focus-visible,.chip:focus-visible,.btn-warn:focus-visible{outline:3px solid #0B6CAD;outline-offset:2px}
 .fld{display:flex;flex-direction:column;gap:6px;font:700 14px 'Nunito',sans-serif;color:var(--ink2)}
 .fld input,.fld select,.fld textarea{font:400 15px 'Nunito',sans-serif;color:var(--ink);border:1.5px solid var(--line2);border-radius:12px;padding:11px 12px;background:#FFFFFF;min-height:44px;box-sizing:border-box;width:100%}
 .fld textarea{min-height:84px;resize:vertical}
@@ -74,7 +79,7 @@ a{color:var(--acc)}a:hover{color:var(--acc2)}
 .hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
 .navlink{color:var(--ink2);text-decoration:none;font:700 15px 'Nunito',sans-serif;padding:10px 4px}.navlink:hover{color:var(--acc)}
 @media (max-width:860px){.navlink{display:none}}
-.badge{font-size:12px;font-weight:800;border-radius:999px;padding:4px 10px}.badge-on{color:#065F46;background:#ECFDF5}.badge-off{color:var(--mut);background:#EEF3F7}.badge-free{color:#fff;background:#16A34A}
+.badge{font-size:12px;font-weight:800;border-radius:999px;padding:4px 10px}.badge-on{color:#065F46;background:#ECFDF5}.badge-off{color:var(--mut);background:#EEF3F7}.badge-free{color:#fff;background:#15803D}
 .card{background:#FFFFFF;border:1.5px solid var(--line);border-radius:22px}
 .mcard{transition:transform .2s,box-shadow .2s}.mcard:hover{transform:translateY(-3px);box-shadow:0 14px 30px -18px rgba(11,108,173,.45)}
 .err{margin:0;color:#9A3412;font-weight:700;font-size:14px}
@@ -95,10 +100,13 @@ a{color:var(--acc)}a:hover{color:var(--acc2)}
 .msg.them{align-self:flex-start;background:#EEF5FB;color:var(--ink);border-bottom-left-radius:4px}
 .msg small{display:block;font-size:11px;opacity:.75;margin-top:3px}
 .live-dot{display:inline-flex;align-items:center;gap:5px;margin-left:8px;font:800 12px 'Nunito',sans-serif;color:#047857}
-.live-dot::before{content:"";width:8px;height:8px;border-radius:50%;background:#10B981;animation:livepulse 1.6s ease-in-out infinite}
-@keyframes livepulse{0%,100%{opacity:1}50%{opacity:.35}}
-@media (prefers-reduced-motion:reduce){.live-dot::before{animation:none}}
+.live-dot::before{content:"";width:8px;height:8px;border-radius:50%;background:#047857}
 .unread{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#DC2626;color:#fff;font:800 12px 'Nunito',sans-serif;margin-left:6px}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.skip{position:absolute;left:12px;top:-60px;z-index:200;background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;font-weight:800;text-decoration:none}
+.skip:focus{top:12px}
+.m-open{all:unset;cursor:pointer;display:flex;align-items:center;min-height:44px;width:100%}
+.m-open:focus-visible{outline:3px solid #0B6CAD;outline-offset:2px;border-radius:6px}
 .chathead{padding:10px 12px;border-bottom:1px solid #E6F3FC;font-weight:800;font-size:14px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 8px}
 .chatnote{font-weight:600;color:var(--mut);font-size:12px;white-space:nowrap}
 .tips{margin:0;padding-left:18px;font-size:13px;line-height:1.55;display:flex;flex-direction:column;gap:2px}
@@ -228,6 +236,7 @@ body.noscroll{overflow:hidden}
 
 <!-- ===================== STUDENT SITE ===================== -->
 <div v-if="screen==='main'">
+<a class="skip" href="#main">Skip to main content</a>
 <header style="position:relative;z-index:2;background:#FFFFFF;border-bottom:1px solid #E6F3FC;">
   <div class="wrap" style="padding-top:14px;padding-bottom:14px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
     <a href="#top" style="display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink);">
@@ -244,11 +253,11 @@ body.noscroll{overflow:hidden}
   </div>
 </header>
 
+<main id="main">
 <section id="top" style="background:var(--bg2);position:relative;overflow:hidden;">
   <svg aria-hidden="true" width="100%" height="100%" style="position:absolute;inset:0;pointer-events:none;" preserveAspectRatio="none" viewBox="0 0 1440 720"><circle cx="1320" cy="90" r="160" fill="#DFF1FC"></circle><circle cx="80" cy="640" r="120" fill="#E8F6FE"></circle><path d="M0 690 C 360 640, 1080 740, 1440 680 L1440 720 L0 720 Z" fill="#FFFFFF"></path></svg>
   <div class="wrap" style="position:relative;padding-top:56px;padding-bottom:76px;display:flex;flex-wrap:wrap;align-items:center;gap:36px;">
     <div style="flex:1 1 460px;min-width:0;display:flex;flex-direction:column;gap:20px;">
-      <span style="align-self:flex-start;background:#FFFFFF;border:1.5px solid #BFE3F8;border-radius:999px;padding:8px 16px;font-weight:800;font-size:14px;color:var(--acc);">What brings you here today?</span>
       <h1 class="disp" style="margin:0;font-size:clamp(38px,5.4vw,66px);line-height:1.02;font-weight:800;">Stuck between paths? <span style="color:var(--acc);">Talk to someone who's walked one.</span></h1>
       <p style="margin:0;font-size:19px;line-height:1.55;color:var(--soft);max-width:540px;">Judiciary, litigation, CLAT, moots, research papers or still unsure: book a one-on-one session with a mentor and clear your confusion this week. Research guidance is free.</p>
       <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;">
@@ -529,8 +538,8 @@ body.noscroll{overflow:hidden}
       <span style="font-weight:800;font-size:14px;color:var(--acc);letter-spacing:.04em;text-transform:uppercase;">Book my mentor</span>
       <h2 class="disp" style="margin:0;font-size:clamp(30px,4vw,40px);font-weight:800;">Already know what you need? Pick a mentor.</h2>
     </div>
-    <div role="tablist" aria-label="Career path" class="b-tabs" style="display:flex;flex-wrap:wrap;gap:10px;">
-      <button v-for="p in paths.filter(x=>x.avail)" type="button" role="tab" :aria-selected="cat===p.id" :class="['pill', cat===p.id?'on':'']" @click="selectCat(p.id)">{{ p.name }}<span v-if="p.free" style="margin-left:6px;font-size:12px;font-weight:800;color:inherit;opacity:.9;">FREE</span></button>
+    <div role="group" aria-label="Career path" class="b-tabs" style="display:flex;flex-wrap:wrap;gap:10px;">
+      <button v-for="p in paths.filter(x=>x.avail)" type="button" :aria-pressed="cat===p.id" :class="['pill', cat===p.id?'on':'']" @click="selectCat(p.id)">{{ p.name }}<span v-if="p.free" style="margin-left:6px;font-size:12px;font-weight:800;color:inherit;opacity:.9;">FREE</span></button>
     </div>
 
     <div v-if="!sel" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr));gap:18px;">
@@ -679,12 +688,12 @@ body.noscroll{overflow:hidden}
             <button v-if="track.res.link" type="button" class="btn green" @click="joinRoom('student')" data-t="trk-call">Join on Zoom</button>
           </div>
           <div class="chatbox">
-            <div class="chathead"><span>Chat with {{ track.res.mentor }}<span class="live-dot" v-if="!['none','cancelled'].includes(track.res.status)" data-t="trk-live" title="New messages appear automatically">Live</span></span><span class="chatnote">Numbers &amp; emails are hidden automatically</span></div>
+            <div class="chathead"><label for="chat-student">Chat with {{ track.res.mentor }}<span class="live-dot" v-if="!['none','cancelled'].includes(track.res.status)" data-t="trk-live" title="New messages appear automatically">Live</span></label><span class="chatnote">Numbers &amp; emails are hidden automatically</span></div>
             <div class="chatlog" ref="studentLog">
               <p v-if="!track.res.messages.length" style="margin:0;color:var(--mut);font-size:14px;">No messages yet. Say hello or share what you'd like to cover.</p>
               <div v-for="m in track.res.messages" :class="['msg', m.from==='student'?'me':'them']">{{ m.text }}<small>{{ m.from==='student'?'You':'Mentor' }} · {{ m.at }}</small></div>
             </div>
-            <div class="chatin"><input v-model="track.chat" placeholder="Type a message…" @keyup.enter="sendChat" :disabled="['none','cancelled'].includes(track.res.status)" data-t="trk-chat"><button type="button" class="btn" @click="sendChat" :disabled="!track.chat.trim()">Send</button></div>
+            <div class="chatin"><input id="chat-student" v-model="track.chat" placeholder="Type a message…" @keyup.enter="sendChat" :disabled="['none','cancelled'].includes(track.res.status)" data-t="trk-chat"><button type="button" class="btn" @click="sendChat" :disabled="!track.chat.trim()">Send</button></div>
           </div>
         </template>
         <div v-if="track.res.canFeedback" style="background:#fff;border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px;">
@@ -731,17 +740,18 @@ body.noscroll{overflow:hidden}
   <div class="wrap" style="padding-top:64px;padding-bottom:64px;display:flex;flex-direction:column;gap:28px;">
     <div style="text-align:center;display:flex;flex-direction:column;gap:4px;">
       <h2 class="disp" style="margin:0;font-size:40px;font-weight:800;">What students say</h2>
-      <span style="font-size:14px;color:var(--mut);">Sample feedback; real reviews from booked sessions will replace these</span>
+      <span style="font-size:15px;color:var(--ink2);">These are sample reviews for this demo. Real reviews from booked sessions will replace them before launch.</span>
     </div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px;">
       <figure v-for="r in reviews" class="card" style="margin:0;padding:22px;display:flex;flex-direction:column;gap:14px;">
         <div :aria-label="r[0].length + ' out of 5'" role="img" style="color:var(--acc);font-size:18px;letter-spacing:2px;">{{ r[0] }}</div>
         <blockquote style="margin:0;font-size:16px;line-height:1.55;color:var(--ink2);">"{{ r[1] }}"</blockquote>
-        <figcaption style="font-size:14px;color:var(--mut);"><b style="color:var(--ink);">Law student</b> · {{ r[2] }}</figcaption>
+        <figcaption style="font-size:14px;color:var(--mut);display:flex;gap:8px;align-items:center;flex-wrap:wrap;"><span class="tag t-grey">Sample review</span>{{ r[2] }}</figcaption>
       </figure>
     </div>
   </div>
 </section>
+</main>
 
 <footer style="background:var(--ink);color:#DCEAF4;">
   <div class="wrap" style="padding-top:34px;padding-bottom:34px;display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;font-size:14px;">
@@ -789,15 +799,16 @@ body.noscroll{overflow:hidden}
   </main>
 
   <main v-else class="wrap" style="padding-top:24px;padding-bottom:48px;display:flex;flex-wrap:wrap;gap:24px;">
+    <h1 class="sr-only">Mentor portal: {{ mName }}</h1>
     <section style="flex:999 1 600px;min-width:0;display:flex;flex-direction:column;gap:16px;">
       <div v-if="mDeclines && mDeclines.count>0" :class="['warnbar', mDeclines.level==='warning'?'w1':'w3']" data-t="m-warn">
         <b style="font-size:20px;line-height:1;">!</b>
         <span v-if="mDeclines.level==='warning'"><b>Warning {{ mDeclines.count }} of {{ mDeclines.limit }}:</b> you've declined {{ mDeclines.count }} session{{ mDeclines.count>1?'s':'' }} this month. Please keep your availability up to date so students aren't let down.</span>
         <span v-else><b>Final warning ({{ mDeclines.count }} of {{ mDeclines.limit }}):</b> one more decline this month will pause your account automatically and the admin will review your access. Update your availability instead of declining.</span>
       </div>
-      <div role="tablist" aria-label="Mentor sections" style="display:flex;flex-wrap:wrap;gap:8px;">
-        <button type="button" role="tab" :class="['chip', mTab==='req'?'on':'']" style="padding:8px 14px;" @click="mTab='req'">Session requests</button>
-        <button type="button" role="tab" :class="['chip', mTab==='avail'?'on':'']" style="padding:8px 14px;" @click="mTab='avail'">My availability</button>
+      <div role="group" aria-label="Mentor sections" style="display:flex;flex-wrap:wrap;gap:8px;">
+        <button type="button" :aria-pressed="mTab==='req'" :class="['chip', mTab==='req'?'on':'']" style="padding:8px 14px;" @click="mTab='req'">Session requests</button>
+        <button type="button" :aria-pressed="mTab==='avail'" :class="['chip', mTab==='avail'?'on':'']" style="padding:8px 14px;" @click="mTab='avail'">My availability</button>
       </div>
 
       <template v-if="mTab==='req'">
@@ -818,11 +829,11 @@ body.noscroll{overflow:hidden}
             <span :class="mTag(mCur)[1]">{{ mTag(mCur)[0] }}</span>
           </div>
           <dl class="kv" style="margin:0;">
-            <dt>College</dt><dd>{{ mCur.college || '—' }}</dd>
+            <dt>College</dt><dd>{{ mCur.college || 'Not given' }}</dd>
             <dt>Degree · semester</dt><dd>{{ mCur.degree }}</dd>
             <dt>Call language</dt><dd>{{ mCur.lang }}</dd>
-            <dt>Doubt</dt><dd>{{ mCur.doubt || '—' }}</dd>
-            <dt>Challenges / topic</dt><dd>{{ mCur.challenge || '—' }}</dd>
+            <dt>Doubt</dt><dd>{{ mCur.doubt || 'Not given' }}</dd>
+            <dt>Challenges / topic</dt><dd>{{ mCur.challenge || 'Not given' }}</dd>
             <dt>Contact</dt><dd>Private. Use the chat below and the Zoom link on this booking.</dd>
           </dl>
           <div v-if="mCur.paper" class="note" style="display:flex;flex-direction:column;gap:10px;">
@@ -855,7 +866,7 @@ body.noscroll{overflow:hidden}
               <li>Free Zoom ends meetings at 40 minutes.</li>
             </ul>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-              <label class="fld" style="flex:1;min-width:200px;"><input type="url" placeholder="https://us05web.zoom.us/j/12345678901?pwd=…" autocomplete="off" :value="mLinkDraft[mCur.id] !== undefined ? mLinkDraft[mCur.id] : (mCur.link || '')" @input="mLinkDraft[mCur.id] = $event.target.value" data-t="m-link"></label>
+              <label class="fld" style="flex:1;min-width:200px;">Zoom meeting link<input type="url" placeholder="https://us05web.zoom.us/j/12345678901?pwd=…" autocomplete="off" :value="mLinkDraft[mCur.id] !== undefined ? mLinkDraft[mCur.id] : (mCur.link || '')" @input="mLinkDraft[mCur.id] = $event.target.value" data-t="m-link"></label>
               <button type="button" class="btn-ghost" @click="mSaveLink" data-t="m-link-save">Save link</button>
             </div>
             <div style="display:flex;gap:10px;flex-wrap:wrap;">
@@ -873,12 +884,12 @@ body.noscroll{overflow:hidden}
             <span v-if="mCur.feedback" style="font-size:14px;">Student feedback: <b style="color:#B45309;">{{ '★'.repeat(mCur.feedback.rating) }}</b> {{ mCur.feedback.text }}</span>
           </div>
           <div v-if="['confirmed','done','repick','await'].includes(mCur.status)" class="chatbox">
-            <div class="chathead"><span>Chat with {{ mCur.student }}<span class="live-dot" data-t="m-live" title="New messages appear automatically">Live</span></span><span class="chatnote">Numbers &amp; emails are hidden automatically</span></div>
+            <div class="chathead"><label for="chat-mentor">Chat with {{ mCur.student }}<span class="live-dot" data-t="m-live" title="New messages appear automatically">Live</span></label><span class="chatnote">Numbers &amp; emails are hidden automatically</span></div>
             <div class="chatlog" ref="mentorLog">
               <p v-if="!mCur.messages.length" style="margin:0;color:var(--mut);font-size:14px;">No messages yet.</p>
               <div v-for="m in mCur.messages" :class="['msg', m.from==='mentor'?'me':'them']">{{ m.text }}<small>{{ m.from==='mentor'?'You':'Student' }} · {{ m.at }}</small></div>
             </div>
-            <div class="chatin"><input v-model="mChat" placeholder="Type a message…" @keyup.enter="mSendChat" data-t="m-chat"><button type="button" class="btn" @click="mSendChat" :disabled="!mChat.trim()">Send</button></div>
+            <div class="chatin"><input id="chat-mentor" v-model="mChat" placeholder="Type a message…" @keyup.enter="mSendChat" data-t="m-chat"><button type="button" class="btn" @click="mSendChat" :disabled="!mChat.trim()">Send</button></div>
           </div>
         </article>
       </template>
@@ -936,7 +947,7 @@ body.noscroll{overflow:hidden}
   <main v-if="!atoken" class="login">
     <div class="card" style="padding:28px;display:flex;flex-direction:column;gap:16px;">
       <h1 class="disp" style="margin:0;font-size:28px;font-weight:800;">Admin login</h1>
-      <div class="seg" role="tablist"><button type="button" :class="aMode==='owner'?'on':''" @click="aMode='owner';aErr=''">Owner</button><button type="button" :class="aMode==='team'?'on':''" @click="aMode='team';aErr='';loadTeamAccounts()" data-t="team-tab">Team member</button></div>
+      <div class="seg" role="group" aria-label="Log in as"><button type="button" :aria-pressed="aMode==='owner'" :class="aMode==='owner'?'on':''" @click="aMode='owner';aErr=''">Owner</button><button type="button" :aria-pressed="aMode==='team'" :class="aMode==='team'?'on':''" @click="aMode='team';aErr='';loadTeamAccounts()" data-t="team-tab">Team member</button></div>
       <template v-if="aMode==='owner'">
         <div v-if="aHint.show" class="hint">Demo login: <b class="mono">{{ aHint.email }}</b> / <b class="mono">{{ aHint.password }}</b></div>
         <label class="fld">Email<input type="email" v-model="aEmail" autocomplete="username"></label>
@@ -959,6 +970,7 @@ body.noscroll{overflow:hidden}
   </main>
 
   <main v-else class="a-main">
+    <h1 class="sr-only">Admin console</h1>
     <div class="kpis">
       <template v-if="A.bookings">
         <button type="button" class="card kpi" @click="aTab='bookings';aFilter='all'"><div class="kpi-l">Bookings</div><div class="disp kpi-n">{{ aLoaded ? aBookings.length : '…' }}</div></button>
@@ -969,8 +981,8 @@ body.noscroll{overflow:hidden}
       <button v-if="A.alerts" type="button" class="card kpi" @click="aTab='alerts'"><div class="kpi-l">Mentor alerts</div><div class="disp kpi-n" :style="{color: A.alerts.length?'#991B1B':'inherit'}">{{ A.alerts.length }}</div></button>
     </div>
 
-    <div class="a-tabs" role="tablist" aria-label="Admin sections">
-      <button v-for="t in aTabs" type="button" role="tab" :aria-selected="aTab===t[0]" :class="['pill', aTab===t[0]?'on':'']" @click="aTab=t[0]" :data-tab="t[0]">{{ t[1] }}<span v-if="t[0]==='tx' && aFailed.length" class="dot">{{ aFailed.length }}</span><span v-if="t[0]==='research' && rsOverdue" class="dot">{{ rsOverdue }}</span><span v-if="t[0]==='alerts' && A.alerts && A.alerts.length" class="dot">{{ A.alerts.length }}</span></button>
+    <div class="a-tabs" role="group" aria-label="Admin sections">
+      <button v-for="t in aTabs" type="button" :aria-pressed="aTab===t[0]" :class="['pill', aTab===t[0]?'on':'']" @click="aTab=t[0]" :data-tab="t[0]">{{ t[1] }}<span v-if="t[0]==='tx' && aFailed.length" class="dot">{{ aFailed.length }}</span><span v-if="t[0]==='research' && rsOverdue" class="dot">{{ rsOverdue }}</span><span v-if="t[0]==='alerts' && A.alerts && A.alerts.length" class="dot">{{ A.alerts.length }}</span></button>
     </div>
 
     <!-- BOOKINGS -->
@@ -1001,9 +1013,9 @@ body.noscroll{overflow:hidden}
         <div v-else class="m-list">
           <p v-if="!aLoaded" class="m-empty">Loading bookings…</p>
           <p v-else-if="!aFiltered.length" class="m-empty">No bookings match this filter.</p>
-          <div v-for="b in aFiltered" :class="['m-card','click', isFail(b)?'alert':'']" role="button" tabindex="0" @click="openBk(b)" @keydown.enter="openBk(b)">
+          <div v-for="b in aFiltered" :class="['m-card','click', isFail(b)?'alert':'']" @click="openBk(b)">
             <div class="m-row"><span class="mono" style="color:var(--mut);">{{ b.id }} · {{ b.created }}</span><span :class="statTag(b)[1]">{{ statTag(b)[0] }}</span></div>
-            <div class="m-name">{{ b.student }}</div>
+            <button type="button" class="m-name m-open" :aria-label="'Open booking ' + b.id + ' for ' + b.student">{{ b.student }}</button>
             <div class="m-meta">{{ b.mentor }}<br>{{ b.status==='none' ? 'Requested ' + b.slotLabel : b.slotLabel }}</div>
             <div class="m-row" style="margin-top:4px;">
               <span :class="payTag(b.pay)[1]">{{ payTag(b.pay)[0] }}</span>
@@ -1030,8 +1042,8 @@ body.noscroll{overflow:hidden}
             <dl class="kv" style="margin:0;">
               <dt>Mentor</dt><dd><b>{{ aCur.mentor }}</b></dd>
               <dt>Slot</dt><dd>{{ aCur.slotLabel }}</dd>
-              <dt>College</dt><dd>{{ aCur.college || '—' }} · {{ aCur.degree }} · Sem {{ aCur.sem }}</dd>
-              <dt>Payment</dt><dd><span :class="payTag(aCur.pay)[1]">{{ payTag(aCur.pay)[0] }}</span><span v-if="aCur.utr!=='—'"> · UPI <span class="mono">{{ aCur.utr }}</span></span></dd>
+              <dt>College</dt><dd>{{ aCur.college || 'Not given' }} · {{ aCur.degree }} · Sem {{ aCur.sem }}</dd>
+              <dt>Payment</dt><dd><span :class="payTag(aCur.pay)[1]">{{ payTag(aCur.pay)[0] }}</span><span v-if="aCur.utr && aCur.utr!=='—'"> · UPI <span class="mono">{{ aCur.utr }}</span></span></dd>
               <template v-if="aCur.doubt"><dt>Doubt</dt><dd>{{ aCur.doubt }}</dd></template>
               <template v-if="aCur.alts.length"><dt>Slots offered</dt><dd>{{ aCur.alts.map(a=>a.label).join(' · ') }}</dd></template>
               <template v-if="aCur.paper"><dt>Paper</dt><dd><button type="button" class="cbtn" @click="download('admin', aCur.paper.id)">{{ aCur.paper.name }}</button></dd></template>
@@ -1088,7 +1100,7 @@ body.noscroll{overflow:hidden}
         <div v-for="b in aTx.slice(0,60)" :class="['m-card', isFail(b)?'alert':'']">
           <div class="m-row"><span class="mono" style="color:var(--mut);">{{ b.id }} · {{ b.created }}</span><span :class="payTag(b.pay)[1]">{{ payTag(b.pay)[0] }}{{ b.pay==='free' ? '' : ' · ₹' + A.settings.sessionFee }}</span></div>
           <div class="m-name">{{ b.student }} <span class="mono" style="font-weight:400;font-size:13px;">{{ b.phoneShown }}</span></div>
-          <div class="m-meta mono" style="font-size:12px;">UPI {{ b.utr }}<br>{{ b.order }} · {{ b.pid }}</div>
+          <div class="m-meta mono" style="font-size:12px;"><template v-if="b.utr && b.utr!=='—'">UPI {{ b.utr }}<br></template>{{ [b.order, b.pid].filter(x => x && x !== '—').join(' · ') }}</div>
           <span v-if="b.phone" class="contact" style="margin:0;"><a class="cbtn" :href="'tel:+91'+b.phone">Call</a><a class="cbtn wa" :href="waLink(b)" target="_blank" rel="noopener">WhatsApp</a></span>
         </div>
       </div>
@@ -1102,9 +1114,9 @@ body.noscroll{overflow:hidden}
       </div>
       <div class="c-grid">
         <p v-if="!rsList.length" class="m-empty">Nothing here right now.</p>
-        <div v-for="r in rsList" :class="['m-card','click', r.status!=='done' && r.pay!=='failed' && r.hoursLeft<0 ?'alert':'']" role="button" tabindex="0" @click="openRs(r)" @keydown.enter="openRs(r)" :data-rs="r.id">
+        <div v-for="r in rsList" :class="['m-card','click', r.status!=='done' && r.pay!=='failed' && r.hoursLeft<0 ?'alert':'']" @click="openRs(r)" :data-rs="r.id">
           <div class="m-row"><span class="mono" style="color:var(--mut);">{{ r.id }} · {{ r.created }}</span><span :class="rsTag(r)[1]">{{ rsTag(r)[0] }}</span></div>
-          <div class="m-name">{{ r.title }}</div>
+          <button type="button" class="m-name m-open" :aria-label="'Open submission ' + r.id + ': ' + r.title">{{ r.title }}</button>
           <div class="m-meta">{{ r.name }} · {{ r.ptype }}<br>{{ r.service==='remove' ? 'Check + removal help' : 'Plagiarism & AI check' }} · ₹{{ r.fee }}</div>
           <div class="m-row"><span>{{ r.assigneeName ? 'Reviewer: ' + r.assigneeName : 'Not assigned' }}</span><b v-if="r.status!=='done' && r.pay!=='failed'" :style="{color: r.hoursLeft<0?'#991B1B':r.hoursLeft<12?'#B45309':'var(--ink2)'}">{{ r.hoursLeft<0 ? 'Overdue by ' + (-r.hoursLeft) + 'h' : r.hoursLeft + 'h left' }}</b></div>
         </div>
@@ -1116,7 +1128,7 @@ body.noscroll{overflow:hidden}
       <div class="c-grid">
         <div v-for="s in fbSummary" class="m-card"><div class="m-row"><span class="m-name">{{ s.mentor }}</span><b style="color:#B45309;font-size:18px;">{{ s.avg }}★</b></div><div class="m-meta">{{ s.count }} review{{ s.count>1?'s':'' }}</div></div>
       </div>
-      <h3 class="disp" style="margin:4px 0 0;font-size:20px;">All feedback</h3>
+      <h2 class="disp" style="margin:4px 0 0;font-size:20px;">All feedback</h2>
       <div class="c-grid">
         <p v-if="!A.feedback.length" class="m-empty">No feedback yet.</p>
         <div v-for="f in A.feedback" class="m-card">
@@ -1150,7 +1162,7 @@ body.noscroll{overflow:hidden}
 
     <!-- REQUESTS -->
     <template v-if="aTab==='requests' && A.demand">
-      <h3 class="disp" style="margin:0;font-size:20px;">"Something else" requests</h3>
+      <h2 class="disp" style="margin:0;font-size:20px;">"Something else" requests</h2>
       <div class="c-grid">
         <p v-if="!A.other.length" class="m-empty">No requests yet.</p>
         <div v-for="o in A.other" class="m-card">
@@ -1160,7 +1172,7 @@ body.noscroll{overflow:hidden}
         </div>
       </div>
       <div><button type="button" class="btn-ghost" @click="exportOther">Export requests (CSV)</button></div>
-      <h3 class="disp" style="margin:8px 0 0;font-size:20px;">Coming-soon paths</h3>
+      <h2 class="disp" style="margin:8px 0 0;font-size:20px;">Coming-soon paths</h2>
       <div class="c-grid">
         <div v-for="d in A.demand" class="m-card">
           <div class="m-row"><span class="m-name">{{ d.name }}</span><span class="disp" style="font-size:22px;font-weight:800;">{{ d.count }}</span></div>
@@ -1238,7 +1250,7 @@ body.noscroll{overflow:hidden}
     <!-- SETTINGS (owner) -->
     <template v-if="aTab==='settings' && me.owner">
       <div class="card" style="padding:20px;display:flex;flex-direction:column;gap:14px;max-width:720px;">
-        <h3 class="disp" style="margin:0;font-size:22px;">Prices &amp; rules</h3>
+        <h2 class="disp" style="margin:0;font-size:22px;">Prices &amp; rules</h2>
         <div class="grid2 end">
           <label class="fld">Mentor base price per verified session (₹)<input type="number" min="0" v-model.number="setf.basePrice" data-t="set-base"></label>
           <label class="fld">Student booking fee (₹)<input type="number" min="0" v-model.number="setf.sessionFee"></label>
@@ -1259,10 +1271,10 @@ body.noscroll{overflow:hidden}
 
   <!-- modal: research / mentor / team / perms -->
   <div v-if="modal" class="modal-bg" @click.self="closeModal">
-    <div class="modal" role="dialog" aria-modal="true">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" ref="modalBox">
       <div class="modal-head">
         <button v-if="isMobile" type="button" class="sheet-back" @click="closeModal">← Back</button>
-        <b class="disp" style="font-size:19px;">{{ modalTitle }}</b>
+        <b class="disp" id="modal-title" style="font-size:19px;">{{ modalTitle }}</b>
         <button v-if="!isMobile" type="button" class="btn-ghost" @click="closeModal" aria-label="Close">Close</button><span v-else style="width:60px;"></span>
       </div>
       <div class="modal-body">
@@ -1272,7 +1284,7 @@ body.noscroll{overflow:hidden}
           <h3 class="disp" style="margin:0;font-size:20px;">{{ rsCur.title }}</h3>
           <dl class="kv" style="margin:0;">
             <dt>Student</dt><dd>{{ rsCur.name }} · <span class="mono">{{ rsCur.phoneShown }}</span>{{ rsCur.email ? ' · ' + rsCur.email : '' }}</dd>
-            <dt>College</dt><dd>{{ rsCur.college || '—' }}</dd>
+            <dt>College</dt><dd>{{ rsCur.college || 'Not given' }}</dd>
             <dt>Type</dt><dd>{{ rsCur.ptype }}</dd>
             <dt>Service</dt><dd>{{ rsCur.service==='remove' ? 'Check + removal help' : 'Plagiarism & AI check' }} · ₹{{ rsCur.fee }} · <span :class="payTag(rsCur.pay)[1]">{{ payTag(rsCur.pay)[0] }}</span></dd>
             <dt>Due</dt><dd>{{ rsCur.due }} <b v-if="rsCur.status!=='done'" :style="{color: rsCur.hoursLeft<0?'#991B1B':'inherit'}">({{ rsCur.hoursLeft<0 ? 'overdue by ' + (-rsCur.hoursLeft) + 'h' : rsCur.hoursLeft + 'h left' }})</b></dd>
@@ -1418,7 +1430,7 @@ function dateKey(p) { return p.y + '-' + pad(p.m + 1) + '-' + pad(p.d); }
 function slotKey(dk, h) { return dk + '@' + pad(h); }
 function slotMs(key) { const [dk, hh] = key.split('@'); const [y, m, d] = dk.split('-').map(Number); return Date.UTC(y, m - 1, d, +hh) - IST; }
 function hourLabel(h) { const hh = h % 12 === 0 ? 12 : h % 12; return hh + ':00 ' + (h < 12 ? 'AM' : 'PM'); }
-function slotLabel(key) { if (!key) return '—'; const p = istParts(slotMs(key)); return DOW[p.dow] + ' ' + p.d + ' ' + MON[p.m] + ', ' + hourLabel(p.h); }
+function slotLabel(key) { if (!key) return 'Not set'; const p = istParts(slotMs(key)); return DOW[p.dow] + ' ' + p.d + ' ' + MON[p.m] + ', ' + hourLabel(p.h); }
 function nextDays(now, n, from) { const out = []; for (let i = from; i < from + n; i++) { const p = istParts(now + i * DAY); out.push({ key: dateKey(p), dow: p.dow, label: p.d + ' ' + MON[p.m], dowLabel: DOW[p.dow] }); } return out; }
 function stamp(ms) { const p = istParts(ms); return p.d + ' ' + MON[p.m] + ', ' + pad(p.h) + ':' + pad(new Date(ms + IST).getUTCMinutes()); }
 function monthStart(ms) { const p = istParts(ms); return Date.UTC(p.y, p.m, 1) - IST; }
@@ -1429,7 +1441,7 @@ function weekLabel(wk) { const [y, m, d] = wk.split('-').map(Number); const s = 
 // ---------- misc helpers ----------
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 function normPhone(s) { const d = String(s || '').replace(/\D/g, ''); const t = d.slice(-10); return /^[6-9]\d{9}$/.test(t) ? t : null; }
-function showPhone(t) { return t ? '+91 ' + t.slice(0, 5) + ' ' + t.slice(5) : '—'; }
+function showPhone(t) { return t ? '+91 ' + t.slice(0, 5) + ' ' + t.slice(5) : 'Not given'; }
 function rnd(n, chars) { chars = chars || 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'; const a = new Uint8Array(n); crypto.getRandomValues(a); let s = ''; for (let i = 0; i < n; i++) s += chars[a[i] % chars.length]; return s; }
 function digits(n) { return rnd(n, '0123456789'); }
 function clean(s, max) { return String(s == null ? '' : s).replace(/[\u0000-\u0009\u000b-\u001f]/g, ' ').trim().slice(0, max || 300); }
@@ -1552,7 +1564,7 @@ const SEED_RESEARCH = [
   ['Shreya Kulkarni', '9890567342', 'Symbiosis Law School, Pune', 'Climate litigation and Article 21: a comparative study', 'Dissertation chapter', 'check', 'received', 8, null, null],
   ['Imran Shaikh', '9763890124', 'Siddharth College of Law, Mumbai', 'Bail jurisprudence after Satender Kumar Antil', 'Journal article', 'check', 'received', 51, null, null]
 ];
-const SEED_VERSION = 3;   // bump when the sample data changes: the site reloads it once on next start
+const SEED_VERSION = 4;   // bump when the sample data changes: the site reloads it once on next start
 const DEMAND_BASE = { corporate: { count: 15, price: '₹299' } };
 
 function seedAll(now) {
@@ -1594,14 +1606,14 @@ function seedAll(now) {
   });
   rows.sort((a, b) => a.createdAt - b.createdAt);
   rows.forEach((b, n) => {
-    b.id = 'BK-' + (1001 + n); b.order = 'order_' + rnd(14); b.pid = (b.pay === 'paid' || b.pay === 'refunded') ? 'pay_' + rnd(14) : '—'; b.utr = b.pay === 'free' ? '—' : digits(12);
+    b.id = 'BK-' + (1001 + n); b.order = 'order_' + rnd(14); b.pid = (b.pay === 'paid' || b.pay === 'refunded') ? 'pay_' + rnd(14) : ''; b.utr = b.pay === 'free' ? '' : digits(12);
     if (b._paper) { const fid = 'F' + rnd(10); files.push({ id: fid, name: b._paper.replace(/[^A-Za-z0-9 ._-]/g, '').slice(0, 60) + '.pdf', mime: 'application/pdf', data: makePdf(b._paper, ['Student: ' + b.student, 'College: ' + b.college, '', 'Abstract (sample draft for the demo).', 'This file shows how a student can attach a paper for mentor review.']), owner: { type: 'booking', id: b.id } }); b.paper = { id: fid, name: files[files.length - 1].name }; }
     if (b._fb) { const t = FB_TEXT[b._fb]; feedback.push({ bookingId: b.id, mentorId: b.mentorId, rating: b._fb, text: t[n % t.length], held: 'yes', at: slotMs(b.slot) + 5 * 3600000 }); }
     if (b._decline) declog.push({ mentorId: b.mentorId, bookingId: b.id, at: Math.max(ms + 3600000, now - 20 * 3600000) });
     delete b._paper; delete b._fb; delete b._decline;
   });
   // one extra decline this month for Vikram (second warning), so alerts have data
-  declog.push({ mentorId: 'm4', bookingId: '—', at: Math.max(ms + 2 * 3600000, now - 4 * DAY) });
+  declog.push({ mentorId: 'm4', bookingId: '', at: Math.max(ms + 2 * 3600000, now - 4 * DAY) });
   // sample chat messages on confirmed bookings (contacts are masked)
   const conf = rows.filter(b => b.status === 'confirmed').slice(0, 3);
   conf.forEach((b, k) => {
@@ -1769,7 +1781,7 @@ function createCore(opts) {
   }
 
   function adminView(b, mmap, fbmap, full) {
-    const v = Object.assign({}, b, { mentor: (mmap[b.mentorId] || {}).name || '—', slotLabel: slotLabel(b.slot), created: stamp(b.createdAt), alts: (b.alts || []).map(k => ({ key: k, label: slotLabel(k) })), feedback: fbmap[b.id] || null, verify: b.verify || { mentor: false, student: false } });
+    const v = Object.assign({}, b, { mentor: (mmap[b.mentorId] || {}).name || 'Unassigned', slotLabel: slotLabel(b.slot), created: stamp(b.createdAt), alts: (b.alts || []).map(k => ({ key: k, label: slotLabel(k) })), feedback: fbmap[b.id] || null, verify: b.verify || { mentor: false, student: false } });
     if (full) v.phoneShown = showPhone(b.phone); else { v.phone = ''; v.phoneShown = 'hidden'; v.email = ''; }
     return v;
   }
@@ -1870,7 +1882,7 @@ function createCore(opts) {
       const bid = await newId('booking', 'seq', 'BK-', 1042);
       if (!fail && !(await claimSlot(m.id, body.slot, bid))) { await store.del('booking', bid); return err(409, 'That slot was just taken or is less than 24 hours away. Please pick another.'); }
       const b = { id: bid, mentorId: m.id, student: name, phone, email: clean(body.email, 120), college: clean(body.college, 120), degree: clean(body.degree, 40), sem: clean(body.sem, 20), lang: clean(body.lang, 20), doubt: clean(body.doubt, 600), challenge: clean(body.challenge, 600),
-        slot: body.slot, pay: free ? 'free' : fail ? 'failed' : 'paid', status: fail ? 'none' : 'await', createdAt: now(), order: free ? '—' : 'order_' + rnd(14), pid: free || fail ? '—' : 'pay_' + rnd(14), utr: free ? '—' : digits(12), alts: [], pin: digits(4), calls: [] };
+        slot: body.slot, pay: free ? 'free' : fail ? 'failed' : 'paid', status: fail ? 'none' : 'await', createdAt: now(), order: free ? '' : 'order_' + rnd(14), pid: free || fail ? '' : 'pay_' + rnd(14), utr: free ? '' : digits(12), alts: [], pin: digits(4), calls: [] };
       if (paper) b.paper = await saveFile(paper, { type: 'booking', id: bid });
       await store.put('booking', b.id, b);
       return ok({ booking: await studentView(b) });
@@ -2072,7 +2084,7 @@ function createCore(opts) {
         if (can(a, 'feedback')) out.feedback = fbs.sort((x, y) => y.at - x.at).map(f => { const b = all.find(x => x.id === f.bookingId) || {}; return Object.assign({}, f, { at: stamp(f.at), student: b.student || '', mentor: (mmap[f.mentorId] || {}).name || '', slotLabel: slotLabel(b.slot) }); });
         if (can(a, 'requests')) {
           const ints = await store.all('interest'); const live = (await store.get('meta', 'live')) || {};
-          out.demand = PATHS.filter(x => x.id === 'corporate').map(x => { const base = DEMAND_BASE[x.id] || { count: 0, price: '—' }; const mine = ints.filter(i => i.path === x.id); return { id: x.id, name: x.name, count: base.count + mine.length, real: mine.length, price: base.price, latest: mine.length ? stamp(Math.max(...mine.map(i => i.at))) : '—', live: !!live[x.id] || ms.some(m => m.cat === x.id && m.active !== false), contacts: mine.map(i => ({ name: i.name || '', phone: showPhone(i.phone), email: i.email, price: i.price, note: i.note })) }; });
+          out.demand = PATHS.filter(x => x.id === 'corporate').map(x => { const base = DEMAND_BASE[x.id] || { count: 0, price: 'not given' }; const mine = ints.filter(i => i.path === x.id); return { id: x.id, name: x.name, count: base.count + mine.length, real: mine.length, price: base.price, latest: mine.length ? stamp(Math.max(...mine.map(i => i.at))) : 'none yet', live: !!live[x.id] || ms.some(m => m.cat === x.id && m.active !== false), contacts: mine.map(i => ({ name: i.name || '', phone: showPhone(i.phone), email: i.email, price: i.price, note: i.note })) }; });
           out.other = ints.filter(i => i.path === 'other').sort((x, y) => y.at - x.at).map(i => ({ name: i.name || '', phone: showPhone(i.phone), email: i.email, price: i.price, note: i.note, at: stamp(i.at) }));
         }
         if (can(a, 'payouts')) {
@@ -2415,6 +2427,10 @@ const app = Vue.createApp({
     sheetOpen() { return (this.isMobile && this.screen === 'admin' && this.aTab === 'bookings' && !!this.aCur) || !!this.modal; }
   },
   watch: {
+    modal(v, old) {
+      if (v && !old) { this._lastFocus = document.activeElement; this.$nextTick(() => { const box = this.$refs.modalBox; const f = box && box.querySelector('input,select,textarea,button:not(.sheet-back)'); if (f) f.focus(); }); }
+      if (!v && old && this._lastFocus && document.contains(this._lastFocus)) { const el = this._lastFocus; this.$nextTick(() => el.focus()); }
+    },
     screen() { this.onScreen(); if (this.isMobile) this.aSel = null; this.modal = null; },
     aTab(t) { if (this.isMobile && t !== 'bookings') this.aSel = null; },
     sheetOpen(v) { try { document.body.classList.toggle('noscroll', v); } catch (e) {} },
@@ -2736,6 +2752,11 @@ const app = Vue.createApp({
     this.onScreen();
     setInterval(this.refresh, 15000);
     setInterval(this.pollChat, 3000);
+    document.addEventListener('keydown', e => {
+      if (e.key !== 'Escape') return;
+      if (this.modal) { e.preventDefault(); this.closeModal(); return; }
+      if (this.isMobile && this.screen === 'admin' && this.aSel) { e.preventDefault(); this.closeBk(); }
+    });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) this.pollChat(); });
     window.addEventListener('storage', e => { if (MODE === 'local' && e.key === 'mbdemo:v3' && LSTORE) { LSTORE.load(); this.refresh(); } });
   }
