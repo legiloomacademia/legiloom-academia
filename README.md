@@ -2,8 +2,8 @@
 
 A working demo of the student–mentor booking platform. Everything runs on free plans.
 
-- **Student site**: career paths (Research & Publication first and free, Judiciary, Litigation, CS, CLAT, Moot Court, ADR, Internships, "Something else"), a detailed AI guide (Gemini), mentor booking with the 24-hour rule, free research sessions with paper upload, a **plagiarism & AI-content check** (upload, consent, simulated Razorpay payment, 48-hour result, tracking and report download), private **chat** and a **NyayPath call line with session PIN** so phone numbers are never shared, and session feedback.
-- **Mentor portal** (`/#/mentor`): one-time-code login, accept or offer other slots, decline warnings (1, 2, final, then auto-pause), chat, call line, paper download and review, "mark session held", weekly availability, and a Team console when the admin grants extra access.
+- **Student site**: career paths (Research & Publication first and free, Judiciary, Litigation, CS, CLAT, Moot Court, ADR, Internships, "Something else"), a detailed AI guide (Gemini), mentor booking with the 24-hour rule, free research sessions with paper upload, a **plagiarism & AI-content check** (upload, consent, simulated Razorpay payment, 48-hour result, tracking and report download), private **chat** with phone/email masking and a **Zoom link** the mentor adds to each booking, so phone numbers are never shared, and session feedback.
+- **Mentor portal** (`/#/mentor`): one-time-code login, accept or offer other slots, decline warnings (1, 2, final, then auto-pause), chat, a Zoom link box with privacy tips, paper download and review, "mark session held", weekly availability, and a Team console when the admin grants extra access.
 - **Admin console** (`/#/admin`): owner login (email + password) and team login (one-time code). Role-based tabs: Bookings (with session verification for payouts), Transactions, Research desk, Feedback, Payouts (weekly, base price × verified sessions), Requests, Alerts, and owner-only Mentors (register, pause, restore, extra access), Team & access (grant/revoke per section) and Settings.
 
 All data lives in one Cloudflare D1 database, so every phone and laptop sees the same bookings.
@@ -48,7 +48,7 @@ Every push to GitHub redeploys automatically.
 - **Admin:** `/#/admin`, using `ADMIN_EMAIL` and `ADMIN_PASSWORD`. If you set no password, the demo uses `admin@demo.in` / `Demo@2026` and shows that hint on the login page.
 - **Mentor:** `/#/mentor`. Pick a mentor from the list, then tap "Send code". The code appears on screen. Sample mentor numbers are +91 98765 43210 to +91 98765 43221.
 - **Team member:** `/#/admin`, "Team member" tab. Sample numbers: +91 90000 00101 (Rahul, bookings/feedback/requests) and +91 90000 00102 (Sneha, research desk/feedback).
-- Optional `DAILY_API_KEY` (secret): turns the demo video room into real private Daily.co video calls (free: 10,000 minutes a month).
+- Sessions run on Zoom: the mentor creates a meeting (ideally from a NyayPath Zoom account) and pastes the link on the confirmed booking. Only `zoom.us` links are accepted. No video API key is needed.
 - Optional `MAX_FILE_MB` sets the upload limit (default 4 MB).
 
 ## Run locally

@@ -206,18 +206,6 @@ body.noscroll{overflow:hidden}
 }
 @media (max-width:420px){.ring,.ring2{width:240px!important;height:240px!important;margin:-120px 0 0 -120px!important}}
 /* demo bar */
-.room-bg{position:fixed;inset:0;z-index:95;background:#0B1B28;display:flex;flex-direction:column}
-.room-bar{display:flex;align-items:center;gap:10px;padding:10px 14px;background:#0E2A3F;color:#fff;flex:0 0 auto}
-.room-frame{flex:1 1 auto;border:0;width:100%;background:#000}
-.room-sim{flex:1 1 auto;display:flex;flex-direction:column;justify-content:center;gap:20px;padding:16px;overflow-y:auto}
-.room-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;max-width:900px;width:100%;margin:0 auto}
-.room-tile{position:relative;background:#16384F;border-radius:20px;min-height:220px;display:flex;align-items:center;justify-content:center;border:2px solid #24546F}
-.room-tile.me{border-color:#0B6CAD}
-.room-av{width:96px;height:96px;border-radius:50%;background:#DFF1FC;color:#0B5A91;display:flex;align-items:center;justify-content:center;font:800 34px 'Baloo 2',sans-serif}
-.room-name{position:absolute;left:12px;bottom:10px;background:rgba(0,0,0,.45);color:#fff;border-radius:8px;padding:4px 10px;font-size:13px;font-weight:700}
-.room-ctl{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
-.rbtn{border:1.5px solid #5F7F96;background:transparent;color:#fff;border-radius:999px;padding:11px 20px;font:800 14px 'Nunito',sans-serif;cursor:pointer;min-height:44px}
-.rbtn.off{background:#B91C1C;border-color:#B91C1C}
 .demo-bar{position:fixed;right:16px;bottom:16px;z-index:50;display:flex;gap:6px;background:var(--ink);padding:6px;border-radius:999px;box-shadow:0 10px 30px -12px rgba(14,42,63,.6);font:700 13px 'Nunito',sans-serif}
 .demo-bar a,.demo-bar label{color:#DCEAF4;text-decoration:none;padding:8px 12px;border-radius:999px;display:inline-flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap}
 .demo-bar a.on{background:var(--acc);color:#FFFFFF}
@@ -605,7 +593,7 @@ body.noscroll{overflow:hidden}
         <div style="display:flex;flex-direction:column;gap:14px;border-top:1.5px dashed var(--line2);padding-top:18px;">
           <label style="display:flex;gap:12px;align-items:flex-start;font-size:14px;line-height:1.5;color:var(--ink2);cursor:pointer;">
             <input type="checkbox" v-model="agree" style="width:20px;height:20px;margin-top:2px;accent-color:#0B6CAD;flex:0 0 auto;" data-t="agree">
-            <span>I agree my details are used only to run this session and are never sold or shared. My phone number and my mentor's stay private: we talk through NyayPath chat and a private video room, so neither of us sees the other's number.</span>
+            <span>I agree my details are used only to run this session and are never sold or shared. My phone number and my mentor's stay private: we talk through NyayPath chat and a Zoom meeting shared only on my booking page, so neither of us sees the other's number.</span>
           </label>
           <p v-if="bookErr" class="err">{{ bookErr }}</p>
           <div style="display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;">
@@ -677,10 +665,10 @@ body.noscroll{overflow:hidden}
         </template>
         <div v-if="track.res.review" class="note" style="background:#fff;"><b>Your mentor's review of your paper:</b><br>{{ track.res.review }}</div>
         <template v-if="['confirmed','done','await','repick'].includes(track.res.status)">
-          <div v-if="['confirmed','done'].includes(track.res.status)" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;background:#fff;border-radius:14px;padding:12px;">
-            <span v-if="track.res.link" style="font-size:14px;color:var(--ink2);"><b>Your mentor added the session link.</b> It opens Google Meet or Zoom in a new tab. No phone numbers are shared.</span>
-            <span v-else style="font-size:14px;color:var(--ink2);"><b>Talk to your mentor on video or audio.</b> Join from this page: no app, no phone numbers shared. Your camera starts off.</span>
-            <button type="button" class="btn green" @click="joinRoom('student')" data-t="trk-call">{{ track.res.link ? 'Open session link' : 'Join video session' }}</button>
+          <div v-if="track.res.status==='confirmed' || (track.res.status==='done' && track.res.link)" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;background:#fff;border-radius:14px;padding:12px;">
+            <span v-if="track.res.link" style="font-size:14px;color:var(--ink2);"><b>Your Zoom session is ready.</b> It opens in a new tab or the Zoom app. Join with your first name only; phone numbers are never shared.</span>
+            <span v-else style="font-size:14px;color:var(--ink2);" data-t="trk-nolink"><b>Your mentor will add the Zoom link here before the session.</b> Check back on this page, or ask in the chat below.</span>
+            <button v-if="track.res.link" type="button" class="btn green" @click="joinRoom('student')" data-t="trk-call">Join on Zoom</button>
           </div>
           <div class="chatbox">
             <div style="padding:10px 12px;border-bottom:1px solid #E6F3FC;font-weight:800;font-size:14px;display:flex;justify-content:space-between;gap:8px;"><span>Chat with {{ track.res.mentor }}</span><span style="font-weight:600;color:var(--mut);font-size:12px;">Numbers &amp; emails are hidden automatically</span></div>
@@ -827,7 +815,7 @@ body.noscroll{overflow:hidden}
             <dt>Call language</dt><dd>{{ mCur.lang }}</dd>
             <dt>Doubt</dt><dd>{{ mCur.doubt || '—' }}</dd>
             <dt>Challenges / topic</dt><dd>{{ mCur.challenge || '—' }}</dd>
-            <dt>Contact</dt><dd>Private. Use the chat below or join the session link or video room.</dd>
+            <dt>Contact</dt><dd>Private. Use the chat below and the Zoom link on this booking.</dd>
           </dl>
           <div v-if="mCur.paper" class="note" style="display:flex;flex-direction:column;gap:10px;">
             <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;"><span><b>Student's paper:</b> {{ mCur.paper.name }}</span><button type="button" class="btn-ghost" @click="download('mentor', mCur.paper.id)">Download paper</button></div>
@@ -851,13 +839,14 @@ body.noscroll{overflow:hidden}
           </div>
           <div v-if="mCur.status==='confirmed'" style="display:flex;flex-direction:column;gap:10px;background:#ECFDF5;border-radius:14px;padding:16px;color:#065F46;">
             <b>Confirmed. The student was notified on WhatsApp and email.</b>
-            <span style="font-size:14px;">At the booked time, join the session. Your number and email stay hidden, and so do the student's. Paste your own free Google Meet or Zoom link below and the student gets a button for it, or leave it empty to use the built-in room.</span>
+            <span style="font-size:14px;">Create a Zoom meeting for this session and paste its link below. Only this student sees it, on their booking page. Your number and email stay hidden, and so do the student's.</span>
+            <span style="font-size:13px;line-height:1.5;" data-t="m-link-tips"><b>Keep it private:</b> create the meeting from the NyayPath Zoom account (not your personal one) · a new meeting for every booking, never your Personal Meeting ID · passcode and waiting room on · join with your first name only. Free Zoom ends meetings at 40 minutes.</span>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-              <label class="fld" style="flex:1;min-width:200px;"><input type="url" placeholder="https://meet.google.com/abc-defg-hij" autocomplete="off" :value="mLinkDraft[mCur.id] !== undefined ? mLinkDraft[mCur.id] : (mCur.link || '')" @input="mLinkDraft[mCur.id] = $event.target.value" data-t="m-link"></label>
+              <label class="fld" style="flex:1;min-width:200px;"><input type="url" placeholder="https://us05web.zoom.us/j/12345678901?pwd=…" autocomplete="off" :value="mLinkDraft[mCur.id] !== undefined ? mLinkDraft[mCur.id] : (mCur.link || '')" @input="mLinkDraft[mCur.id] = $event.target.value" data-t="m-link"></label>
               <button type="button" class="btn-ghost" @click="mSaveLink" data-t="m-link-save">Save link</button>
             </div>
             <div style="display:flex;gap:10px;flex-wrap:wrap;">
-              <button type="button" class="btn" @click="joinRoom('mentor')" data-t="m-call">{{ mCur.link ? 'Open session link' : 'Join video session' }}</button>
+              <button type="button" class="btn" @click="joinRoom('mentor')" data-t="m-call" :disabled="!mCur.link" :title="mCur.link ? '' : 'Save a Zoom link first'">Join on Zoom</button>
               <button type="button" class="btn-ghost" @click="mAction('done')">Mark session held</button>
               <button type="button" class="btn-ghost" @click="mAction('undo')">Undo</button>
             </div>
@@ -909,7 +898,7 @@ body.noscroll{overflow:hidden}
         </div>
       </div>
       <div class="card" style="padding:20px;font-size:14px;color:var(--soft);line-height:1.55;">
-        <b style="color:var(--ink);">Privacy:</b> you see the student's name, college, degree, language, doubt and topic. Phone numbers and emails stay hidden on both sides; talk through chat and the private video room. You never see payment details.
+        <b style="color:var(--ink);">Privacy:</b> you see the student's name, college, degree, language, doubt and topic. Phone numbers and emails stay hidden on both sides; talk through chat and the Zoom link you add to each booking. You never see payment details.
       </div>
       <div class="card" style="padding:20px;font-size:14px;color:var(--soft);line-height:1.55;">
         <b style="color:var(--ink);">Payouts:</b> sessions are paid weekly once the admin confirms with you and the student that they took place.
@@ -1033,7 +1022,7 @@ body.noscroll{overflow:hidden}
               <template v-if="aCur.doubt"><dt>Doubt</dt><dd>{{ aCur.doubt }}</dd></template>
               <template v-if="aCur.alts.length"><dt>Slots offered</dt><dd>{{ aCur.alts.map(a=>a.label).join(' · ') }}</dd></template>
               <template v-if="aCur.paper"><dt>Paper</dt><dd><button type="button" class="cbtn" @click="download('admin', aCur.paper.id)">{{ aCur.paper.name }}</button></dd></template>
-              <template v-if="aCur.calls && aCur.calls.length"><dt>Video joins</dt><dd>{{ aCur.calls.length }} session join{{ aCur.calls.length>1?'s':'' }} via private video room</dd></template>
+              <template v-if="aCur.calls && aCur.calls.length"><dt>Zoom joins</dt><dd>{{ aCur.calls.length }} time{{ aCur.calls.length>1?'s':'' }} the Zoom link was opened</dd></template>
               <template v-if="aCur.feedback"><dt>Feedback</dt><dd><b style="color:#B45309;">{{ '★'.repeat(aCur.feedback.rating) }}</b> {{ aCur.feedback.text }} <span class="tag" :class="aCur.feedback.held==='yes'?'t-ok':'t-fail'">Student says {{ aCur.feedback.held==='yes' ? 'it happened' : 'it did not happen' }}</span></dd></template>
             </dl>
             <div v-if="['done','confirmed'].includes(aCur.status)" style="border:1.5px solid #FCD34D;background:#FFFBEB;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px;" data-t="verify-box">
@@ -1245,7 +1234,7 @@ body.noscroll{overflow:hidden}
         </div>
         <label style="display:flex;gap:10px;align-items:center;font-size:14px;"><input type="checkbox" v-model="setf.autoPause" style="width:18px;height:18px;accent-color:#0B6CAD;">Pause a mentor's access automatically when they cross the decline limit</label>
         <div><button type="button" class="btn" @click="saveSettings">Save settings</button></div>
-        <div class="note">AI guide: <b>{{ aiOn ? 'connected to Google Gemini' : 'using built-in answers (no Gemini key on this copy)' }}</b> · Video calls: <b>{{ videoOn ? 'live (Daily.co)' : 'demo room (add a Daily key for real video)' }}</b></div>
+        <div class="note">AI guide: <b>{{ aiOn ? 'connected to Google Gemini' : 'using built-in answers (no Gemini key on this copy)' }}</b> · Sessions: <b>Zoom link added by the mentor on each booking</b></div>
       </div>
     </template>
 
@@ -1348,18 +1337,6 @@ body.noscroll{overflow:hidden}
   </div>
 </div>
 
-<div v-if="room" class="room-bg" role="dialog" aria-modal="true" aria-label="Video session" data-t="room">
-  <div class="room-bar"><b class="disp" style="font-size:17px;">Private video session</b><span v-if="room.mode==='demo'" class="tag t-wait">Demo room</span><span v-else class="tag t-ok">Live</span><button type="button" class="btn" style="margin-left:auto;background:#B91C1C;" @click="leaveRoom" data-t="room-leave">Leave</button></div>
-  <iframe v-if="room.mode==='daily'" :src="room.url" allow="camera; microphone; fullscreen; display-capture; autoplay" class="room-frame" title="Video session"></iframe>
-  <div v-else class="room-sim">
-    <div class="room-tiles">
-      <div class="room-tile"><div class="room-av">{{ initials(room.other) }}</div><span class="room-name">{{ room.other }}</span></div>
-      <div class="room-tile me"><div class="room-av" :style="{opacity: camOn?0.4:1}">{{ initials(room.name) }}</div><span class="room-name">{{ room.name }} (you) {{ micOn ? '' : '· muted' }}</span></div>
-    </div>
-    <div style="text-align:center;color:#CFE2EF;font-size:14px;line-height:1.5;padding:0 16px;">Connected for <b class="mono">{{ roomClock }}</b>. This is a demo room: the same screen becomes a real video call when the Daily.co key is added. Phone numbers and emails are never shown to either side.</div>
-    <div class="room-ctl"><button type="button" :class="['rbtn', micOn?'':'off']" @click="micOn=!micOn">{{ micOn ? 'Mute' : 'Unmute' }}</button><button type="button" class="rbtn" @click="camOn=!camOn">{{ camOn ? 'Stop video' : 'Start video' }}</button><button type="button" class="rbtn" @click="flash('Screen sharing works in the live video room.')">Share screen</button></div>
-  </div>
-</div>
 <nav class="demo-bar" aria-label="Demo screens">
   <a href="#top" :class="screen==='main'?'on':''">Student site</a>
   <a href="#/mentor" :class="screen==='mentor'?'on':''">Mentor</a>
@@ -1397,7 +1374,7 @@ const PERMS = [
   ['feedback', 'Feedback forms'], ['requests', 'Requests & demand'], ['payouts', 'Mentor payouts'], ['alerts', 'Mentor alerts']
 ];
 const PERM_IDS = PERMS.map(p => p[0]);
-const DEFAULT_SETTINGS = { basePrice: 300, sessionFee: 30, checkFee: 149, removeFee: 499, declineLimit: 3, autoPause: true, bridge: '+91 90000 12345' };
+const DEFAULT_SETTINGS = { basePrice: 300, sessionFee: 30, checkFee: 149, removeFee: 499, declineLimit: 3, autoPause: true };
 
 // Descriptive fallback answers (used if Gemini is unavailable)
 const SUGG = {
@@ -1658,33 +1635,12 @@ function createCore(opts) {
     return { name: meta.name, mime: meta.mime, size: meta.size, owner: meta.owner, data };
   }
 
-  const DAILY_KEY = env.DAILY_API_KEY || '';
-  const doFetch = opts.fetch || ((...a) => fetch(...a));
-  // Private video room per booking. Real (Daily.co) when DAILY_API_KEY is set, otherwise a labelled demo room.
-  // Free option: the mentor pastes their own Google Meet / Zoom / Teams link on the booking; both sides join through it.
-  const LINK_HOSTS = /^(meet\.google\.com|([a-z0-9-]+\.)?zoom\.us|teams\.microsoft\.com|teams\.live\.com)$/i;
+  // Sessions run on Zoom: the mentor pastes a Zoom meeting link on the confirmed booking; only the booked student sees it.
+  const LINK_HOSTS = /^([a-z0-9-]+\.)?zoom\.us$/i;
   function cleanLink(raw) {
     let u; try { u = new URL(String(raw || '').trim()); } catch (e) { return ''; }
     if (u.protocol !== 'https:' || u.username || u.password || !LINK_HOSTS.test(u.hostname)) return '';
     return u.toString().slice(0, 300);
-  }
-  async function roomFor(b, who, name) {
-    if (b.link && b.link.url) return { mode: 'link', url: b.link.url, who };
-    if (!DAILY_KEY) return { mode: 'demo', name, who, mentor: b.mentorName || 'Mentor' };
-    const H = { 'content-type': 'application/json', authorization: 'Bearer ' + DAILY_KEY };
-    try {
-      let room = b.room;
-      if (!room || room.exp < now() + 10 * 60000) {
-        const rname = 'np-' + b.id.toLowerCase().replace(/[^a-z0-9]/g, '') + '-' + rnd(4).toLowerCase();
-        const exp = Math.floor((now() + 3 * 3600000) / 1000);
-        const r1 = await doFetch('https://api.daily.co/v1/rooms', { method: 'POST', headers: H, body: JSON.stringify({ name: rname, privacy: 'private', properties: { exp, max_participants: 2, enable_chat: true, enable_screenshare: true, start_video_off: true, enable_prejoin_ui: true } }) });
-        const j1 = await r1.json(); if (!r1.ok || !j1.url) throw new Error('room');
-        room = b.room = { name: rname, url: j1.url, exp: exp * 1000 };
-      }
-      const r2 = await doFetch('https://api.daily.co/v1/meeting-tokens', { method: 'POST', headers: H, body: JSON.stringify({ properties: { room_name: room.name, user_name: name, is_owner: who === 'mentor', exp: Math.floor(room.exp / 1000) } }) });
-      const j2 = await r2.json(); if (!r2.ok || !j2.token) throw new Error('token');
-      return { mode: 'daily', url: room.url + '?t=' + j2.token, name, who };
-    } catch (e) { return { mode: 'error' }; }
   }
   async function settings() { return Object.assign({}, DEFAULT_SETTINGS, (await store.get('meta', 'settings')) || {}); }
 
@@ -1802,13 +1758,13 @@ function createCore(opts) {
     return { id: b.id, student: b.student, college: b.college, degree: b.degree + ' · Semester ' + b.sem, lang: b.lang, doubt: b.doubt, challenge: b.challenge,
       slot: b.slot, slotLabel: slotLabel(b.slot), status: b.status, alts: (b.alts || []).map(k => ({ key: k, label: slotLabel(k) })),
       free: b.pay === 'free', paper: b.paper || null, review: b.review || '', verified: !!b.verified, mentorMarked: !!b.mentorMarked,
-      feedback: fbmap[b.id] ? { rating: fbmap[b.id].rating, text: fbmap[b.id].text } : null, messages: mm[b.id] || [], pin: b.pin, bridge: sets.bridge, link: b.link ? b.link.url : '' };
+      feedback: fbmap[b.id] ? { rating: fbmap[b.id].rating, text: fbmap[b.id].text } : null, messages: mm[b.id] || [], link: b.link ? b.link.url : '' };
   }
   async function studentView(b) {
     const m = await store.get('mentor', b.mentorId); const fb = await store.get('feedback', b.id); const sets = await settings();
     return { id: b.id, student: b.student, mentor: (m || {}).name || '', mentorRole: (m || {}).role || '', slotLabel: slotLabel(b.slot), pay: b.pay, status: b.status,
       alts: (b.alts || []).filter(k => slotMs(k) > now()).map(k => ({ key: k, label: slotLabel(k) })),
-      pin: b.pin, bridge: sets.bridge, messages: await msgsFor(b.id), review: b.review || '', paper: b.paper ? { name: b.paper.name } : null,
+      messages: await msgsFor(b.id), review: b.review || '', paper: b.paper ? { name: b.paper.name } : null,
       feedback: fb ? { rating: fb.rating, text: fb.text, held: fb.held } : null, canFeedback: b.status === 'done', free: b.pay === 'free', link: b.link ? b.link.url : '' };
   }
   function researchStudentView(r) {
@@ -1832,12 +1788,12 @@ function createCore(opts) {
     const seg = path.replace(/^\/api\/?/, '').split('/').filter(Boolean);
     const p0 = seg[0], p1 = seg[1], p2 = seg[2], p3 = seg[3];
 
-    if (p0 === 'health') return ok({ ok: true, db: true, ai: !!ai, video: !!DAILY_KEY });
+    if (p0 === 'health') return ok({ ok: true, db: true, ai: !!ai, calls: 'zoom' });
 
     // ================= public =================
     if (p0 === 'mentors' && method === 'GET') {
       const ms = await mentors(); const sets = await settings();
-      return ok({ paths: await pathsLive(ms), fees: { session: sets.sessionFee, check: sets.checkFee, remove: sets.removeFee }, bridge: sets.bridge,
+      return ok({ paths: await pathsLive(ms), fees: { session: sets.sessionFee, check: sets.checkFee, remove: sets.removeFee },
         mentors: ms.filter(m => m.active !== false).map(m => ({ id: m.id, cat: m.cat, name: m.name, role: m.role, about: m.about, exp: m.exp, langs: m.langs })) });
     }
     if (p0 === 'slots' && method === 'GET') { const d = await slotsFor(body.mentor); return d ? ok({ days: d }) : err(404, 'Mentor not found'); }
@@ -1922,19 +1878,12 @@ function createCore(opts) {
         await store.put('msg', b.id + ':' + now() + ':' + rnd(3), { b: b.id, from: 'student', text, at: now() });
         return ok({ booking: await studentView(b), masked: text !== clean(body.text, 600) });
       }
-      if (p2 === 'call' && method === 'POST') {
-        if (!['confirmed', 'done'].includes(b.status)) return err(400, 'Calls open once your mentor confirms the session.');
-        b.calls = (b.calls || []).concat([{ by: 'student', at: now() }]).slice(-20); await store.put('booking', b.id, b);
-        await audit(b.student, b.id + ' called via NyayPath line');
-        const sets = await settings(); return ok({ bridge: sets.bridge, pin: b.pin });
-      }
       if (p2 === 'room' && method === 'POST') {
-        if (!['confirmed', 'done'].includes(b.status)) return err(400, 'The video room opens once your mentor confirms the session.');
-        const rm = await roomFor(b, 'student', String(b.student || 'Student').split(' ')[0]);
-        if (rm.mode === 'error') return err(502, 'Could not open the video room. Please try again in a moment.');
-        b.calls = (b.calls || []).concat([{ by: 'student', at: now(), via: 'video' }]).slice(-20); await store.put('booking', b.id, b);
-        await audit(b.student, b.id + ' joined the video room');
-        return ok(rm);
+        if (!['confirmed', 'done'].includes(b.status)) return err(400, 'The session link opens once your mentor confirms the session.');
+        if (!(b.link && b.link.url)) return err(400, 'Your mentor has not added the Zoom link yet. It will appear here before the session.');
+        b.calls = (b.calls || []).concat([{ by: 'student', at: now(), via: 'zoom' }]).slice(-20); await store.put('booking', b.id, b);
+        await audit(b.student, b.id + ' opened the Zoom link');
+        return ok({ mode: 'link', url: b.link.url });
       }
       if (p2 === 'feedback' && method === 'POST') {
         if (b.status !== 'done') return err(400, 'Feedback opens after the session is completed.');
@@ -2035,24 +1984,16 @@ function createCore(opts) {
           if (!['confirmed', 'done'].includes(b.status)) return err(400, 'Accept the session first.');
           const raw = String(body.url || '').trim();
           if (!raw) { delete b.link; await store.put('booking', b.id, b); await audit(m.name, b.id + ' removed the session link'); return ok({ link: '' }); }
-          const url = cleanLink(raw); if (!url) return err(400, 'Paste a Google Meet, Zoom or Teams link (it must start with https://).');
+          const url = cleanLink(raw); if (!url) return err(400, 'Paste a Zoom meeting link. It must start with https:// and be on zoom.us.');
           b.link = { url, at: now() }; await store.put('booking', b.id, b); await audit(m.name, b.id + ' added a session link');
           return ok({ link: url });
         }
         if (p3 === 'room' && method === 'POST') {
           if (!['confirmed', 'done'].includes(b.status)) return err(400, 'Accept the session first.');
-          const rm = await roomFor(b, 'mentor', m.name.replace(/^(Adv\.|CS|Dr\.)\s+/, '').split(' ')[0]);
-          if (rm.mode === 'error') return err(502, 'Could not open the video room. Please try again in a moment.');
-          rm.student = String(b.student || 'Student').split(' ')[0];
-          b.calls = (b.calls || []).concat([{ by: 'mentor', at: now(), via: 'video' }]).slice(-20); await store.put('booking', b.id, b);
-          await audit(m.name, b.id + ' joined the video room');
-          return ok(rm);
-        }
-        if (p3 === 'call' && method === 'POST') {
-          if (!['confirmed', 'done'].includes(b.status)) return err(400, 'Accept the session first.');
-          b.calls = (b.calls || []).concat([{ by: 'mentor', at: now() }]).slice(-20); await store.put('booking', b.id, b);
-          await audit(m.name, b.id + ' called the student via NyayPath line');
-          return ok({ bridge: sets.bridge, pin: b.pin });
+          if (!(b.link && b.link.url)) return err(400, 'Add your Zoom meeting link first.');
+          b.calls = (b.calls || []).concat([{ by: 'mentor', at: now(), via: 'zoom' }]).slice(-20); await store.put('booking', b.id, b);
+          await audit(m.name, b.id + ' opened the Zoom link');
+          return ok({ mode: 'link', url: b.link.url });
         }
         if (p3 === 'action' && method === 'POST') {
           const act = body.action; let warn = null;
@@ -2097,7 +2038,7 @@ function createCore(opts) {
         const ms = await mentors(); const mmap = {}; ms.forEach(m => { mmap[m.id] = m; });
         const fbs = await store.all('feedback'); const fbmap = {}; fbs.forEach(f => { fbmap[f.bookingId] = f; });
         const all = await bookings();
-        const out = { me: { kind: a.kind, name: a.name, owner: !!a.owner, perms: a.perms }, settings: { basePrice: sets.basePrice, sessionFee: sets.sessionFee, checkFee: sets.checkFee, removeFee: sets.removeFee, declineLimit: sets.declineLimit, autoPause: sets.autoPause, bridge: sets.bridge }, permList: PERMS, paths: (await pathsLive(ms)).filter(p => !p.other).map(p => ({ id: p.id, name: p.name })),
+        const out = { me: { kind: a.kind, name: a.name, owner: !!a.owner, perms: a.perms }, settings: { basePrice: sets.basePrice, sessionFee: sets.sessionFee, checkFee: sets.checkFee, removeFee: sets.removeFee, declineLimit: sets.declineLimit, autoPause: sets.autoPause }, permList: PERMS, paths: (await pathsLive(ms)).filter(p => !p.other).map(p => ({ id: p.id, name: p.name })),
           mentors: ms.map(m => ({ id: m.id, name: m.name, cat: m.cat, active: m.active !== false })) };
         const fullContact = can(a, 'bookings') || can(a, 'transactions');
         if (can(a, 'bookings') || can(a, 'transactions') || can(a, 'payouts')) out.bookings = all.map(b => adminView(b, mmap, fbmap, fullContact));
@@ -2323,7 +2264,7 @@ const BRAND = 'NyayPath';
 const HELPLINE = '+91 90000 12345 (test number)';
 
 // ---------- API: live server when deployed, in-browser core otherwise ----------
-let MODE = 'local', LOCAL = null, LSTORE = null, AI_ON = false, VIDEO_ON = false;
+let MODE = 'local', LOCAL = null, LSTORE = null, AI_ON = false;
 function localStore() {
   const KEY = 'mbdemo:v3'; let mem = {};
   const load = () => { try { mem = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { mem = mem || {}; } };
@@ -2340,7 +2281,7 @@ async function detect() {
   try {
     const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 4000);
     const r = await fetch('/api/health', { signal: ctl.signal, cache: 'no-store' }); clearTimeout(t);
-    const j = await r.json(); if (j.ok && j.db) { MODE = 'live'; AI_ON = !!j.ai; VIDEO_ON = !!j.video; return; }
+    const j = await r.json(); if (j.ok && j.db) { MODE = 'live'; AI_ON = !!j.ai; return; }
   } catch (e) {}
   MODE = 'local'; LSTORE = localStore(); LOCAL = createCore({ store: LSTORE, env: { MAX_FILE_MB: 1 }, ai: null });
 }
@@ -2383,7 +2324,7 @@ const app = Vue.createApp({
   data() {
     return {
       brand: BRAND, helpline: HELPLINE, mode: 'local', aiOn: false, screen: 'main', toast: '', failPay: false, isMobile: false,
-      paths: PATHS, mentors: [], fees: { session: 30, check: 149, remove: 499 }, bridge: '', showPaths: false, cat: 'research',
+      paths: PATHS, mentors: [], fees: { session: 30, check: 149, remove: 499 }, showPaths: false, cat: 'research',
       query: '', aiErr: '', thinking: false, ai: null, interest: { price: '₹199', email: '', phone: '', note: '' }, interestSent: false, interestErr: '',
       chal: {}, chalAns: { rs: '', oth: '', int: '' }, hp: '',
       oth: { name: '', phone: '', email: '', note: '', price: '₹299' }, othSent: false, othErr: '',
@@ -2396,13 +2337,13 @@ const app = Vue.createApp({
       ],
       sel: null, days: [], dayIdx: 0, slot: null, agree: false, step: 'form', bookErr: '', last: null, paper: null,
       f: blankForm(), lastPhone: '',
-      track: { id: '', phone: '', res: null, err: '', chat: '', fbRating: 0, fbText: '', fbHeld: 'yes' }, callInfo: null,
+      track: { id: '', phone: '', res: null, err: '', chat: '', fbRating: 0, fbText: '', fbHeld: 'yes' },
       howSteps: [['Ask or pick a path', 'Type your doubt for the AI guide, or go straight to a career path.'], ['Book in two minutes', 'Research guidance is free. Other sessions are free with a small ₹30 booking fee that keeps spam away.'], ['Talk privately', 'Chat and video-call on NyayPath. Neither you nor your mentor sees the other\'s number.'], ['Grow with feedback', 'Rate your session so we keep quality high.']],
       reviews: [['★★★★★', 'I was switching between judiciary and litigation every week. One call and I had a plan for the next six months.', '4th year, Pune'], ['★★★★★', 'My research mentor helped me narrow my topic and pick the right journal. The plagiarism report came back in a day.', 'LLM, Mumbai'], ['★★★★', 'The AI guide pointed me to a CLAT mentor who fixed my mock-test strategy. Clear, practical advice.', 'CLAT aspirant, Nagpur']],
-      maxMB: 4, videoOn: false, room: null, micOn: true, camOn: false, roomClock: '00:00', _rt: null,
+      maxMB: 4,
       // mentor
       mtoken: ls.get('mb_mtoken'), mName: ls.get('mb_mname'), mPhone: '', mLinkDraft: {}, mCode: '', mOtpSent: false, mDemoCode: '', mErr: '', mAccounts: [],
-      mLoaded: false, mBookings: [], mAvail: [], mAltChoices: [], mSel: null, mDeclining: false, mPicked: [], mTab: 'req', mDeclines: null, mPerms: [], mChat: '', mReview: '', mCall: null,
+      mLoaded: false, mBookings: [], mAvail: [], mAltChoices: [], mSel: null, mDeclining: false, mPicked: [], mTab: 'req', mDeclines: null, mPerms: [], mChat: '', mReview: '',
       hours: HOURS, dows: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
       // admin
       atoken: ls.get('mb_atoken'), aMode: 'owner', aEmail: '', aPass: '', aErr: '', aHint: { show: false },
@@ -2450,14 +2391,14 @@ const app = Vue.createApp({
       return Object.keys(by).map(k => ({ mentor: k, count: by[k].length, avg: (by[k].reduce((a, b) => a + b, 0) / by[k].length).toFixed(1) })).sort((a, b) => b.avg - a.avg);
     },
     modalTitle() { const m = this.modal; if (!m) return ''; return m.type === 'research' ? 'Research submission' : m.type === 'mentor' ? (this.mf.id ? 'Edit mentor' : 'Register a mentor') : m.type === 'team' ? (this.tf.id ? 'Edit team member' : 'Add team member') : 'Extra access for ' + m.name; },
-    sheetOpen() { if (this.room) return true; return (this.isMobile && this.screen === 'admin' && this.aTab === 'bookings' && !!this.aCur) || !!this.modal; }
+    sheetOpen() { return (this.isMobile && this.screen === 'admin' && this.aTab === 'bookings' && !!this.aCur) || !!this.modal; }
   },
   watch: {
     screen() { this.onScreen(); if (this.isMobile) this.aSel = null; this.modal = null; },
     aTab(t) { if (this.isMobile && t !== 'bookings') this.aSel = null; },
     sheetOpen(v) { try { document.body.classList.toggle('noscroll', v); } catch (e) {} },
     aCur(v) { if (v) { this.reassignTo = ((this.A.mentors || []).find(m => m.id !== v.mentorId && m.active) || {}).id || 'm1'; this.vMentor = !!(v.verify && v.verify.mentor); this.vStudent = !!(v.verify && v.verify.student); } },
-    mSel() { const c = this.mCur; this.mReview = c ? c.review : ''; this.mCall = null; this.mChat = ''; }
+    mSel() { const c = this.mCur; this.mReview = c ? c.review : ''; this.mChat = ''; }
   },
   methods: {
     flash(m) { this.toast = m; clearTimeout(this._t); this._t = setTimeout(() => { this.toast = ''; }, 3200); },
@@ -2587,7 +2528,7 @@ const app = Vue.createApp({
       } catch (e) { this.step = 'form'; this.bookErr = e.message; if (e.status === 409) { this.slot = null; this.loadSlots(); } }
     },
     async lookup(quiet) {
-      if (!quiet) { this.track.err = ''; this.callInfo = null; }
+      if (!quiet) { this.track.err = ''; }
       try { const r = await api('POST', '/api/bookings/lookup', { id: this.track.id, phone: this.track.phone }); this.track.res = r.booking; this.scrollChat(); }
       catch (e) { if (!quiet) { this.track.err = e.message; this.track.res = null; } }
     },
@@ -2607,26 +2548,10 @@ const app = Vue.createApp({
       catch (e) { this.flash(e.message); }
     },
     async joinRoom(who) {
-      const known = who === 'student' ? (this.track.res && this.track.res.link) : (this.mCur && this.mCur.link);
-      if (known) {
-        window.open(known, '_blank', 'noopener');
-        try { if (who === 'student') await api('POST', '/api/bookings/' + this.track.res.id + '/room', { phone: this.track.phone }); else await api('POST', '/api/mentor/bookings/' + this.mCur.id + '/room', {}, this.mtoken); } catch (e) {}
-        return;
-      }
-      try {
-        const r = who === 'student' ? await api('POST', '/api/bookings/' + this.track.res.id + '/room', { phone: this.track.phone }) : await api('POST', '/api/mentor/bookings/' + this.mCur.id + '/room', {}, this.mtoken);
-        if (r.mode === 'demo') { r.name = who === 'student' ? this.track.res.student || 'You' : this.mName.replace(/^(Adv\.|CS|Dr\.)\s+/, '').split(' ')[0]; r.other = who === 'student' ? this.track.res.mentor : this.mCur.student; }
-        this.micOn = true; this.camOn = false; this.roomClock = '00:00'; const t0 = Date.now(); clearInterval(this._rt);
-        this._rt = setInterval(() => { const s = Math.floor((Date.now() - t0) / 1000); this.roomClock = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); }, 1000);
-        this.room = r;
-      } catch (e) { this.flash(e.message); }
-    },
-    leaveRoom() { clearInterval(this._rt); this.room = null; this.flash('You left the video session.'); },
-    async callBridge(who) {
-      try {
-        if (who === 'student') { const r = await api('POST', '/api/bookings/' + this.track.res.id + '/call', { phone: this.track.phone }); this.callInfo = r; }
-        else { const r = await api('POST', '/api/mentor/bookings/' + this.mCur.id + '/call', {}, this.mtoken); this.mCall = r; }
-      } catch (e) { this.flash(e.message); }
+      const url = who === 'student' ? (this.track.res && this.track.res.link) : (this.mCur && this.mCur.link);
+      if (!url) { this.flash(who === 'student' ? 'Your mentor has not added the Zoom link yet.' : 'Save a Zoom link first.'); return; }
+      window.open(url, '_blank', 'noopener');
+      try { if (who === 'student') await api('POST', '/api/bookings/' + this.track.res.id + '/room', { phone: this.track.phone }); else await api('POST', '/api/mentor/bookings/' + this.mCur.id + '/room', {}, this.mtoken); } catch (e) {}
     },
     async sendFeedback() {
       try { const r = await api('POST', '/api/bookings/' + this.track.res.id + '/feedback', { phone: this.track.phone, rating: this.track.fbRating, text: this.track.fbText, held: this.track.fbHeld }); this.track.res = r.booking; this.flash('Thank you for your feedback!'); }
@@ -2748,12 +2673,12 @@ const app = Vue.createApp({
     async saveTeam() { try { const r = await api('POST', '/api/admin/team', this.tf, this.atoken); this.flash(r.msg); this.modal = null; await this.loadAdmin(); } catch (e) { this.flash(e.message); } },
     async teamAct(id, action) { try { const r = await api('POST', '/api/admin/team/' + id + '/action', { action }, this.atoken); this.flash(r.msg); await this.loadAdmin(); } catch (e) { this.flash(e.message); } },
     async saveSettings() { try { await api('PUT', '/api/admin/settings', this.setf, this.atoken); this._setDirty = false; this.flash('Settings saved'); await this.loadAdmin(); this.refreshMentors(); } catch (e) { this.flash(e.message); } },
-    async refreshMentors() { try { const r = await api('GET', '/api/mentors'); this.mentors = r.mentors; this.paths = r.paths; this.fees = r.fees; this.bridge = r.bridge; } catch (e) {} }
+    async refreshMentors() { try { const r = await api('GET', '/api/mentors'); this.mentors = r.mentors; this.paths = r.paths; this.fees = r.fees; } catch (e) {} }
   },
   async mounted() {
     try { const mq = window.matchMedia('(max-width: 760px)'); this.isMobile = mq.matches; (mq.addEventListener ? mq.addEventListener('change', e => { this.isMobile = e.matches; }) : mq.addListener(e => { this.isMobile = e.matches; })); } catch (e) {}
     window.addEventListener('popstate', () => { if (this.aSel && this.isMobile) this.aSel = null; });
-    await detect(); this.mode = MODE; this.aiOn = AI_ON; this.videoOn = VIDEO_ON; this.maxMB = MODE === 'live' ? 4 : 1;
+    await detect(); this.mode = MODE; this.aiOn = AI_ON; this.maxMB = MODE === 'live' ? 4 : 1;
     window.addEventListener('hashchange', this.route); this.route();
     await this.refreshMentors();
     this.loadChal('oth');

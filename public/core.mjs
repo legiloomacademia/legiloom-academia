@@ -24,7 +24,7 @@ export const PERMS = [
   ['feedback', 'Feedback forms'], ['requests', 'Requests & demand'], ['payouts', 'Mentor payouts'], ['alerts', 'Mentor alerts']
 ];
 const PERM_IDS = PERMS.map(p => p[0]);
-const DEFAULT_SETTINGS = { basePrice: 300, sessionFee: 30, checkFee: 149, removeFee: 499, declineLimit: 3, autoPause: true, bridge: '+91 90000 12345' };
+const DEFAULT_SETTINGS = { basePrice: 300, sessionFee: 30, checkFee: 149, removeFee: 499, declineLimit: 3, autoPause: true };
 
 // Descriptive fallback answers (used if Gemini is unavailable)
 const SUGG = {
@@ -285,33 +285,12 @@ export function createCore(opts) {
     return { name: meta.name, mime: meta.mime, size: meta.size, owner: meta.owner, data };
   }
 
-  const DAILY_KEY = env.DAILY_API_KEY || '';
-  const doFetch = opts.fetch || ((...a) => fetch(...a));
-  // Private video room per booking. Real (Daily.co) when DAILY_API_KEY is set, otherwise a labelled demo room.
-  // Free option: the mentor pastes their own Google Meet / Zoom / Teams link on the booking; both sides join through it.
-  const LINK_HOSTS = /^(meet\.google\.com|([a-z0-9-]+\.)?zoom\.us|teams\.microsoft\.com|teams\.live\.com)$/i;
+  // Sessions run on Zoom: the mentor pastes a Zoom meeting link on the confirmed booking; only the booked student sees it.
+  const LINK_HOSTS = /^([a-z0-9-]+\.)?zoom\.us$/i;
   function cleanLink(raw) {
     let u; try { u = new URL(String(raw || '').trim()); } catch (e) { return ''; }
     if (u.protocol !== 'https:' || u.username || u.password || !LINK_HOSTS.test(u.hostname)) return '';
     return u.toString().slice(0, 300);
-  }
-  async function roomFor(b, who, name) {
-    if (b.link && b.link.url) return { mode: 'link', url: b.link.url, who };
-    if (!DAILY_KEY) return { mode: 'demo', name, who, mentor: b.mentorName || 'Mentor' };
-    const H = { 'content-type': 'application/json', authorization: 'Bearer ' + DAILY_KEY };
-    try {
-      let room = b.room;
-      if (!room || room.exp < now() + 10 * 60000) {
-        const rname = 'np-' + b.id.toLowerCase().replace(/[^a-z0-9]/g, '') + '-' + rnd(4).toLowerCase();
-        const exp = Math.floor((now() + 3 * 3600000) / 1000);
-        const r1 = await doFetch('https://api.daily.co/v1/rooms', { method: 'POST', headers: H, body: JSON.stringify({ name: rname, privacy: 'private', properties: { exp, max_participants: 2, enable_chat: true, enable_screenshare: true, start_video_off: true, enable_prejoin_ui: true } }) });
-        const j1 = await r1.json(); if (!r1.ok || !j1.url) throw new Error('room');
-        room = b.room = { name: rname, url: j1.url, exp: exp * 1000 };
-      }
-      const r2 = await doFetch('https://api.daily.co/v1/meeting-tokens', { method: 'POST', headers: H, body: JSON.stringify({ properties: { room_name: room.name, user_name: name, is_owner: who === 'mentor', exp: Math.floor(room.exp / 1000) } }) });
-      const j2 = await r2.json(); if (!r2.ok || !j2.token) throw new Error('token');
-      return { mode: 'daily', url: room.url + '?t=' + j2.token, name, who };
-    } catch (e) { return { mode: 'error' }; }
   }
   async function settings() { return Object.assign({}, DEFAULT_SETTINGS, (await store.get('meta', 'settings')) || {}); }
 
@@ -429,13 +408,13 @@ export function createCore(opts) {
     return { id: b.id, student: b.student, college: b.college, degree: b.degree + ' · Semester ' + b.sem, lang: b.lang, doubt: b.doubt, challenge: b.challenge,
       slot: b.slot, slotLabel: slotLabel(b.slot), status: b.status, alts: (b.alts || []).map(k => ({ key: k, label: slotLabel(k) })),
       free: b.pay === 'free', paper: b.paper || null, review: b.review || '', verified: !!b.verified, mentorMarked: !!b.mentorMarked,
-      feedback: fbmap[b.id] ? { rating: fbmap[b.id].rating, text: fbmap[b.id].text } : null, messages: mm[b.id] || [], pin: b.pin, bridge: sets.bridge, link: b.link ? b.link.url : '' };
+      feedback: fbmap[b.id] ? { rating: fbmap[b.id].rating, text: fbmap[b.id].text } : null, messages: mm[b.id] || [], link: b.link ? b.link.url : '' };
   }
   async function studentView(b) {
     const m = await store.get('mentor', b.mentorId); const fb = await store.get('feedback', b.id); const sets = await settings();
     return { id: b.id, student: b.student, mentor: (m || {}).name || '', mentorRole: (m || {}).role || '', slotLabel: slotLabel(b.slot), pay: b.pay, status: b.status,
       alts: (b.alts || []).filter(k => slotMs(k) > now()).map(k => ({ key: k, label: slotLabel(k) })),
-      pin: b.pin, bridge: sets.bridge, messages: await msgsFor(b.id), review: b.review || '', paper: b.paper ? { name: b.paper.name } : null,
+      messages: await msgsFor(b.id), review: b.review || '', paper: b.paper ? { name: b.paper.name } : null,
       feedback: fb ? { rating: fb.rating, text: fb.text, held: fb.held } : null, canFeedback: b.status === 'done', free: b.pay === 'free', link: b.link ? b.link.url : '' };
   }
   function researchStudentView(r) {
@@ -459,12 +438,12 @@ export function createCore(opts) {
     const seg = path.replace(/^\/api\/?/, '').split('/').filter(Boolean);
     const p0 = seg[0], p1 = seg[1], p2 = seg[2], p3 = seg[3];
 
-    if (p0 === 'health') return ok({ ok: true, db: true, ai: !!ai, video: !!DAILY_KEY });
+    if (p0 === 'health') return ok({ ok: true, db: true, ai: !!ai, calls: 'zoom' });
 
     // ================= public =================
     if (p0 === 'mentors' && method === 'GET') {
       const ms = await mentors(); const sets = await settings();
-      return ok({ paths: await pathsLive(ms), fees: { session: sets.sessionFee, check: sets.checkFee, remove: sets.removeFee }, bridge: sets.bridge,
+      return ok({ paths: await pathsLive(ms), fees: { session: sets.sessionFee, check: sets.checkFee, remove: sets.removeFee },
         mentors: ms.filter(m => m.active !== false).map(m => ({ id: m.id, cat: m.cat, name: m.name, role: m.role, about: m.about, exp: m.exp, langs: m.langs })) });
     }
     if (p0 === 'slots' && method === 'GET') { const d = await slotsFor(body.mentor); return d ? ok({ days: d }) : err(404, 'Mentor not found'); }
@@ -549,19 +528,12 @@ export function createCore(opts) {
         await store.put('msg', b.id + ':' + now() + ':' + rnd(3), { b: b.id, from: 'student', text, at: now() });
         return ok({ booking: await studentView(b), masked: text !== clean(body.text, 600) });
       }
-      if (p2 === 'call' && method === 'POST') {
-        if (!['confirmed', 'done'].includes(b.status)) return err(400, 'Calls open once your mentor confirms the session.');
-        b.calls = (b.calls || []).concat([{ by: 'student', at: now() }]).slice(-20); await store.put('booking', b.id, b);
-        await audit(b.student, b.id + ' called via NyayPath line');
-        const sets = await settings(); return ok({ bridge: sets.bridge, pin: b.pin });
-      }
       if (p2 === 'room' && method === 'POST') {
-        if (!['confirmed', 'done'].includes(b.status)) return err(400, 'The video room opens once your mentor confirms the session.');
-        const rm = await roomFor(b, 'student', String(b.student || 'Student').split(' ')[0]);
-        if (rm.mode === 'error') return err(502, 'Could not open the video room. Please try again in a moment.');
-        b.calls = (b.calls || []).concat([{ by: 'student', at: now(), via: 'video' }]).slice(-20); await store.put('booking', b.id, b);
-        await audit(b.student, b.id + ' joined the video room');
-        return ok(rm);
+        if (!['confirmed', 'done'].includes(b.status)) return err(400, 'The session link opens once your mentor confirms the session.');
+        if (!(b.link && b.link.url)) return err(400, 'Your mentor has not added the Zoom link yet. It will appear here before the session.');
+        b.calls = (b.calls || []).concat([{ by: 'student', at: now(), via: 'zoom' }]).slice(-20); await store.put('booking', b.id, b);
+        await audit(b.student, b.id + ' opened the Zoom link');
+        return ok({ mode: 'link', url: b.link.url });
       }
       if (p2 === 'feedback' && method === 'POST') {
         if (b.status !== 'done') return err(400, 'Feedback opens after the session is completed.');
@@ -662,24 +634,16 @@ export function createCore(opts) {
           if (!['confirmed', 'done'].includes(b.status)) return err(400, 'Accept the session first.');
           const raw = String(body.url || '').trim();
           if (!raw) { delete b.link; await store.put('booking', b.id, b); await audit(m.name, b.id + ' removed the session link'); return ok({ link: '' }); }
-          const url = cleanLink(raw); if (!url) return err(400, 'Paste a Google Meet, Zoom or Teams link (it must start with https://).');
+          const url = cleanLink(raw); if (!url) return err(400, 'Paste a Zoom meeting link. It must start with https:// and be on zoom.us.');
           b.link = { url, at: now() }; await store.put('booking', b.id, b); await audit(m.name, b.id + ' added a session link');
           return ok({ link: url });
         }
         if (p3 === 'room' && method === 'POST') {
           if (!['confirmed', 'done'].includes(b.status)) return err(400, 'Accept the session first.');
-          const rm = await roomFor(b, 'mentor', m.name.replace(/^(Adv\.|CS|Dr\.)\s+/, '').split(' ')[0]);
-          if (rm.mode === 'error') return err(502, 'Could not open the video room. Please try again in a moment.');
-          rm.student = String(b.student || 'Student').split(' ')[0];
-          b.calls = (b.calls || []).concat([{ by: 'mentor', at: now(), via: 'video' }]).slice(-20); await store.put('booking', b.id, b);
-          await audit(m.name, b.id + ' joined the video room');
-          return ok(rm);
-        }
-        if (p3 === 'call' && method === 'POST') {
-          if (!['confirmed', 'done'].includes(b.status)) return err(400, 'Accept the session first.');
-          b.calls = (b.calls || []).concat([{ by: 'mentor', at: now() }]).slice(-20); await store.put('booking', b.id, b);
-          await audit(m.name, b.id + ' called the student via NyayPath line');
-          return ok({ bridge: sets.bridge, pin: b.pin });
+          if (!(b.link && b.link.url)) return err(400, 'Add your Zoom meeting link first.');
+          b.calls = (b.calls || []).concat([{ by: 'mentor', at: now(), via: 'zoom' }]).slice(-20); await store.put('booking', b.id, b);
+          await audit(m.name, b.id + ' opened the Zoom link');
+          return ok({ mode: 'link', url: b.link.url });
         }
         if (p3 === 'action' && method === 'POST') {
           const act = body.action; let warn = null;
@@ -724,7 +688,7 @@ export function createCore(opts) {
         const ms = await mentors(); const mmap = {}; ms.forEach(m => { mmap[m.id] = m; });
         const fbs = await store.all('feedback'); const fbmap = {}; fbs.forEach(f => { fbmap[f.bookingId] = f; });
         const all = await bookings();
-        const out = { me: { kind: a.kind, name: a.name, owner: !!a.owner, perms: a.perms }, settings: { basePrice: sets.basePrice, sessionFee: sets.sessionFee, checkFee: sets.checkFee, removeFee: sets.removeFee, declineLimit: sets.declineLimit, autoPause: sets.autoPause, bridge: sets.bridge }, permList: PERMS, paths: (await pathsLive(ms)).filter(p => !p.other).map(p => ({ id: p.id, name: p.name })),
+        const out = { me: { kind: a.kind, name: a.name, owner: !!a.owner, perms: a.perms }, settings: { basePrice: sets.basePrice, sessionFee: sets.sessionFee, checkFee: sets.checkFee, removeFee: sets.removeFee, declineLimit: sets.declineLimit, autoPause: sets.autoPause }, permList: PERMS, paths: (await pathsLive(ms)).filter(p => !p.other).map(p => ({ id: p.id, name: p.name })),
           mentors: ms.map(m => ({ id: m.id, name: m.name, cat: m.cat, active: m.active !== false })) };
         const fullContact = can(a, 'bookings') || can(a, 'transactions');
         if (can(a, 'bookings') || can(a, 'transactions') || can(a, 'payouts')) out.bookings = all.map(b => adminView(b, mmap, fbmap, fullContact));
