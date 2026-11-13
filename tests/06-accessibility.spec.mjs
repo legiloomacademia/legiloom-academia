@@ -45,6 +45,10 @@ test('no accessibility violations on any screen', async ({ page, isMobile }) => 
   await page.locator('button.row', { hasText: 'A11y Chat Student' }).first().click(); await page.waitForSelector('#m-detail .msg.me'); await scan('mentor chat with a long history');
   await page.locator('button[aria-pressed]', { hasText: 'My availability' }).click(); await scan('mentor availability');
 
+  // Inactive entries look different on the Mentors and Team tabs, so include a paused mentor and a revoked team member.
+  await api('POST', '/api/admin/mentors/m12/action', { action: 'pause', reason: 'Accessibility check' }, at);
+  const staff = (await api('POST', '/api/admin/team', { name: 'A11y Revoked Member', phone: '9000000188', title: 'Ops', perms: ['research'] }, at)).data.id;
+  await api('POST', '/api/admin/team/' + staff + '/action', { action: 'revoke' }, at);
   await page.goto('/#/admin'); await page.waitForSelector('[data-tab]');
   for (const t of ['bookings', 'tx', 'research', 'feedback', 'payouts', 'requests', 'alerts', 'mentors', 'team', 'settings']) {
     await page.click(`[data-tab="${t}"]`); await scan('admin ' + t);
