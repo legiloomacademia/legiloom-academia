@@ -1714,6 +1714,16 @@ function createCore(opts) {
     else { await store.clear(); await store.putMany(rows); }
   }
   let seeding = null; // one seed at a time per server instance
+  // Settings shown in the admin console, limited to what each person's sections use.
+  function settingsFor(a, sets) {
+    if (a.owner) return { basePrice: sets.basePrice, sessionFee: sets.sessionFee, checkFee: sets.checkFee, removeFee: sets.removeFee, declineLimit: sets.declineLimit, autoPause: sets.autoPause };
+    const o = {};
+    if (can(a, 'bookings') || can(a, 'transactions')) o.sessionFee = sets.sessionFee;
+    if (can(a, 'payouts')) o.basePrice = sets.basePrice;
+    if (can(a, 'research')) { o.checkFee = sets.checkFee; o.removeFee = sets.removeFee; }
+    if (can(a, 'alerts')) { o.declineLimit = sets.declineLimit; o.autoPause = sets.autoPause; }
+    return o;
+  }
   async function ensureSeed() {
     const m = await store.get('meta', 'seed');
     if (m && (m.v || 1) >= SEED_VERSION) return;
@@ -2084,7 +2094,7 @@ function createCore(opts) {
         const ms = await mentors(); const mmap = {}; ms.forEach(m => { mmap[m.id] = m; });
         const fbs = await store.all('feedback'); const fbmap = {}; fbs.forEach(f => { fbmap[f.bookingId] = f; });
         const all = await bookings();
-        const out = { me: { kind: a.kind, name: a.name, owner: !!a.owner, perms: a.perms }, settings: { basePrice: sets.basePrice, sessionFee: sets.sessionFee, checkFee: sets.checkFee, removeFee: sets.removeFee, declineLimit: sets.declineLimit, autoPause: sets.autoPause }, permList: PERMS, paths: (await pathsLive(ms)).filter(p => !p.other).map(p => ({ id: p.id, name: p.name })),
+        const out = { me: { kind: a.kind, name: a.name, owner: !!a.owner, perms: a.perms }, settings: settingsFor(a, sets), permList: PERMS, paths: (await pathsLive(ms)).filter(p => !p.other).map(p => ({ id: p.id, name: p.name })),
           mentors: ms.map(m => ({ id: m.id, name: m.name, cat: m.cat, active: m.active !== false })) };
         const fullContact = can(a, 'bookings') || can(a, 'transactions');
         if (can(a, 'bookings') || can(a, 'transactions') || can(a, 'payouts')) out.bookings = all.map(b => adminView(b, mmap, fbmap, fullContact));
@@ -2118,7 +2128,8 @@ function createCore(opts) {
           out.mentorsFull = ms.map(m => ({ id: m.id, name: m.name, role: m.role, cat: m.cat, about: m.about, exp: m.exp, langs: m.langs, phone: m.phone, phoneShown: showPhone(m.phone), email: m.email || '', payout: m.payout || { method: '' }, active: m.active !== false, perms: m.perms || [], pausedWhy: m.pausedWhy || '', sessions: all.filter(b => b.mentorId === m.id && b.status === 'done').length }));
           out.staff = (await store.all('staff')).sort((x, y) => x.id.localeCompare(y.id)).map(s => Object.assign({}, s, { phoneShown: showPhone(s.phone) }));
         }
-        out.log = (await store.all('audit')).sort((x, y) => y.at - x.at).slice(0, 50).map(l => stamp(l.at) + ' · ' + l.who + ' · ' + l.text);
+        // The owner sees everyone's activity; a team member or mentor sees only their own.
+        out.log = (await store.all('audit')).filter(l => a.owner || l.who === a.name).sort((x, y) => y.at - x.at).slice(0, 50).map(l => stamp(l.at) + ' · ' + l.who + ' · ' + l.text);
         return ok(out);
       }
 

@@ -78,6 +78,9 @@ test('backend rules: paths, research desk, team access, mentors, declines, chat,
     const tt = (await h('POST', '/api/team/login', { phone: '9000000199', code: r.data.demoCode })).data.token;
     d = (await h('GET', '/api/admin/data', null, tt)).data;
     T('team member sees only research', d.research && !d.bookings && !d.payouts && !d.mentorsFull && !d.staff && d.me.perms.join() === 'research', Object.keys(d));
+    T('team member sees only research fees, not payout rate or decline rules', d.settings.checkFee > 0 && d.settings.removeFee > 0 && !('basePrice' in d.settings) && !('sessionFee' in d.settings) && !('declineLimit' in d.settings), d.settings);
+    T('team member activity log shows only their own actions', (d.log || []).length > 0 && d.log.every(l => l.includes(' · QA Team · ')), d.log);
+    T('owner still sees the whole activity log', ((await h('GET', '/api/admin/data', null, own)).data.log || []).some(l => / · admin · /.test(l)));
     r = await h('POST', '/api/admin/bookings/BK-1001/action', { action: 'refund' }, tt);
     T('team member blocked from bookings', r.status === 403, r.data);
     r = await h('POST', '/api/admin/mentors', { name: 'Hacker Mentor', cat: 'judiciary', phone: '9811122233' }, tt);
