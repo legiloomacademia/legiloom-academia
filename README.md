@@ -1,4 +1,6 @@
-# Mentor booking demo (Cloudflare Pages + D1 + Gemini)
+# Legiloom Academia: mentor booking demo (Cloudflare Pages + D1 + Gemini)
+
+*Every aspiration deserves a direction.*
 
 A working demo of the student–mentor booking platform. Everything runs on free plans.
 
@@ -48,7 +50,7 @@ Every push to GitHub redeploys automatically.
 - **Admin:** `/#/admin`, using `ADMIN_EMAIL` and `ADMIN_PASSWORD`. If you set no password, the demo uses `admin@demo.in` / `Demo@2026` and shows that hint on the login page.
 - **Mentor:** `/#/mentor`. Pick a mentor from the list, then tap "Send code". The code appears on screen. Sample mentor numbers are +91 98765 43210 to +91 98765 43221.
 - **Team member:** `/#/admin`, "Team member" tab. Sample numbers: +91 90000 00101 (Rahul, bookings/feedback/requests) and +91 90000 00102 (Sneha, research desk/feedback).
-- Sessions run on Zoom: the mentor creates a meeting (ideally from a NyayPath Zoom account) and pastes the link on the confirmed booking. Only `zoom.us` links are accepted. No video API key is needed.
+- Sessions run on Zoom: the mentor creates a meeting (ideally from a Legiloom Academia Zoom account) and pastes the link on the confirmed booking. Only `zoom.us` links are accepted. No video API key is needed.
 - Optional `MAX_FILE_MB` sets the upload limit (default 4 MB).
 
 ## Run locally
@@ -67,7 +69,7 @@ The `tests/` folder holds a Playwright suite that checks the whole demo the way 
 ```bash
 npm install
 npx playwright install chromium   # first time only
-npm test                          # runs everything (about 4 minutes)
+npm test                          # runs everything (about 5 minutes)
 npm run test:report               # opens the HTML report
 ```
 
@@ -82,6 +84,9 @@ Playwright starts a local server by itself (`wrangler pages dev` with a local da
 | `05-keyboard-motion` | Skip link, dialogs (Escape, focus), pointer cursor, hero animation stops |
 | `06-accessibility` | axe-core scan (WCAG 2.2 AA) of every screen, desktop and phone |
 | `07-phone-layout` | At 390px and 360px: no sideways scroll, nothing off-screen, readable text, tap targets |
+| `08-reset-race` | Resetting the demo data while other requests arrive leaves exactly one copy of the sample data |
+| `09-reset-race-core` | The same race reproduced with a deliberately slow database, so the fix stays proven |
+| `10-branding` | Legiloom Academia name, tagline and logo on every screen; the logo files load; the old name never appears |
 
 Useful options: `npm run test:desktop`, `npm run test:phone`, `npx playwright test tests/04-live-chat.spec.mjs`, `npx playwright test --ui`. A failed check is listed by name in the report, with a screenshot and a trace.
 

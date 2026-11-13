@@ -188,7 +188,7 @@ const SEED_RESEARCH = [
   ['Shreya Kulkarni', '9890567342', 'Symbiosis Law School, Pune', 'Climate litigation and Article 21: a comparative study', 'Dissertation chapter', 'check', 'received', 8, null, null],
   ['Imran Shaikh', '9763890124', 'Siddharth College of Law, Mumbai', 'Bail jurisprudence after Satender Kumar Antil', 'Journal article', 'check', 'received', 51, null, null]
 ];
-const SEED_VERSION = 5;   // bump when the sample data changes: the site reloads it once on next start
+const SEED_VERSION = 6;   // bump when the sample data changes: the site reloads it once on next start
 const DEMAND_BASE = { corporate: { count: 15, price: '₹299' } };
 
 function seedAll(now) {
@@ -315,7 +315,7 @@ export function createCore(opts) {
       rows.push(...fileRows(paper));
       const rec = { id, name: r[0], phone: r[1], email: r[0].split(' ')[0].toLowerCase() + '@example.com', college: r[2], title: r[3], ptype: r[4], service: r[5], fee: r[5] === 'remove' ? DEFAULT_SETTINGS.removeFee : DEFAULT_SETTINGS.checkFee, pay: 'paid', utr: digits(12), status: r[6], createdAt: created, dueAt: created + 2 * DAY, file: { id: paper.id, name: paper.name }, assignee: r[9] ? { kind: 'staff', id: r[9] } : null, result: null };
       if (r[8]) {
-        const rep = { id: 'F' + rnd(10), name: 'Report ' + id + '.pdf', mime: 'application/pdf', data: makePdf('Plagiarism & AI report - ' + id, ['Paper: ' + r[3], 'Similarity: ' + r[8].plag + '%', 'AI-content indicator: ' + r[8].ai + '%', '', 'Reviewed by the NyayPath publications desk (demo report).']), owner: { type: 'research', id } };
+        const rep = { id: 'F' + rnd(10), name: 'Report ' + id + '.pdf', mime: 'application/pdf', data: makePdf('Plagiarism & AI report - ' + id, ['Paper: ' + r[3], 'Similarity: ' + r[8].plag + '%', 'AI-content indicator: ' + r[8].ai + '%', '', 'Reviewed by the Legiloom Academia publications desk (demo report).']), owner: { type: 'research', id } };
         rows.push(...fileRows(rep));
         rec.result = Object.assign({}, r[8], { report: { id: rep.id, name: rep.name }, at: created + 30 * 3600000, by: 'Sneha Pillai' });
       }
@@ -613,7 +613,7 @@ export function createCore(opts) {
       if (p1 === 'otp' && method === 'POST') {
         if (!(await limit('otp:' + (phone || ip), 5, 900000))) return err(429, 'Too many codes requested. Wait 15 minutes.');
         if (!who) return err(404, kind === 'mentor' ? 'This number is not registered as a mentor. Ask the admin to add you.' : 'This number is not registered as a team member. Ask the admin to add you.');
-        if (who.active === false) return err(403, 'Your access has been paused by the admin. Please contact the NyayPath team.');
+        if (who.active === false) return err(403, 'Your access has been paused by the admin. Please contact the Legiloom Academia team.');
         const code = digits(6); await store.put('otp', kind + ':' + phone, { code, exp: now() + 600000, tries: 0 });
         return ok({ sent: true, demoCode: SHOW_OTP ? code : undefined });
       }
@@ -850,7 +850,7 @@ export function createCore(opts) {
         if (body.id) { m = await store.get('mentor', body.id); if (!m) return err(404, 'Mentor not found'); Object.assign(m, { name, role: role || m.role, cat: catId, about: clean(body.about, 400) || m.about, exp: clean(body.exp, 40) || m.exp, langs: clean(body.langs, 80) || m.langs, phone, email, payout: payout.method ? payout : m.payout }); }
         else {
           const n = ms.reduce((mx, x) => Math.max(mx, parseInt(x.id.slice(1)) || 0), 0) + 1;
-          m = { id: 'm' + n, cat: catId, name, role: role || (PATHS.find(p => p.id === catId).name + ' mentor'), about: clean(body.about, 400) || 'New mentor on NyayPath.', exp: clean(body.exp, 40) || 'Experienced mentor', langs: clean(body.langs, 80) || 'English', phone, email, payout, avail: defaultAvail(), active: true, perms: [], joined: now() };
+          m = { id: 'm' + n, cat: catId, name, role: role || (PATHS.find(p => p.id === catId).name + ' mentor'), about: clean(body.about, 400) || 'New mentor on Legiloom Academia.', exp: clean(body.exp, 40) || 'Experienced mentor', langs: clean(body.langs, 80) || 'English', phone, email, payout, avail: defaultAvail(), active: true, perms: [], joined: now() };
         }
         await store.put('mentor', m.id, m); await audit('admin', (body.id ? 'updated mentor ' : 'registered mentor ') + m.name + ' (' + catId + ')');
         return ok({ done: true, id: m.id, msg: (body.id ? 'Saved ' : 'Registered ') + m.name + '. They can log in with ' + showPhone(phone) + '.' });
@@ -909,11 +909,11 @@ export function geminiClient(apiKey, model) {
   if (!apiKey) return null;
   model = model || 'gemini-3.1-flash-lite';
   const ids = PATHS.map(p => p.id + ' (' + p.name + ')').join(', ');
-  const sys = 'You are the expert AI career guide on NyayPath, an Indian mentoring platform for law students and CLAT aspirants. ' +
+  const sys = 'You are the expert AI career guide on Legiloom Academia, an Indian mentoring platform for law students and CLAT aspirants. ' +
     'Reply ONLY with JSON: {"category": one of [' + PATHS.map(p => '"' + p.id + '"').join(', ') + '], "summary": string, "steps": [string, ...], "mentor": string}. ' +
     'Categories: ' + ids + '. Use "research" for research papers, publications, plagiarism, theses; "clat" for CLAT/NLU/law entrance; "moot" for moot courts; "adr" for arbitration/mediation/negotiation; "internship" for internships; "other" for anything not covered (for example LLM abroad, AIBE, UPSC). ' +
     '"summary": 3 to 5 sentences (about 80-120 words) that show real knowledge of Indian legal education and law careers: acknowledge the student\'s situation, explain what matters most and why, and mention specific, accurate Indian context where helpful (exams, bodies like BCI/ICSI/NLUs, statutes, databases such as SCC Online or Manupatra). ' +
-    '"steps": 4 or 5 concrete, practical next steps, each one sentence. "mentor": one or two sentences on how a NyayPath mentor in that category can help. ' +
+    '"steps": 4 or 5 concrete, practical next steps, each one sentence. "mentor": one or two sentences on how a Legiloom Academia mentor in that category can help. ' +
     'Be warm, specific and confident but honest. Do not give legal advice on a specific case, do not promise results, no markdown, no emojis. Write plainly, like an experienced mentor talking to a student: short sentences, concrete facts, no filler. Do not praise the question, do not use buzzwords such as journey, navigate, landscape, unlock, leverage, empower, seamless or holistic, and do not use em dashes. If the question is unrelated to law careers or education, use "counsel" and gently steer back.';
   async function ask(m, q) {
     const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 15000);

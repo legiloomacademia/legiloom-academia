@@ -3,9 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>NyayPath · Talk to a law career mentor</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 36 36%22%3E%3Ccircle cx=%2218%22 cy=%2218%22 r=%2217%22 fill=%22%230B6CAD%22/%3E%3C/svg%3E">
-<meta name="description" content="Book a one-on-one session with a law career mentor, get free research paper guidance, and check your paper for plagiarism and AI content.">
+<title>Legiloom Academia · Every aspiration deserves a direction</title>
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="description" content="Legiloom Academia: every aspiration deserves a direction. Book a one-on-one session with a law career mentor, get free research paper guidance, and check your paper for plagiarism and AI content.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -108,6 +109,9 @@ button:disabled,input:disabled,select:disabled{cursor:not-allowed}a:hover{color:
 .skip:focus{top:12px}
 .m-open{all:unset;cursor:pointer;display:flex;align-items:center;min-height:44px;width:100%}
 .m-open:focus-visible{outline:3px solid #0B6CAD;outline-offset:2px;border-radius:6px}
+.brand-logo{display:block;flex:none;object-fit:contain}
+.brand-text{display:flex;flex-direction:column;line-height:1.15;min-width:0}
+.brand-tag{font-size:13px;font-weight:600;color:var(--soft);margin-top:2px}
 .chathead{padding:10px 12px;border-bottom:1px solid #E6F3FC;font-weight:800;font-size:14px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 8px}
 .chatnote{font-weight:600;color:var(--mut);font-size:12px;white-space:nowrap}
 .tips{margin:0;padding-left:18px;font-size:13px;line-height:1.55;display:flex;flex-direction:column;gap:2px}
@@ -241,8 +245,8 @@ body.noscroll{overflow:hidden}
 <header style="position:relative;z-index:2;background:#FFFFFF;border-bottom:1px solid #E6F3FC;">
   <div class="wrap" style="padding-top:14px;padding-bottom:14px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
     <a href="#top" style="display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink);">
-      <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="17" fill="#0B6CAD"></circle><path d="M10 22c3-7 13-7 16 0" stroke="#FFFFFF" stroke-width="2.6" fill="none" stroke-linecap="round"></path><circle cx="18" cy="13" r="4" fill="#FFFFFF"></circle></svg>
-      <span class="disp" style="font-size:22px;font-weight:800;">{{ brand }}</span>
+      <img src="/logo.png" width="43" height="40" alt="" class="brand-logo">
+      <span class="brand-text"><span class="disp" style="font-size:22px;font-weight:800;">{{ brand }}</span><span class="brand-tag">{{ tagline }}</span></span>
     </a>
     <nav aria-label="Main" style="display:flex;flex-wrap:wrap;align-items:center;gap:18px;">
       <a class="navlink" href="#research">Research &amp; Publication</a>
@@ -434,7 +438,7 @@ body.noscroll{overflow:hidden}
         </div>
         <label style="display:flex;gap:12px;align-items:flex-start;font-size:14px;line-height:1.5;color:var(--ink2);cursor:pointer;">
           <input type="checkbox" v-model="rs.agree" style="width:20px;height:20px;margin-top:2px;accent-color:#0B6CAD;flex:0 0 auto;" data-t="rs-agree">
-          <span><b>Disclaimer &amp; agreement:</b> I confirm I am the author (or have the author's permission) and I agree to NyayPath reviewing this paper only to prepare my report. I understand the similarity and AI-content scores are indicators to help me improve my paper, not a legal certificate, and that the result is shared within 48 hours of successful payment.</span>
+          <span><b>Disclaimer &amp; agreement:</b> I confirm I am the author (or have the author's permission) and I agree to Legiloom Academia reviewing this paper only to prepare my report. I understand the similarity and AI-content scores are indicators to help me improve my paper, not a legal certificate, and that the result is shared within 48 hours of successful payment.</span>
         </label>
         <div class="grid2" style="align-items:end;">
           <label class="fld">Quick check: {{ chal.rs ? chal.rs.q : 'loading…' }}<input type="text" inputmode="numeric" v-model="chalAns.rs" autocomplete="off" data-t="rs-chal"><small>This stops spam submissions.</small></label>
@@ -611,7 +615,7 @@ body.noscroll{overflow:hidden}
         <div style="display:flex;flex-direction:column;gap:14px;border-top:1.5px dashed var(--line2);padding-top:18px;">
           <label style="display:flex;gap:12px;align-items:flex-start;font-size:14px;line-height:1.5;color:var(--ink2);cursor:pointer;">
             <input type="checkbox" v-model="agree" style="width:20px;height:20px;margin-top:2px;accent-color:#0B6CAD;flex:0 0 auto;" data-t="agree">
-            <span>I agree my details are used only to run this session and are never sold or shared. My phone number and my mentor's stay private: we talk through NyayPath chat and a Zoom meeting shared only on my booking page, so neither of us sees the other's number.</span>
+            <span>I agree my details are used only to run this session and are never sold or shared. My phone number and my mentor's stay private: we talk through Legiloom Academia chat and a Zoom meeting shared only on my booking page, so neither of us sees the other's number.</span>
           </label>
           <p v-if="bookErr" class="err">{{ bookErr }}</p>
           <div style="display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;">
@@ -756,7 +760,7 @@ body.noscroll{overflow:hidden}
 
 <footer style="background:var(--ink);color:#DCEAF4;">
   <div class="wrap" style="padding-top:34px;padding-bottom:34px;display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;font-size:14px;">
-    <span class="disp" style="font-size:20px;font-weight:800;color:#FFFFFF;">{{ brand }}</span>
+    <span style="display:flex;align-items:center;gap:10px;"><img src="/logo-light.png" width="39" height="36" alt="" class="brand-logo"><span class="brand-text"><span class="disp" style="font-size:20px;font-weight:800;color:#FFFFFF;">{{ brand }}</span><span class="brand-tag" style="color:#DCEAF4;">{{ tagline }}</span></span></span>
     <span>Helpline: {{ helpline }}</span>
     <span>Your details and papers are never sold or shared.</span>
     <a href="#/admin" style="color:#8FB3CC;">Admin</a>
@@ -769,7 +773,7 @@ body.noscroll{overflow:hidden}
   <header style="background:#FFFFFF;border-bottom:1px solid #E6F3FC;">
     <div class="wrap" style="padding-top:14px;padding-bottom:14px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
       <a href="#top" style="display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink);">
-        <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="17" fill="#0B6CAD"></circle><path d="M10 22c3-7 13-7 16 0" stroke="#FFFFFF" stroke-width="2.6" fill="none" stroke-linecap="round"></path><circle cx="18" cy="13" r="4" fill="#FFFFFF"></circle></svg>
+        <img src="/logo.png" width="39" height="36" alt="" class="brand-logo">
         <span class="disp" style="font-size:20px;font-weight:800;">Mentor portal</span>
       </a>
       <div v-if="mtoken" style="display:flex;align-items:center;gap:10px;font-size:14px;color:var(--soft);flex-wrap:wrap;">
@@ -783,7 +787,7 @@ body.noscroll{overflow:hidden}
   <main v-if="!mtoken" class="login">
     <div class="card" style="padding:28px;display:flex;flex-direction:column;gap:16px;">
       <h1 class="disp" style="margin:0;font-size:28px;font-weight:800;">Mentor login</h1>
-      <p style="margin:0;font-size:15px;color:var(--soft);">We'll send a one-time code to your WhatsApp. No password to remember. Mentor accounts are created by the NyayPath admin.</p>
+      <p style="margin:0;font-size:15px;color:var(--soft);">We'll send a one-time code to your WhatsApp. No password to remember. Mentor accounts are created by the Legiloom Academia admin.</p>
       <label v-if="mAccounts.length" class="fld">Demo: log in as
         <select v-model="mPhone"><option value="">Choose a mentor…</option><option v-for="a in mAccounts" :value="a.phone">{{ a.name }} ({{ a.phone }})</option></select>
       </label>
@@ -862,7 +866,7 @@ body.noscroll{overflow:hidden}
             <b>Confirmed. The student was notified on WhatsApp and email.</b>
             <span style="font-size:14px;">Create a Zoom meeting for this session and paste the link here. Only this student will see it.</span>
             <ul class="tips" data-t="m-link-tips">
-              <li>Use the NyayPath Zoom account, not your personal one.</li>
+              <li>Use the Legiloom Academia Zoom account, not your personal one.</li>
               <li>Create a new meeting for each booking, not your Personal Meeting ID.</li>
               <li>Turn on the passcode and waiting room, and join with your first name.</li>
               <li>Free Zoom ends meetings at 40 minutes.</li>
@@ -937,7 +941,7 @@ body.noscroll{overflow:hidden}
 <div v-if="screen==='admin'" class="app-bg sm">
   <header class="a-head">
     <div class="a-head-in">
-      <span class="disp a-brand">{{ brand }} · {{ me.owner ? 'Admin' : 'Team console' }}</span>
+      <span style="display:flex;align-items:center;gap:8px;min-width:0;"><img src="/logo-light.png" width="32" height="30" alt="" class="brand-logo"><span class="disp a-brand"><span class="hide-sm">{{ brand }} · </span>{{ me.owner ? 'Admin' : 'Team console' }}</span></span>
       <div v-if="atoken" class="a-head-actions">
         <span class="hide-sm" style="font-size:13px;color:#CFE2EF;">{{ me.name }}{{ me.owner ? ' (owner)' : me.kind==='mentor' ? ' (mentor)' : ' (team)' }}</span>
         <button v-if="me.owner" type="button" class="hbtn" @click="aReset">{{ resetArmed ? 'Tap again to reset' : (isMobile ? 'Reset data' : 'Reset demo data') }}</button>
@@ -1378,7 +1382,8 @@ body.noscroll{overflow:hidden}
 <script type="module">
 import { createCore, PATHS, HOURS, slotLabel } from './core.mjs';
 
-const BRAND = 'NyayPath';
+const BRAND = 'Legiloom Academia';
+const TAGLINE = 'Every aspiration deserves a direction';
 const HELPLINE = '+91 90000 12345 (test number)';
 
 // ---------- API: live server when deployed, in-browser core otherwise ----------
@@ -1441,7 +1446,7 @@ function blankRs() { return { open: false, name: '', phone: '', email: '', colle
 const app = Vue.createApp({
   data() {
     return {
-      brand: BRAND, helpline: HELPLINE, mode: 'local', aiOn: false, screen: 'main', toast: '', failPay: false, isMobile: false,
+      brand: BRAND, tagline: TAGLINE, helpline: HELPLINE, mode: 'local', aiOn: false, screen: 'main', toast: '', failPay: false, isMobile: false,
       paths: PATHS, mentors: [], fees: { session: 30, check: 149, remove: 499 }, showPaths: false, cat: 'research',
       query: '', aiErr: '', thinking: false, ai: null, interest: { price: '₹199', email: '', phone: '', note: '' }, interestSent: false, interestErr: '',
       chal: {}, chalAns: { rs: '', oth: '', int: '' }, hp: '',
@@ -1456,7 +1461,7 @@ const app = Vue.createApp({
       sel: null, days: [], dayIdx: 0, slot: null, agree: false, step: 'form', bookErr: '', last: null, paper: null,
       f: blankForm(), lastPhone: '',
       track: { id: '', phone: '', res: null, err: '', chat: '', fbRating: 0, fbText: '', fbHeld: 'yes' },
-      howSteps: [['Ask or pick a path', 'Type your doubt for the AI guide, or go straight to a career path.'], ['Book in two minutes', 'Research guidance is free. Other sessions are free with a small ₹30 booking fee that keeps spam away.'], ['Talk privately', 'Chat and video-call on NyayPath. Neither you nor your mentor sees the other\'s number.'], ['Grow with feedback', 'Rate your session so we keep quality high.']],
+      howSteps: [['Ask or pick a path', 'Type your doubt for the AI guide, or go straight to a career path.'], ['Book in two minutes', 'Research guidance is free. Other sessions are free with a small ₹30 booking fee that keeps spam away.'], ['Talk privately', 'Chat and video-call on Legiloom Academia. Neither you nor your mentor sees the other\'s number.'], ['Grow with feedback', 'Rate your session so we keep quality high.']],
       reviews: [['★★★★★', 'I was switching between judiciary and litigation every week. One call and I had a plan for the next six months.', '4th year, Pune'], ['★★★★★', 'My research mentor helped me narrow my topic and pick the right journal. The plagiarism report came back in a day.', 'LLM, Mumbai'], ['★★★★', 'The AI guide pointed me to a CLAT mentor who fixed my mock-test strategy. Clear, practical advice.', 'CLAT aspirant, Nagpur']],
       maxMB: 4,
       // mentor
