@@ -65,6 +65,15 @@ test('showcase data: every guide example shows its feature and the actions work'
   await rs.locator('button', { hasText: 'now' }).click(); await page.waitForTimeout(900);
   check('paying again moves RS-2002 to received', (await api('POST', '/api/research/lookup', { id: 'RS-2002', phone: PHONE })).data.submission.status === 'received');
 
+  // A wrong mobile shows the error and hides the earlier result (the Check status button used to fail silently)
+  await track(page, 'BK-2004', '9800000002');
+  await page.fill('[data-t="trk-phone"]', PHONE);
+  await page.click('#track button:has-text("Check status")'); await page.waitForTimeout(1200);
+  check('wrong mobile: "No booking found" is shown', (await page.locator('#track .err').allInnerTexts()).join(' ').includes('No booking found'));
+  check('wrong mobile: the earlier result is hidden', (await page.locator('[data-t="trk-res"]').count()) === 0);
+  await page.fill('[data-t="trk-id"]', 'BK-9999'); await page.click('#track button:has-text("Check status")'); await page.waitForTimeout(1200);
+  check('unknown booking ID: "No booking found" is shown', (await page.locator('#track .err').allInnerTexts()).join(' ').includes('No booking found'));
+
   // Mentor side: Meera sees BK-2004 waiting and BK-2001 with its link
   await mentorLoginUI(page, 'Meera');
   const portal = await page.locator('main').innerText();
@@ -76,5 +85,6 @@ test('showcase data: every guide example shows its feature and the actions work'
   const back = await Promise.all([['BK-2001', PHONE], ['BK-2002', PHONE], ['BK-2003', PHONE], ['BK-2004', '9800000002']].map(([id, phone]) => api('POST', '/api/bookings/lookup', { id, phone })));
   check('after reset: BK-2001..2004 are confirmed, done (no feedback), repick, await', back.map(b => b.data.booking.status + (b.data.booking.feedback ? '+fb' : '')).join(',') === 'confirmed,done,repick,await', back.map(b => b.data.booking?.status));
   check('after reset: RS-2002 payment is failed again', (await api('POST', '/api/research/lookup', { id: 'RS-2002', phone: PHONE })).data.submission.pay === 'failed');
-  check('no page errors', errs.length === 0, errs);
+  const real = errs.filter(e => !/status of 404/.test(e)); // the wrong-mobile lookups above answer 404 on purpose
+  check('no page errors', real.length === 0, real);
 });

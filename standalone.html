@@ -558,7 +558,7 @@ body.noscroll{overflow:hidden}
       <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
         <div style="display:flex;gap:14px;align-items:center;">
           <div aria-hidden="true" class="disp" style="width:56px;height:56px;border-radius:50%;background:#DFF1FC;color:#0B5A91;display:flex;align-items:center;justify-content:center;font-size:21px;font-weight:800;">{{ initials(sel.name) }}</div>
-          <div><div style="font-size:13px;color:var(--mut);font-weight:700;">Booking a free session with</div><div class="disp" style="font-size:22px;font-weight:800;">{{ sel.name }}</div></div>
+          <div><div style="font-size:13px;color:var(--mut);font-weight:700;">{{ sel.cat==='research' ? 'Booking a free session with' : 'Booking a session with' }}</div><div class="disp" style="font-size:22px;font-weight:800;">{{ sel.name }}</div></div>
         </div>
         <button type="button" class="btn-ghost" @click="backToList">← Choose another mentor</button>
       </div>
@@ -661,7 +661,7 @@ body.noscroll{overflow:hidden}
         <label class="fld">Booking ID<input type="text" v-model="track.id" placeholder="BK-1043" autocomplete="off" data-t="trk-id"></label>
         <label class="fld">Mobile<input type="tel" v-model="track.phone" inputmode="numeric" placeholder="98765 43210" autocomplete="off" data-t="trk-phone"></label>
       </div>
-      <div><button type="button" class="btn" @click="lookup">Check status</button></div>
+      <div><button type="button" class="btn" @click="lookup()">Check status</button></div>
       <p v-if="track.err" class="err">{{ track.err }}</p>
       <div v-if="track.res" class="pop" style="background:var(--bg2);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px;" data-t="trk-res">
         <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;"><b class="disp" style="font-size:20px;">{{ track.res.id }}</b><span :class="studentStatus(track.res)[1]">{{ studentStatus(track.res)[0] }}</span></div>
