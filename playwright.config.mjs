@@ -1,4 +1,4 @@
-// Playwright test suite for the NyayPath demo.
+// Playwright test suite for the Legiloom Academia demo.
 // Runs against a local Wrangler server (started automatically) with a local D1 database.
 // The tests reset the demo data, so they never run against the live site.
 import { defineConfig, devices } from '@playwright/test';

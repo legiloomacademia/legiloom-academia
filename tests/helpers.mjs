@@ -1,4 +1,4 @@
-// Shared helpers for the NyayPath Playwright suite.
+// Shared helpers for the Legiloom Academia Playwright suite.
 import { expect } from '@playwright/test';
 
 export const BASE = `http://127.0.0.1:${process.env.PORT || 8788}`;
