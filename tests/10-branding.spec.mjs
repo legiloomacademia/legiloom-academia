@@ -29,6 +29,9 @@ test('name, tagline and logo everywhere; no old name', async ({ page, request, i
     check(`${path} is served as an image`, r.ok() && /image\/png/.test(r.headers()['content-type'] || ''), r.status());
   }
   check('favicon points to the logo icon', (await page.getAttribute('link[rel="icon"]', 'href')) === '/favicon.png');
+  const hero = await page.evaluate(() => { const i = document.querySelector('.hero-card .hc-photo'); return { loaded: !!(i && i.complete && i.naturalWidth > 0), chips: [...document.querySelectorAll('.hc-chips li')].map(l => l.textContent.trim()), bubble: (document.querySelector('.hc-bubble') || {}).textContent }; });
+  check('hero mentor photo loads', hero.loaded, hero);
+  check('hero shows the three feature chips and the mentor bubble', hero.chips.length === 3 && /Hi! I'm your mentor/.test(hero.bubble || ''), hero);
   await noOldName('student site');
 
   await page.goto('/#/mentor'); await page.waitForSelector('button.row');
