@@ -60,6 +60,33 @@ npx wrangler pages dev public --d1=DB
 
 Then open http://127.0.0.1:8788. If you open `public/index.html` without the server, or use `standalone.html`, it runs in **Demo** mode: the same features, with data kept in that browser only and no Gemini.
 
+## Automated tests (Playwright)
+
+The `tests/` folder holds a Playwright suite that checks the whole demo the way a person would use it. Run it on your own computer:
+
+```bash
+npm install
+npx playwright install chromium   # first time only
+npm test                          # runs everything (about 4 minutes)
+npm run test:report               # opens the HTML report
+```
+
+Playwright starts a local server by itself (`wrangler pages dev` with a local database). The tests reset the demo data, so they only run locally. They never touch the live site.
+
+| Spec | What it checks |
+|---|---|
+| `01-api` | Backend rules: paths, AI guide fallback, research desk, payments and retry, team permissions, mentor registry, declines and auto-pause, chat masking, Zoom link, feedback, verification, payouts, settings |
+| `02-zoom-link` | Only `https://` Zoom links are accepted; lookalikes, Meet and http are refused; links can be removed |
+| `03-walkthrough` | The full journey in the browser on desktop and phone: student, mentor, admin owner, team member |
+| `04-live-chat` | Two windows chatting: messages arrive without reload, unread badges, masking, the Zoom button appearing and going away |
+| `05-keyboard-motion` | Skip link, dialogs (Escape, focus), pointer cursor, hero animation stops |
+| `06-accessibility` | axe-core scan (WCAG 2.2 AA) of every screen, desktop and phone |
+| `07-phone-layout` | At 390px and 360px: no sideways scroll, nothing off-screen, readable text, tap targets |
+
+Useful options: `npm run test:desktop`, `npm run test:phone`, `npx playwright test tests/04-live-chat.spec.mjs`, `npx playwright test --ui`. A failed check is listed by name in the report, with a screenshot and a trace.
+
+If your `.dev.vars` sets a different admin login, run with `ADMIN_EMAIL=... ADMIN_PASSWORD=... npm test`. With a Gemini key in `.dev.vars`, the AI answers vary, so the guide checks may need a rerun.
+
 ## Files
 
 - `public/index.html`: the whole app (Vue 3, no build step)

@@ -423,8 +423,8 @@ body.noscroll{overflow:hidden}
           <label :class="['svc', rs.service==='remove'?'on':'']"><input type="radio" value="remove" v-model="rs.service"><span><b>Check + help removing plagiarism / AI content · ₹{{ fees.remove }}</b><br><span style="font-size:13px;color:var(--soft);">Everything above, plus a reviewer marks the flagged parts and suggests how to rewrite and cite them.</span></span></label>
         </div>
         <div class="file-drop">
-          <div><b style="font-size:14px;">Upload your paper *</b><br><span style="font-size:13px;color:var(--mut);">PDF, DOC or DOCX · up to {{ maxMB }} MB</span></div>
-          <input type="file" accept=".pdf,.doc,.docx" @change="pickFile($event,'rs')" data-t="rs-file">
+          <div><b id="rs-file-label" style="font-size:14px;">Upload your paper *</b><br><span style="font-size:13px;color:var(--mut);">PDF, DOC or DOCX · up to {{ maxMB }} MB</span></div>
+          <input type="file" accept=".pdf,.doc,.docx" @change="pickFile($event,'rs')" data-t="rs-file" aria-labelledby="rs-file-label">
           <span v-if="rs.file" class="tag t-ok">{{ rs.file.name }} · {{ kb(rs.file.size) }}</span>
         </div>
         <label class="fld">Anything the reviewer should know?<textarea v-model="rs.notes" placeholder="Optional: journal you are targeting, citation style, deadline"></textarea></label>
@@ -580,7 +580,7 @@ body.noscroll{overflow:hidden}
             <p style="margin:0;font-size:14px;color:var(--mut);">Slots open from 24 hours after now, because your mentor confirms within 24 hours. Times are in IST.</p>
             <p v-if="!days.length" style="margin:0;color:var(--mut);">Loading slots…</p>
             <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;">
-              <button v-for="(d,i) in days" type="button" :class="['chip', dayIdx===i?'on':'']" @click="dayIdx=i;slot=null"><span style="display:block;font-size:12px;font-weight:700;opacity:.8;">{{ i===0 ? 'Tomorrow' : d.dow }}</span>{{ d.label }}</button>
+              <button v-for="(d,i) in days" type="button" :class="['chip', dayIdx===i?'on':'']" @click="dayIdx=i;slot=null"><span style="display:block;font-size:12px;font-weight:700;">{{ i===0 ? 'Tomorrow' : d.dow }}</span>{{ d.label }}</button>
             </div>
             <div v-if="days[dayIdx]" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;">
               <button v-for="s in days[dayIdx].slots" type="button" :class="['chip', slot===s.key?'on':'']" :disabled="s.state!=='open'" :aria-label="s.label + (s.state!=='open' ? ' unavailable' : '')" :title="slotTitle(s.state)" @click="slot=s.key">{{ s.label }}</button>
@@ -601,8 +601,8 @@ body.noscroll{overflow:hidden}
             <label class="fld">Your doubt in brief<textarea v-model="f.doubt" placeholder="What do you want to walk away knowing?"></textarea></label>
             <label class="fld">Current challenges or a specific topic<textarea v-model="f.challenge" placeholder="e.g. can't decide which state judiciary to target"></textarea></label>
             <div v-if="sel.cat==='research'" class="file-drop">
-              <div><b style="font-size:14px;">Attach your paper for review (optional)</b><br><span style="font-size:13px;color:var(--mut);">PDF, DOC or DOCX · up to {{ maxMB }} MB · only your mentor sees it</span></div>
-              <input type="file" accept=".pdf,.doc,.docx" @change="pickFile($event,'paper')" data-t="paper-file">
+              <div><b id="paper-file-label" style="font-size:14px;">Attach your paper for review (optional)</b><br><span style="font-size:13px;color:var(--mut);">PDF, DOC or DOCX · up to {{ maxMB }} MB · only your mentor sees it</span></div>
+              <input type="file" accept=".pdf,.doc,.docx" @change="pickFile($event,'paper')" data-t="paper-file" aria-labelledby="paper-file-label">
               <span v-if="paper" class="tag t-ok">{{ paper.name }} · {{ kb(paper.size) }}</span>
             </div>
           </div>
@@ -1274,7 +1274,7 @@ body.noscroll{overflow:hidden}
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" ref="modalBox">
       <div class="modal-head">
         <button v-if="isMobile" type="button" class="sheet-back" @click="closeModal">← Back</button>
-        <b class="disp" id="modal-title" style="font-size:19px;">{{ modalTitle }}</b>
+        <h2 class="disp" id="modal-title" style="font-size:19px;margin:0;font-weight:800;">{{ modalTitle }}</h2>
         <button v-if="!isMobile" type="button" class="btn-ghost" @click="closeModal" aria-label="Close">Close</button><span v-else style="width:60px;"></span>
       </div>
       <div class="modal-body">
@@ -1308,7 +1308,7 @@ body.noscroll{overflow:hidden}
                 <label class="fld">AI-content indicator (%)<input type="number" min="0" max="100" v-model.number="rf.ai" data-t="rf-ai"></label>
               </div>
               <label class="fld">Summary for the student<textarea v-model="rf.summary" placeholder="What was found, what to fix, and whether it is ready to submit" data-t="rf-summary"></textarea></label>
-              <div class="file-drop"><div><b style="font-size:14px;">Full report (optional)</b><br><span style="font-size:13px;color:var(--mut);">PDF, DOC or DOCX</span></div><input type="file" accept=".pdf,.doc,.docx" @change="pickFile($event,'report')"><span v-if="rf.report" class="tag t-ok">{{ rf.report.name }}</span></div>
+              <div class="file-drop"><div><b id="report-file-label" style="font-size:14px;">Full report (optional)</b><br><span style="font-size:13px;color:var(--mut);">PDF, DOC or DOCX</span></div><input type="file" accept=".pdf,.doc,.docx" @change="pickFile($event,'report')" aria-labelledby="report-file-label"><span v-if="rf.report" class="tag t-ok">{{ rf.report.name }}</span></div>
               <div class="a-actions"><button type="button" class="btn" @click="rsAct('result',{plag:rf.plag,ai:rf.ai,summary:rf.summary,report:rf.report})" data-t="rf-save">Save result &amp; notify student</button></div>
               <div v-if="rsCur.result && rsCur.result.report"><button type="button" class="btn-ghost" @click="download('admin', rsCur.result.report.id)">Download current report</button></div>
             </div>
