@@ -805,7 +805,8 @@ body.noscroll{overflow:hidden}
       <div v-if="mDeclines && mDeclines.count>0" :class="['warnbar', mDeclines.level==='warning'?'w1':'w3']" data-t="m-warn">
         <b style="font-size:20px;line-height:1;">!</b>
         <span v-if="mDeclines.level==='warning'"><b>Warning {{ mDeclines.count }} of {{ mDeclines.limit }}:</b> you've declined {{ mDeclines.count }} session{{ mDeclines.count>1?'s':'' }} this month. Please keep your availability up to date so students aren't let down.</span>
-        <span v-else><b>Final warning ({{ mDeclines.count }} of {{ mDeclines.limit }}):</b> one more decline this month will pause your account automatically and the admin will review your access. Update your availability instead of declining.</span>
+        <span v-else-if="mDeclines.level==='final'"><b>Final warning ({{ mDeclines.count }} of {{ mDeclines.limit }}):</b> <template v-if="mDeclines.autoPause">one more decline this month will pause your account automatically and the admin will review your access.</template><template v-else>one more decline this month alerts the admin, who may pause your access.</template> Update your availability instead of declining.</span>
+        <span v-else><b>Over the limit:</b> you've declined {{ mDeclines.count }} sessions this month (the limit is {{ mDeclines.limit }}). The admin has been alerted and may pause your access. Update your availability instead of declining.</span>
       </div>
       <div role="group" aria-label="Mentor sections" style="display:flex;flex-wrap:wrap;gap:8px;">
         <button type="button" :aria-pressed="mTab==='req'" :class="['chip', mTab==='req'?'on':'']" style="padding:8px 14px;" @click="mTab='req'">Session requests</button>
@@ -1392,7 +1393,7 @@ function localStore() {
     async put(t, id, o) { (mem[t] = mem[t] || {})[id] = cp(o); save(); },
     async putMany(rows) { rows.forEach(r => { (mem[r[0]] = mem[r[0]] || {})[r[1]] = cp(r[2]); }); save(); },
     async add(t, id, o) { load(); if ((mem[t] || {})[id]) return false; (mem[t] = mem[t] || {})[id] = cp(o); save(); return true; },
-    async del(t, id) { if (mem[t]) { delete mem[t][id]; save(); } }, async clear() { mem = {}; save(); } };
+    async del(t, id) { if (mem[t]) { delete mem[t][id]; save(); } }, async clear() { mem = {}; save(); }, async replaceAll(rows) { const next = {}; rows.forEach(r => { (next[r[0]] = next[r[0]] || {})[r[1]] = cp(r[2]); }); mem = next; save(); } };
 }
 async function detect() {
   try {

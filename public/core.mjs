@@ -188,7 +188,7 @@ const SEED_RESEARCH = [
   ['Shreya Kulkarni', '9890567342', 'Symbiosis Law School, Pune', 'Climate litigation and Article 21: a comparative study', 'Dissertation chapter', 'check', 'received', 8, null, null],
   ['Imran Shaikh', '9763890124', 'Siddharth College of Law, Mumbai', 'Bail jurisprudence after Satender Kumar Antil', 'Journal article', 'check', 'received', 51, null, null]
 ];
-const SEED_VERSION = 4;   // bump when the sample data changes: the site reloads it once on next start
+const SEED_VERSION = 5;   // bump when the sample data changes: the site reloads it once on next start
 const DEMAND_BASE = { corporate: { count: 15, price: '₹299' } };
 
 function seedAll(now) {
@@ -295,8 +295,9 @@ export function createCore(opts) {
   }
   async function settings() { return Object.assign({}, DEFAULT_SETTINGS, (await store.get('meta', 'settings')) || {}); }
 
+  // Builds the sample data, then swaps it in as one step (a single D1 transaction), so a request that
+  // arrives during a reset sees either the old data or the new data, never an empty database it would reseed.
   async function seed() {
-    await store.clear();
     const t = now();
     const S = seedAll(t);
     const rows = [];
@@ -330,9 +331,16 @@ export function createCore(opts) {
     rows.push(['meta', 'rseq', { n: 1000 + SEED_RESEARCH.length }]);
     rows.push(['meta', 'settings', Object.assign({}, DEFAULT_SETTINGS)]);
     rows.push(['meta', 'seed', { at: t, v: SEED_VERSION }]);
-    await store.putMany(rows);
+    if (store.replaceAll) await store.replaceAll(rows);
+    else { await store.clear(); await store.putMany(rows); }
   }
-  async function ensureSeed() { const m = await store.get('meta', 'seed'); if (!m || (m.v || 1) < SEED_VERSION) await seed(); }
+  let seeding = null; // one seed at a time per server instance
+  async function ensureSeed() {
+    const m = await store.get('meta', 'seed');
+    if (m && (m.v || 1) >= SEED_VERSION) return;
+    if (!seeding) seeding = seed().finally(() => { seeding = null; });
+    await seeding;
+  }
   async function audit(who, text) { const t = now(); await store.put('audit', 'a' + t + rnd(3), { at: t, who, text }); }
   async function limit(key, max, windowMs) {
     const t = now(); const id = key + ':' + Math.floor(t / windowMs);
@@ -615,7 +623,7 @@ export function createCore(opts) {
     if (p0 === 'mentor') {
       const a = await actor(token); if (!a || a.kind !== 'mentor') return err(401, 'Please log in again.');
       const m = a.mentor; const sets = await settings();
-      const declines = async () => { const n = (await declinesThisMonth(m.id, m)).length; return { count: n, limit: sets.declineLimit, level: n === 0 ? 'none' : n < sets.declineLimit ? 'warning' : n === sets.declineLimit ? 'final' : 'over' }; };
+      const declines = async () => { const n = (await declinesThisMonth(m.id, m)).length; return { count: n, limit: sets.declineLimit, autoPause: sets.autoPause !== false, level: n === 0 ? 'none' : n < sets.declineLimit ? 'warning' : n === sets.declineLimit ? 'final' : 'over' }; };
       if (p1 === 'me' && method === 'GET') {
         const fb = {}; (await store.all('feedback')).forEach(f => { fb[f.bookingId] = f; });
         const mine = (await bookings()).filter(b => b.mentorId === m.id && (b.pay === 'paid' || b.pay === 'manual' || b.pay === 'free') && b.status !== 'cancelled');
@@ -808,7 +816,7 @@ export function createCore(opts) {
 
       // ----- owner-only: mentors, team, settings, reset -----
       if (['mentors', 'team', 'settings', 'reset'].includes(p1) && !a.owner) return err(403, 'Only the owner admin can do this.');
-      if (p1 === 'reset' && method === 'POST') { await seed(); const tok = await newSession('owner', ADMIN_EMAIL, 12); await audit('admin', 'demo data reset'); return ok({ token: tok }); }
+      if (p1 === 'reset' && method === 'POST') { if (!seeding) seeding = seed().finally(() => { seeding = null; }); await seeding; const tok = await newSession('owner', ADMIN_EMAIL, 12); await audit('admin', 'demo data reset'); return ok({ token: tok }); }
       if (p1 === 'settings' && method === 'PUT') {
         const v = { basePrice: num(body.basePrice, 0, 100000), sessionFee: num(body.sessionFee, 0, 10000), checkFee: num(body.checkFee, 0, 100000), removeFee: num(body.removeFee, 0, 100000), declineLimit: num(body.declineLimit, 1, 20) };
         for (const k in v) if (v[k] === null) return err(400, 'Check the value for ' + ({ basePrice: 'base price per session', sessionFee: 'booking fee', checkFee: 'plagiarism check fee', removeFee: 'removal help fee', declineLimit: 'decline limit' })[k] + '.');
