@@ -94,11 +94,13 @@ button:disabled,input:disabled,select:disabled{cursor:not-allowed}a:hover{color:
 .steps{display:flex;gap:6px;flex-wrap:wrap}.steps span{font-size:12px;font-weight:800;border-radius:999px;padding:5px 10px;background:#EEF3F7;color:var(--mut)}.steps span.on{background:#0B6CAD;color:#fff}.steps span.done{background:#DCFCE7;color:#166534}
 .ai-steps{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:8px;font-size:16px;line-height:1.55;color:var(--ink2)}
 .chatbox{border:1.5px solid var(--line);border-radius:16px;background:#fff;display:flex;flex-direction:column;max-height:360px}
+.chatlog:focus-visible{outline:3px solid #0B6CAD;outline-offset:-3px}
 .chatlog{overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px;min-height:80px}
 .msg{max-width:82%;padding:9px 12px;border-radius:14px;font-size:14px;line-height:1.45}
 .msg.me{align-self:flex-end;background:#0B6CAD;color:#fff;border-bottom-right-radius:4px}
 .msg.them{align-self:flex-start;background:#EEF5FB;color:var(--ink);border-bottom-left-radius:4px}
-.msg small{display:block;font-size:11px;opacity:.75;margin-top:3px}
+.msg small{display:block;font-size:12px;margin-top:3px;color:var(--mut)}
+.msg.me small{color:#FFFFFF}
 .live-dot{display:inline-flex;align-items:center;gap:5px;margin-left:8px;font:800 12px 'Nunito',sans-serif;color:#047857}
 .live-dot::before{content:"";width:8px;height:8px;border-radius:50%;background:#047857}
 .unread{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#DC2626;color:#fff;font:800 12px 'Nunito',sans-serif;margin-left:6px}
@@ -689,7 +691,7 @@ body.noscroll{overflow:hidden}
           </div>
           <div class="chatbox">
             <div class="chathead"><label for="chat-student">Chat with {{ track.res.mentor }}<span class="live-dot" v-if="!['none','cancelled'].includes(track.res.status)" data-t="trk-live" title="New messages appear automatically">Live</span></label><span class="chatnote">Numbers &amp; emails are hidden automatically</span></div>
-            <div class="chatlog" ref="studentLog">
+            <div class="chatlog" ref="studentLog" tabindex="0" role="log" aria-label="Chat messages">
               <p v-if="!track.res.messages.length" style="margin:0;color:var(--mut);font-size:14px;">No messages yet. Say hello or share what you'd like to cover.</p>
               <div v-for="m in track.res.messages" :class="['msg', m.from==='student'?'me':'them']">{{ m.text }}<small>{{ m.from==='student'?'You':'Mentor' }} · {{ m.at }}</small></div>
             </div>
@@ -885,7 +887,7 @@ body.noscroll{overflow:hidden}
           </div>
           <div v-if="['confirmed','done','repick','await'].includes(mCur.status)" class="chatbox">
             <div class="chathead"><label for="chat-mentor">Chat with {{ mCur.student }}<span class="live-dot" data-t="m-live" title="New messages appear automatically">Live</span></label><span class="chatnote">Numbers &amp; emails are hidden automatically</span></div>
-            <div class="chatlog" ref="mentorLog">
+            <div class="chatlog" ref="mentorLog" tabindex="0" role="log" aria-label="Chat messages">
               <p v-if="!mCur.messages.length" style="margin:0;color:var(--mut);font-size:14px;">No messages yet.</p>
               <div v-for="m in mCur.messages" :class="['msg', m.from==='mentor'?'me':'them']">{{ m.text }}<small>{{ m.from==='mentor'?'You':'Student' }} · {{ m.at }}</small></div>
             </div>

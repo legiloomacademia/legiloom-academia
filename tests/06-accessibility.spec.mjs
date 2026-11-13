@@ -2,7 +2,7 @@
 // Runs in both projects (desktop and phone).
 import { test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { check, resetData, mentorToken } from './helpers.mjs';
+import { api, check, resetData, mentorToken, firstOpenSlot } from './helpers.mjs';
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
 
@@ -22,12 +22,27 @@ test('no accessibility violations on any screen', async ({ page, isMobile }) => 
   await page.goto('/#ask'); await scan('AI guide');
   await page.goto('/#research'); await scan('research');
   await page.goto('/#track'); await scan('track');
+  // A booking with a long chat history: the student's own bubbles, timestamps and a scrollable log.
+  {
+    const phone = '98' + String(Date.now()).slice(-8);
+    const bk = (await api('POST', '/api/bookings', { mentorId: 'm1', slot: await firstOpenSlot('m1'), agree: true, name: 'A11y Chat Student', phone })).data.booking;
+    await api('POST', '/api/mentor/bookings/' + bk.id + '/action', { action: 'accept' }, mt);
+    for (let i = 1; i <= 8; i++) {
+      await api('POST', '/api/bookings/' + bk.id + '/msg', { phone, text: 'Student message number ' + i + ' about my preparation plan.' });
+      await api('POST', '/api/mentor/bookings/' + bk.id + '/msg', { text: 'Mentor reply number ' + i + '. Let us go through it in the session.' }, mt);
+    }
+    await page.goto('/#track'); await page.waitForTimeout(600);
+    await page.fill('[data-t="trk-id"]', bk.id); await page.fill('[data-t="trk-phone"]', phone); await page.click('#track button:has-text("Check status")');
+    await page.waitForSelector('#track .msg.me');
+    await scan('track with a long chat');
+  }
   await page.goto('/'); await page.waitForTimeout(800);
   await page.locator('#book article button:text-is("Book")').first().click(); await scan('booking form');
   await page.click('#research button:has-text("Submit my paper")'); await scan('research submission form');
 
   await page.goto('/#/mentor'); await page.waitForSelector('button.row'); await scan('mentor list');
   await page.locator('button.row').first().click(); await scan('mentor booking detail');
+  await page.locator('button.row', { hasText: 'A11y Chat Student' }).first().click(); await page.waitForSelector('#m-detail .msg.me'); await scan('mentor chat with a long history');
   await page.locator('button[aria-pressed]', { hasText: 'My availability' }).click(); await scan('mentor availability');
 
   await page.goto('/#/admin'); await page.waitForSelector('[data-tab]');
