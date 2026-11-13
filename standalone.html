@@ -1556,7 +1556,7 @@ const SEED_RESEARCH = [
   ['Shreya Kulkarni', '9890567342', 'Symbiosis Law School, Pune', 'Climate litigation and Article 21: a comparative study', 'Dissertation chapter', 'check', 'received', 8, null, null],
   ['Imran Shaikh', '9763890124', 'Siddharth College of Law, Mumbai', 'Bail jurisprudence after Satender Kumar Antil', 'Journal article', 'check', 'received', 51, null, null]
 ];
-const SEED_VERSION = 6;   // bump when the sample data changes: the site reloads it once on next start
+const SEED_VERSION = 7;   // bump when the sample data changes: the site reloads it once on next start
 const DEMAND_BASE = { corporate: { count: 15, price: '₹299' } };
 
 function seedAll(now) {
@@ -1612,6 +1612,25 @@ function seedAll(now) {
     msgs.push({ b: b.id, from: 'student', text: ['Hi! Could we also cover how to plan revision around my semester exams?', 'Thank you for accepting. Should I prepare anything before the call?', 'Hello, I have shared my draft outline on the booking. Looking forward to the session.'][k], at: now - (10 - k) * 3600000 });
     msgs.push({ b: b.id, from: 'mentor', text: ['Sure, note down your exam dates and we will build the plan together.', 'Just bring your questions and any notes. See you at the booked time.', 'Got it, I will read it before our call.'][k], at: now - (9 - k) * 3600000 });
   });
+  // Showcase rows with fixed IDs for the demo guide (one student, mobile 98000 00001, plus one request for Meera)
+  const SC = { student: 'Ananya Verma', phone: '9800000001', email: 'ananya.verma@example.com', college: 'ILS Law College, Pune', degree: 'BA LLB', sem: '8', lang: 'English' };
+  const sc = (id, mid, x) => Object.assign({ id, mentorId: mid }, SC, { pay: 'paid', alts: [], pin: digits(4), calls: [], order: 'order_' + rnd(14), pid: 'pay_' + rnd(14), utr: digits(12) }, x);
+  const b1 = sc('BK-2001', 'm1', { slot: take('m1', 1), status: 'confirmed', createdAt: now - 28 * 3600000, doubt: 'I want to target the Maharashtra judiciary next year. How should I plan my final year?', challenge: 'Balancing internships and preparation.', link: { url: 'https://us05web.zoom.us/j/81234567890?pwd=DemoOnly', at: now - 5 * 3600000 } });
+  const b2 = sc('BK-2002', 'm7', { slot: past(1, 17), status: 'done', pay: 'free', pid: '', utr: '', createdAt: now - 4 * DAY, doubt: 'Can you check my research question and suggest journals for my paper on the DPDP Act?', challenge: 'First paper for a journal.', mentorMarked: true, verify: { mentor: true, student: false, at: 0, by: '' }, verified: false,
+    review: 'Good topic. Narrow the question to consent notices under section 5 of the DPDP Act, add two recent High Court cases, and use OSCOLA consistently. Try the journals on the UGC-CARE list that publish technology law.' });
+  const fid = 'F' + rnd(10);
+  files.push({ id: fid, name: 'Draft - Consent notices under the DPDP Act.pdf', mime: 'application/pdf', data: makePdf('Draft - Consent notices under the DPDP Act', ['Student: ' + SC.student, 'College: ' + SC.college, '', 'Abstract (sample draft for the demo).']), owner: { type: 'booking', id: 'BK-2002' } });
+  b2.paper = { id: fid, name: files[files.length - 1].name };
+  const b3 = sc('BK-2003', 'm3', { slot: take('m3', 2), status: 'repick', createdAt: now - 30 * 3600000, doubt: 'How do I find a senior advocate to join after graduation?', challenge: 'No contacts in court.' });
+  b3.alts = [take('m3', 3), take('m3', 4)];
+  const b4 = sc('BK-2004', 'm1', { student: 'Rohan Gupta', phone: '9800000002', email: 'rohan.gupta@example.com', college: 'Symbiosis Law School, Pune', degree: 'BBA LLB', sem: '6', lang: 'Hindi', slot: take('m1', 3), status: 'await', createdAt: now - 2 * 3600000, doubt: 'How do I practise judgment writing for the judiciary mains?', challenge: 'No one to check my answers.' });
+  rows.push(b1, b2, b3, b4);
+  declog.push({ mentorId: 'm3', bookingId: 'BK-2003', at: Math.max(ms + 3600000, now - 26 * 3600000) });
+  [['BK-2001', 'student', 'Thank you for accepting, ma\'am. I have my semester timetable ready.', 27], ['BK-2001', 'mentor', 'Good. We will plan your judiciary preparation around it.', 26],
+   ['BK-2001', 'student', maskContact('Can I share my number for WhatsApp? It is 98000 00001'), 7], ['BK-2001', 'mentor', 'Let us keep to this chat and the Zoom call. I have added the Zoom link to your booking.', 5],
+   ['BK-2002', 'mentor', 'I have read your draft and added my notes to the booking.', 20], ['BK-2002', 'student', 'Thank you, I will revise it this week.', 19],
+   ['BK-2003', 'mentor', 'Sorry, I am in court that morning. I have offered two other times.', 25]]
+    .forEach(m => msgs.push({ b: m[0], from: m[1], text: m[2], at: now - m[3] * 3600000 }));
   return { bookings: rows, files, feedback, msgs, declog };
 }
 
@@ -1689,13 +1708,27 @@ function createCore(opts) {
       }
       rows.push(['research', id, rec]);
     });
+    // showcase submissions for the demo guide: one finished with a report, one where the payment failed
+    [['RS-2001', 'Consent notices under the DPDP Act, 2023', 'done', 30, { plag: 12, ai: 6, summary: 'Similarity is 12%, mostly from quoted sections of the Act. The AI-content indicator is 6%, within acceptable limits. Add citations for two quoted paragraphs in section 2.' }],
+     ['RS-2002', 'Mediation in family disputes: a field study', 'unpaid', 3, null]].forEach(r => {
+      const id = r[0]; const created = t - r[3] * 3600000;
+      const paper = { id: 'F' + rnd(10), name: r[1].replace(/[^A-Za-z0-9 ,._-]/g, '') + '.pdf', mime: 'application/pdf', data: makePdf(r[1], ['Author: Ananya Verma', 'ILS Law College, Pune', '', 'Submitted for plagiarism and AI-content check (demo file).']), owner: { type: 'research', id } };
+      rows.push(...fileRows(paper));
+      const rec = { id, name: 'Ananya Verma', phone: '9800000001', email: 'ananya.verma@example.com', college: 'ILS Law College, Pune', title: r[1], ptype: 'Journal article', service: 'check', fee: DEFAULT_SETTINGS.checkFee, pay: r[2] === 'unpaid' ? 'failed' : 'paid', utr: digits(12), status: r[2], createdAt: created, dueAt: created + 2 * DAY, file: { id: paper.id, name: paper.name }, assignee: null, result: null };
+      if (r[4]) {
+        const rep = { id: 'F' + rnd(10), name: 'Report ' + id + '.pdf', mime: 'application/pdf', data: makePdf('Plagiarism & AI report - ' + id, ['Paper: ' + r[1], 'Similarity: ' + r[4].plag + '%', 'AI-content indicator: ' + r[4].ai + '%', '', 'Reviewed by the Legiloom Academia publications desk (demo report).']), owner: { type: 'research', id } };
+        rows.push(...fileRows(rep));
+        rec.result = Object.assign({}, r[4], { report: { id: rep.id, name: rep.name }, at: created + 20 * 3600000, by: 'Sneha Pillai' });
+      }
+      rows.push(['research', id, rec]);
+    });
     // last week's payout already settled for two mentors, so the payouts screen shows both states
     const lastWk = weekKey(t - 7 * DAY);
     rows.push(['payout', 'm1|' + lastWk, { mentorId: 'm1', week: lastWk, sessions: 1, amount: DEFAULT_SETTINGS.basePrice, ref: 'UTR' + digits(10), paidAt: t - 2 * DAY, by: 'admin' }]);
     rows.push(['payout', 'm5|' + lastWk, { mentorId: 'm5', week: lastWk, sessions: 1, amount: DEFAULT_SETTINGS.basePrice, ref: 'UTR' + digits(10), paidAt: t - 2 * DAY, by: 'admin' }]);
     [[30, 'system', 'daily payment settlement synced'], [26, 'Sneha Pillai', 'RS-1001 result uploaded'], [20, 'Adv. Vikram Patil', 'declined a session (warning 2 of 3)'], [18, 'admin', 'BK refund processed'], [6, 'admin', 'logged in'], [2, 'system', 'daily payment settlement synced']]
       .forEach((a, k) => rows.push(['audit', 'a' + k, { at: t - a[0] * 3600000, who: a[1], text: a[2] }]));
-    rows.push(['meta', 'seq', { n: 1000 + S.bookings.length }]);
+    rows.push(['meta', 'seq', { n: 1000 + S.bookings.filter(b => !b.id.startsWith('BK-2')).length }]); // showcase IDs (BK-2xxx) stay out of the sequence
     rows.push(['meta', 'rseq', { n: 1000 + SEED_RESEARCH.length }]);
     rows.push(['meta', 'settings', Object.assign({}, DEFAULT_SETTINGS)]);
     rows.push(['meta', 'seed', { at: t, v: SEED_VERSION }]);

@@ -87,6 +87,8 @@ Playwright starts a local server by itself (`wrangler pages dev` with a local da
 | `08-reset-race` | Resetting the demo data while other requests arrive leaves exactly one copy of the sample data |
 | `09-reset-race-core` | The same race reproduced with a deliberately slow database, so the fix stays proven |
 | `10-branding` | Legiloom Academia name, tagline and logo on every screen; the logo files load; the old name never appears |
+| `11-live-check-fixes` | Phone menu, 44px tap targets, demo bar, FREE badge contrast, BNS/BNSS/BSA in the AI guide |
+| `12-showcase` | The demo-guide examples (BK-2001 to BK-2004, RS-2001, RS-2002) show their features, the actions work, and a reset restores them |
 
 Useful options: `npm run test:desktop`, `npm run test:phone`, `npx playwright test tests/04-live-chat.spec.mjs`, `npx playwright test --ui`. A failed check is listed by name in the report, with a screenshot and a trace.
 
