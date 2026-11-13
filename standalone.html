@@ -1913,7 +1913,8 @@ function createCore(opts) {
         return ok({ booking: await studentView(b), masked: text !== clean(body.text, 600) });
       }
       if (p2 === 'room' && method === 'POST') {
-        if (!['confirmed', 'done'].includes(b.status)) return err(400, 'The session link opens once your mentor confirms the session.');
+        if (b.status === 'done') return err(400, 'This session is over, so the Zoom link is closed.');
+        if (b.status !== 'confirmed') return err(400, 'The session link opens once your mentor confirms the session.');
         if (!(b.link && b.link.url)) return err(400, 'Your mentor has not added the Zoom link yet. It will appear here before the session.');
         b.calls = (b.calls || []).concat([{ by: 'student', at: now(), via: 'zoom' }]).slice(-20); await store.put('booking', b.id, b);
         await audit(b.student, b.id + ' opened the Zoom link');
@@ -2024,7 +2025,8 @@ function createCore(opts) {
           return ok({ link: url });
         }
         if (p3 === 'room' && method === 'POST') {
-          if (!['confirmed', 'done'].includes(b.status)) return err(400, 'Accept the session first.');
+          if (b.status === 'done') return err(400, 'This session is marked held, so the Zoom link is closed.');
+          if (b.status !== 'confirmed') return err(400, 'Accept the session first.');
           if (!(b.link && b.link.url)) return err(400, 'Add your Zoom meeting link first.');
           b.calls = (b.calls || []).concat([{ by: 'mentor', at: now(), via: 'zoom' }]).slice(-20); await store.put('booking', b.id, b);
           await audit(m.name, b.id + ' opened the Zoom link');

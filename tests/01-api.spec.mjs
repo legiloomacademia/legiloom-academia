@@ -182,6 +182,10 @@ test('backend rules: paths, research desk, team access, mentors, declines, chat,
     r = await h('POST', '/api/bookings/' + bk.id + '/feedback', { phone: '9811160000', rating: 5 });
     T('feedback blocked before the session is done', r.status === 400, r.data);
     await h('POST', '/api/mentor/bookings/' + bk.id + '/action', { action: 'done' }, mk);
+    r = await h('POST', '/api/bookings/' + bk.id + '/room', { phone: '9811160000' });
+    T('Zoom link closed for the student once the session is held', r.status === 400 && /over/.test(r.data.error), r.data);
+    r = await h('POST', '/api/mentor/bookings/' + bk.id + '/room', {}, mk);
+    T('Zoom link closed for the mentor once the session is held', r.status === 400, r.data);
     r = await h('POST', '/api/bookings/' + bk.id + '/feedback', { phone: '9811160000', rating: 5, text: 'Great', held: 'yes' });
     T('feedback after the session', r.status === 200 && r.data.booking.feedback.rating === 5, r.data);
     r = await h('POST', '/api/admin/bookings/' + bk.id + '/action', { action: 'held', mentorOk: true, studentOk: false }, own);
