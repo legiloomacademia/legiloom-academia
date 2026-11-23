@@ -9,15 +9,17 @@ test.describe('desktop', () => {
     const errs = watchErrors(page);
     const at = await adminToken();
     await page.addInitScript(a => localStorage.setItem('mb_atoken', a), at);
-    await page.goto('/'); await page.waitForTimeout(800);
+    await page.goto('/'); await page.waitForSelector('.hc-photo');
+    // the hero intro (photo, bubble, chips) plays once, in about 1.5 seconds
+    const runningAtStart = await page.evaluate(() => document.getAnimations().filter(a => a.playState === 'running').length);
+    T('hero animates on load', runningAtStart > 0, runningAtStart);
+    await page.waitForTimeout(800);
 
     await page.keyboard.press('Tab');
     T('first Tab lands on a visible skip link', await page.evaluate(() => document.activeElement.classList.contains('skip') && document.activeElement.getBoundingClientRect().top >= 0));
     await page.keyboard.press('Enter'); await page.waitForTimeout(300);
     T('skip link goes to the main content', await page.evaluate(() => location.hash === '#main'));
 
-    const runningAtStart = await page.evaluate(() => document.getAnimations().filter(a => a.playState === 'running').length);
-    T('hero animates on load', runningAtStart > 0, runningAtStart);
     await page.waitForTimeout(9000);
     const still = await page.evaluate(() => document.getAnimations().filter(a => a.playState === 'running').map(a => (a.effect && a.effect.target && (a.effect.target.getAttribute('class') || a.effect.target.tagName)) || '?'));
     T('no animation still running after 9 seconds', still.length === 0, still);

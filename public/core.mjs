@@ -24,7 +24,67 @@ export const PERMS = [
   ['feedback', 'Feedback forms'], ['requests', 'Requests & demand'], ['payouts', 'Mentor payouts'], ['alerts', 'Mentor alerts']
 ];
 const PERM_IDS = PERMS.map(p => p[0]);
-const DEFAULT_SETTINGS = { basePrice: 300, sessionFee: 30, checkFee: 149, removeFee: 499, declineLimit: 3, autoPause: true };
+// Session fees are set per mentor (10-min and 20-min); the student pays only the mentor's fee, no platform fee.
+// waGroup: the public WhatsApp help group invite link shown on the site (admin sets it in Settings).
+const DEFAULT_SETTINGS = { checkFee: 149, removeFee: 499, declineLimit: 3, autoPause: true, waGroup: 'https://chat.whatsapp.com/DemoLinkLegiloom2026' };
+export const DURATIONS = [10, 20];
+export const REPLY_HOURS = 12;   // mentors confirm a request within this many hours
+
+// ---------- form validation (shared by the site and the server, so both apply the same rules) ----------
+export const DEGREES = ['BA LLB', 'BBA LLB', 'B.Com LLB', 'LLB (3-year)', 'LLM', 'Class 12 / CLAT aspirant', 'Other'];
+export const SEMS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'Graduated', 'Not applicable'];
+export const LANGS = ['English', 'Hindi', 'Marathi', 'Other'];
+export const PTYPES = ['Journal article', 'Seminar paper', 'Dissertation / thesis chapter', 'Conference paper', 'Other'];
+const EMAIL_RE = /^[A-Za-z0-9](?:[A-Za-z0-9._%+-]{0,62}[A-Za-z0-9_%+-])?@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,}$/;
+const NAME_RE = /^\p{L}[\p{L}\p{M} .'-]{1,59}$/u;
+const txt = v => String(v == null ? '' : v).trim();
+const wordCount = s => (txt(s).match(/\p{L}{2,}/gu) || []).length;
+// "Real" text: long enough, enough real words, not one key held down (stops entries like "jsjksjsyj .")
+function sensible(s, minChars, minWords) { const t = txt(s); return t.length >= minChars && wordCount(t) >= minWords && !/(.)\1{4,}/.test(t) && /[aeiouy]/i.test(t); }
+export function validEmail(s) { const t = txt(s); return t.length <= 120 && EMAIL_RE.test(t) && !/\.\./.test(t); }
+export function validName(s) { const t = txt(s).replace(/\s+/g, ' '); return NAME_RE.test(t) && (t.match(/\p{L}/gu) || []).length >= 2; }
+function validPhone(s) { const d = String(s || '').replace(/\D/g, ''); return /^[6-9]\d{9}$/.test(d.length === 12 && d.startsWith('91') ? d.slice(2) : d.length === 11 && d.startsWith('0') ? d.slice(1) : d); }
+const MSG = {
+  name: 'Enter your full name using letters only (at least 2 letters).',
+  phone: 'Enter a valid 10-digit Indian mobile number starting with 6, 7, 8 or 9.',
+  email: 'Enter a valid email address, for example name@gmail.com. We send your confirmation and meeting link here.',
+  college: 'Enter the name of your college or school (at least 3 letters).',
+  degree: 'Choose your degree.', sem: 'Choose your current semester.', lang: 'Choose a language for the call.',
+  doubt: 'Describe your doubt in at least one clear sentence (20+ characters, 4+ words).',
+  challenge: 'Keep this under 600 characters.',
+  duration: 'Choose a 10-minute or 20-minute session.',
+  title: 'Enter the full title of your paper (at least 10 characters, 3 words).',
+  ptype: 'Choose the type of paper.', note: 'Describe what you need in at least one clear sentence (15+ characters, 4+ words).',
+  price: 'Choose what you are ready to pay for a session.'
+};
+// Returns { field: message } for every field that fails. Empty object = all good.
+export function validateForm(kind, f) {
+  f = f || {}; const e = {};
+  const need = (k, ok) => { if (!ok) e[k] = MSG[k]; };
+  need('name', validName(f.name));
+  need('phone', validPhone(f.phone));
+  need('email', validEmail(f.email));
+  if (kind === 'booking') {
+    need('college', sensible(f.college, 3, 1));
+    need('degree', DEGREES.includes(f.degree));
+    need('sem', SEMS.includes(String(f.sem)));
+    need('lang', LANGS.includes(f.lang));
+    need('doubt', sensible(f.doubt, 20, 4) && txt(f.doubt).length <= 600);
+    if (txt(f.challenge).length > 600) e.challenge = MSG.challenge;
+    need('duration', DURATIONS.includes(Number(f.duration)));
+  } else if (kind === 'research') {
+    need('college', sensible(f.college, 3, 1));
+    need('title', sensible(f.title, 10, 3) && txt(f.title).length <= 200);
+    need('ptype', PTYPES.includes(f.ptype));
+  } else if (kind === 'other') {
+    need('note', sensible(f.note, 15, 4) && txt(f.note).length <= 800);
+    need('price', !!txt(f.price));
+  } else if (kind === 'interest') {
+    delete e.name; // the coming-soon form asks only for contact details
+    need('price', !!txt(f.price));
+  }
+  return e;
+}
 
 // Descriptive fallback answers (used if Gemini is unavailable)
 const SUGG = {
@@ -74,6 +134,11 @@ function num(v, lo, hi) { const n = Number(v); return Number.isFinite(n) && n >=
 export function maskContact(t) {
   return String(t).replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '[email hidden]').replace(/\+?\d[\d\s().-]{6,}\d/g, m => (m.replace(/\D/g, '').length >= 8 ? '[number hidden]' : m));
 }
+// A mentor's 10-min and 20-min fees (₹). 0 = free. Research mentors are free unless the admin sets a fee.
+export function mentorFees(m) {
+  const f = (m && m.fees) || {}; const d = m && m.cat === 'research' ? [0, 0] : [199, 349];
+  return { p10: Number.isFinite(f.p10) ? f.p10 : d[0], p20: Number.isFinite(f.p20) ? f.p20 : d[1] };
+}
 function maskAcc(a) { a = String(a || ''); return a.length > 4 ? '•••• ' + a.slice(-4) : a; }
 function classify(q) {
   const s = q.toLowerCase();
@@ -104,18 +169,18 @@ function makePdf(title, lines) {
 
 // ---------- seed data ----------
 const MENTORS = [
-  { id: 'm1', cat: 'judiciary', name: 'Adv. Meera Kulkarni', role: 'Judiciary exam mentor', about: 'Helps students pick a state and build a prelims-to-mains plan they can keep up with.', exp: '6 yrs experience', langs: 'English · Marathi', phone: '9876543210', email: 'meera.kulkarni@example.com', payout: { method: 'upi', upi: 'meera.kulkarni@okaxis' } },
-  { id: 'm2', cat: 'judiciary', name: 'Rohan Deshpande', role: 'Judiciary aspirant coach', about: 'Focuses on answer writing, judgment writing practice and revision schedules.', exp: '4 yrs experience', langs: 'English · Hindi', phone: '9876543211', email: 'rohan.deshpande@example.com', payout: { method: 'bank', holder: 'Rohan Deshpande', acc: '50100234567812', ifsc: 'HDFC0001234', bank: 'HDFC Bank' } },
-  { id: 'm3', cat: 'litigation', name: 'Adv. Sana Qureshi', role: 'Practising advocate, civil courts', about: 'Talks you through choosing a court and senior, and what the first year of practice is really like.', exp: '8 yrs experience', langs: 'English · Hindi', phone: '9876543212', email: 'sana.qureshi@example.com', payout: { method: 'upi', upi: 'sanaq@okicici' } },
-  { id: 'm4', cat: 'litigation', name: 'Adv. Vikram Patil', role: 'Practising advocate, criminal side', about: 'Internship strategy, drafting basics and how to get noticed in chambers.', exp: '5 yrs experience', langs: 'English · Marathi', phone: '9876543213', email: 'vikram.patil@example.com', payout: { method: 'bank', holder: 'Vikram Patil', acc: '30987654321', ifsc: 'SBIN0004567', bank: 'State Bank of India' } },
-  { id: 'm5', cat: 'cs', name: 'CS Ananya Joshi', role: 'Company Secretary', about: 'Planning CS levels with a law degree and what corporate secretarial roles involve.', exp: '7 yrs experience', langs: 'English · Hindi', phone: '9876543214', email: 'ananya.joshi@example.com', payout: { method: 'upi', upi: 'ananya.cs@oksbi' } },
-  { id: 'm6', cat: 'counsel', name: 'Priya Nair', role: 'Career counsellor for law students', about: 'For when you can’t decide: maps your interests to paths and next steps.', exp: '9 yrs experience', langs: 'English · Hindi · Marathi', phone: '9876543215', email: 'priya.nair@example.com', payout: { method: 'upi', upi: 'priyanair@okhdfcbank' } },
-  { id: 'm7', cat: 'research', name: 'Dr. Kavita Rao', role: 'Research & publication mentor', about: 'Assistant professor of law with 20+ papers in UGC-CARE and Scopus journals. Helps you shape a topic, structure the paper and choose where to publish.', exp: '11 yrs experience', langs: 'English · Hindi', phone: '9876543216', email: 'kavita.rao@example.com', payout: { method: 'upi', upi: 'drkavita@okaxis' } },
-  { id: 'm8', cat: 'research', name: 'Dr. Arvind Menon', role: 'Legal research methods mentor', about: 'Guides dissertations and seminar papers: research questions, citations (OSCOLA / Bluebook) and avoiding plagiarism.', exp: '8 yrs experience', langs: 'English · Hindi', phone: '9876543217', email: 'arvind.menon@example.com', payout: { method: 'bank', holder: 'Arvind Menon', acc: '11223344556', ifsc: 'ICIC0002211', bank: 'ICICI Bank' } },
-  { id: 'm9', cat: 'clat', name: 'Ritika Sharma', role: 'CLAT mentor, NLSIU alumna', about: 'Breaks down CLAT sections, mock-test strategy and how to choose between NLUs.', exp: '5 yrs experience', langs: 'English · Hindi', phone: '9876543218', email: 'ritika.sharma@example.com', payout: { method: 'upi', upi: 'ritika.clat@okicici' } },
-  { id: 'm10', cat: 'moot', name: 'Adv. Karan Mehta', role: 'Moot court coach', about: 'National moot winner who helps with memorial drafting, research and oral-round confidence.', exp: '6 yrs experience', langs: 'English · Hindi', phone: '9876543219', email: 'karan.mehta@example.com', payout: { method: 'upi', upi: 'karanmehta@oksbi' } },
-  { id: 'm11', cat: 'adr', name: 'Adv. Nandini Iyer', role: 'Arbitrator & accredited mediator', about: 'Explains careers in arbitration and mediation, ADR competitions and certification courses.', exp: '10 yrs experience', langs: 'English · Hindi', phone: '9876543220', email: 'nandini.iyer@example.com', payout: { method: 'bank', holder: 'Nandini Iyer', acc: '60543219876', ifsc: 'UTIB0003344', bank: 'Axis Bank' } },
-  { id: 'm12', cat: 'internship', name: 'Aditi Bose', role: 'Internship & placements mentor', about: 'Helps you find the right internships, write cold emails and CVs, and turn internships into offers.', exp: '7 yrs experience', langs: 'English · Hindi · Marathi', phone: '9876543221', email: 'aditi.bose@example.com', payout: { method: 'upi', upi: 'aditibose@okhdfcbank' } }
+  { id: 'm1', fees: { p10: 199, p20: 349 }, cat: 'judiciary', name: 'Adv. Meera Kulkarni', role: 'Judiciary exam mentor', about: 'Helps students pick a state and build a prelims-to-mains plan they can keep up with.', exp: '6 yrs experience', langs: 'English · Marathi', phone: '9876543210', email: 'meera.kulkarni@example.com', payout: { method: 'upi', upi: 'meera.kulkarni@okaxis' } },
+  { id: 'm2', fees: { p10: 149, p20: 279 }, cat: 'judiciary', name: 'Rohan Deshpande', role: 'Judiciary aspirant coach', about: 'Focuses on answer writing, judgment writing practice and revision schedules.', exp: '4 yrs experience', langs: 'English · Hindi', phone: '9876543211', email: 'rohan.deshpande@example.com', payout: { method: 'bank', holder: 'Rohan Deshpande', acc: '50100234567812', ifsc: 'HDFC0001234', bank: 'HDFC Bank' } },
+  { id: 'm3', fees: { p10: 249, p20: 449 }, cat: 'litigation', name: 'Adv. Sana Qureshi', role: 'Practising advocate, civil courts', about: 'Talks you through choosing a court and senior, and what the first year of practice is really like.', exp: '8 yrs experience', langs: 'English · Hindi', phone: '9876543212', email: 'sana.qureshi@example.com', payout: { method: 'upi', upi: 'sanaq@okicici' } },
+  { id: 'm4', fees: { p10: 199, p20: 349 }, cat: 'litigation', name: 'Adv. Vikram Patil', role: 'Practising advocate, criminal side', about: 'Internship strategy, drafting basics and how to get noticed in chambers.', exp: '5 yrs experience', langs: 'English · Marathi', phone: '9876543213', email: 'vikram.patil@example.com', payout: { method: 'bank', holder: 'Vikram Patil', acc: '30987654321', ifsc: 'SBIN0004567', bank: 'State Bank of India' } },
+  { id: 'm5', fees: { p10: 199, p20: 349 }, cat: 'cs', name: 'CS Ananya Joshi', role: 'Company Secretary', about: 'Planning CS levels with a law degree and what corporate secretarial roles involve.', exp: '7 yrs experience', langs: 'English · Hindi', phone: '9876543214', email: 'ananya.joshi@example.com', payout: { method: 'upi', upi: 'ananya.cs@oksbi' } },
+  { id: 'm6', fees: { p10: 149, p20: 249 }, cat: 'counsel', name: 'Priya Nair', role: 'Career counsellor for law students', about: 'For when you can’t decide: maps your interests to paths and next steps.', exp: '9 yrs experience', langs: 'English · Hindi · Marathi', phone: '9876543215', email: 'priya.nair@example.com', payout: { method: 'upi', upi: 'priyanair@okhdfcbank' } },
+  { id: 'm7', fees: { p10: 0, p20: 0 }, cat: 'research', name: 'Dr. Kavita Rao', role: 'Research & publication mentor', about: 'Assistant professor of law with 20+ papers in UGC-CARE and Scopus journals. Helps you shape a topic, structure the paper and choose where to publish.', exp: '11 yrs experience', langs: 'English · Hindi', phone: '9876543216', email: 'kavita.rao@example.com', payout: { method: 'upi', upi: 'drkavita@okaxis' } },
+  { id: 'm8', fees: { p10: 0, p20: 0 }, cat: 'research', name: 'Dr. Arvind Menon', role: 'Legal research methods mentor', about: 'Guides dissertations and seminar papers: research questions, citations (OSCOLA / Bluebook) and avoiding plagiarism.', exp: '8 yrs experience', langs: 'English · Hindi', phone: '9876543217', email: 'arvind.menon@example.com', payout: { method: 'bank', holder: 'Arvind Menon', acc: '11223344556', ifsc: 'ICIC0002211', bank: 'ICICI Bank' } },
+  { id: 'm9', fees: { p10: 249, p20: 449 }, cat: 'clat', name: 'Ritika Sharma', role: 'CLAT mentor, NLSIU alumna', about: 'Breaks down CLAT sections, mock-test strategy and how to choose between NLUs.', exp: '5 yrs experience', langs: 'English · Hindi', phone: '9876543218', email: 'ritika.sharma@example.com', payout: { method: 'upi', upi: 'ritika.clat@okicici' } },
+  { id: 'm10', fees: { p10: 199, p20: 349 }, cat: 'moot', name: 'Adv. Karan Mehta', role: 'Moot court coach', about: 'National moot winner who helps with memorial drafting, research and oral-round confidence.', exp: '6 yrs experience', langs: 'English · Hindi', phone: '9876543219', email: 'karan.mehta@example.com', payout: { method: 'upi', upi: 'karanmehta@oksbi' } },
+  { id: 'm11', fees: { p10: 299, p20: 499 }, cat: 'adr', name: 'Adv. Nandini Iyer', role: 'Arbitrator & accredited mediator', about: 'Explains careers in arbitration and mediation, ADR competitions and certification courses.', exp: '10 yrs experience', langs: 'English · Hindi', phone: '9876543220', email: 'nandini.iyer@example.com', payout: { method: 'bank', holder: 'Nandini Iyer', acc: '60543219876', ifsc: 'UTIB0003344', bank: 'Axis Bank' } },
+  { id: 'm12', fees: { p10: 149, p20: 249 }, cat: 'internship', name: 'Aditi Bose', role: 'Internship & placements mentor', about: 'Helps you find the right internships, write cold emails and CVs, and turn internships into offers.', exp: '7 yrs experience', langs: 'English · Hindi · Marathi', phone: '9876543221', email: 'aditi.bose@example.com', payout: { method: 'upi', upi: 'aditibose@okhdfcbank' } }
 ];
 const STAFF = [
   { id: 's1', name: 'Rahul Verma', title: 'Operations', phone: '9000000101', email: 'rahul.verma@example.com', perms: ['bookings', 'transactions', 'feedback', 'requests'] },
@@ -188,7 +253,7 @@ const SEED_RESEARCH = [
   ['Shreya Kulkarni', '9890567342', 'Symbiosis Law School, Pune', 'Climate litigation and Article 21: a comparative study', 'Dissertation chapter', 'check', 'received', 8, null, null],
   ['Imran Shaikh', '9763890124', 'Siddharth College of Law, Mumbai', 'Bail jurisprudence after Satender Kumar Antil', 'Journal article', 'check', 'received', 51, null, null]
 ];
-const SEED_VERSION = 7;   // bump when the sample data changes: the site reloads it once on next start
+const SEED_VERSION = 8;   // bump when the sample data changes: the site reloads it once on next start
 const DEMAND_BASE = { corporate: { count: 15, price: '₹299' } };
 
 function seedAll(now) {
@@ -207,6 +272,7 @@ function seedAll(now) {
   const rows = [], files = [], feedback = [], msgs = [], declog = [];
   let i = 0;
   const cat = id => MENTORS.find(m => m.id === id).cat;
+  const fee = (id, dur) => MENTORS.find(m => m.id === id).fees['p' + dur];
   for (const mid of Object.keys(SEED)) {
     SEED[mid].forEach((r, j) => {
       const st = r[8];
@@ -215,8 +281,8 @@ function seedAll(now) {
       else if (st === 'confirmed') { slot = take(mid, 2); created = now - (22 + i % 7) * 3600000; }
       else if (st === 'repick') { slot = take(mid, 2); alts = [take(mid, 3), take(mid, 4)]; created = now - 30 * 3600000; }
       else { const ago = r[11] || 2; slot = past(ago, [10, 12, 17, 19][i % 4]); created = now - (ago + 2) * DAY; }
-      const isFree = cat(mid) === 'research';
-      const b = { mentorId: mid, student: r[0], phone: r[1], email: r[0].split(' ')[0].toLowerCase() + '@example.com', college: r[2], degree: r[3], sem: r[4], lang: r[5], doubt: r[6], challenge: r[7], slot, pay: isFree ? 'free' : 'paid', status: st, createdAt: created, alts, pin: digits(4), calls: [] };
+      const isFree = cat(mid) === 'research'; const dur = i % 2 ? 20 : 10;
+      const b = { mentorId: mid, duration: dur, amount: isFree ? 0 : fee(mid, dur), student: r[0], phone: r[1], email: r[0].split(' ')[0].toLowerCase() + '@example.com', college: r[2], degree: r[3], sem: r[4], lang: r[5], doubt: r[6], challenge: r[7], slot, pay: isFree ? 'free' : 'paid', status: st, createdAt: created, alts, pin: digits(4), calls: [] };
       if (st === 'done') { b.mentorMarked = true; b.verify = { mentor: r[9] === 'both', student: r[9] === 'both', at: r[9] === 'both' ? slotMs(slot) + DAY : 0, by: r[9] === 'both' ? 'admin' : '' }; b.verified = r[9] === 'both'; b._fb = r[10]; }
       if (r[12]) b._paper = r[12];
       if (st === 'repick') b._decline = true;
@@ -225,7 +291,7 @@ function seedAll(now) {
   }
   SEED_ADMIN.forEach((r, j) => {
     const slot = take(r[0], 3);
-    rows.push({ mentorId: r[0], student: r[1], phone: r[2], email: r[1].split(' ')[0].toLowerCase() + '@example.com', college: r[3], degree: r[4], sem: r[5], lang: r[6], doubt: r[7], challenge: r[8], slot, pay: r[9], status: r[10], createdAt: now - (3 + j * 5) * 3600000, alts: [], pin: digits(4), calls: [] });
+    rows.push({ mentorId: r[0], duration: 20, amount: fee(r[0], 20), student: r[1], phone: r[2], email: r[1].split(' ')[0].toLowerCase() + '@example.com', college: r[3], degree: r[4], sem: r[5], lang: r[6], doubt: r[7], challenge: r[8], slot, pay: r[9], status: r[10], createdAt: now - (3 + j * 5) * 3600000, alts: [], pin: digits(4), calls: [] });
     used[r[0]].delete(slot);
   });
   rows.sort((a, b) => a.createdAt - b.createdAt);
@@ -246,14 +312,14 @@ function seedAll(now) {
   });
   // Showcase rows with fixed IDs for the demo guide (one student, mobile 98000 00001, plus one request for Meera)
   const SC = { student: 'Ananya Verma', phone: '9800000001', email: 'ananya.verma@example.com', college: 'ILS Law College, Pune', degree: 'BA LLB', sem: '8', lang: 'English' };
-  const sc = (id, mid, x) => Object.assign({ id, mentorId: mid }, SC, { pay: 'paid', alts: [], pin: digits(4), calls: [], order: 'order_' + rnd(14), pid: 'pay_' + rnd(14), utr: digits(12) }, x);
+  const sc = (id, mid, x) => Object.assign({ id, mentorId: mid, duration: x.duration || 20, amount: fee(mid, x.duration || 20) }, SC, { pay: 'paid', alts: [], pin: digits(4), calls: [], order: 'order_' + rnd(14), pid: 'pay_' + rnd(14), utr: digits(12) }, x);
   const b1 = sc('BK-2001', 'm1', { slot: take('m1', 1), status: 'confirmed', createdAt: now - 28 * 3600000, doubt: 'I want to target the Maharashtra judiciary next year. How should I plan my final year?', challenge: 'Balancing internships and preparation.', link: { url: 'https://us05web.zoom.us/j/81234567890?pwd=DemoOnly', at: now - 5 * 3600000 } });
   const b2 = sc('BK-2002', 'm7', { slot: past(1, 17), status: 'done', pay: 'free', pid: '', utr: '', createdAt: now - 4 * DAY, doubt: 'Can you check my research question and suggest journals for my paper on the DPDP Act?', challenge: 'First paper for a journal.', mentorMarked: true, verify: { mentor: true, student: false, at: 0, by: '' }, verified: false,
     review: 'Good topic. Narrow the question to consent notices under section 5 of the DPDP Act, add two recent High Court cases, and use OSCOLA consistently. Try the journals on the UGC-CARE list that publish technology law.' });
   const fid = 'F' + rnd(10);
   files.push({ id: fid, name: 'Draft - Consent notices under the DPDP Act.pdf', mime: 'application/pdf', data: makePdf('Draft - Consent notices under the DPDP Act', ['Student: ' + SC.student, 'College: ' + SC.college, '', 'Abstract (sample draft for the demo).']), owner: { type: 'booking', id: 'BK-2002' } });
   b2.paper = { id: fid, name: files[files.length - 1].name };
-  const b3 = sc('BK-2003', 'm3', { slot: take('m3', 2), status: 'repick', createdAt: now - 30 * 3600000, doubt: 'How do I find a senior advocate to join after graduation?', challenge: 'No contacts in court.' });
+  const b3 = sc('BK-2003', 'm3', { duration: 10, slot: take('m3', 2), status: 'repick', createdAt: now - 30 * 3600000, doubt: 'How do I find a senior advocate to join after graduation?', challenge: 'No contacts in court.' });
   b3.alts = [take('m3', 3), take('m3', 4)];
   const b4 = sc('BK-2004', 'm1', { student: 'Rohan Gupta', phone: '9800000002', email: 'rohan.gupta@example.com', college: 'Symbiosis Law School, Pune', degree: 'BBA LLB', sem: '6', lang: 'Hindi', slot: take('m1', 3), status: 'await', createdAt: now - 2 * 3600000, doubt: 'How do I practise judgment writing for the judiciary mains?', challenge: 'No one to check my answers.' });
   rows.push(b1, b2, b3, b4);
@@ -314,6 +380,131 @@ export function createCore(opts) {
   }
   async function settings() { return Object.assign({}, DEFAULT_SETTINGS, (await store.get('meta', 'settings')) || {}); }
 
+  // ----- email: every notification, confirmation and login code goes by email -----
+  // The demo records each email in an outbox the admin can read (nothing leaves the site). At launch a mail
+  // provider sends the same messages. Reminders are scheduled and checked when they fall due; if the booking
+  // changed in the meantime (accepted, moved, cancelled) the reminder is dropped, so no stale mail goes out.
+  const SITE = String(env.SITE_URL || 'https://mentor-demo.pages.dev').replace(/\/+$/, '');
+  const MAIL_CAP = Number(env.MAIL_DAILY_CAP) || 280;   // stay under a free provider's daily limit (e.g. 300/day)
+  const SIGN = '\n\nLegiloom Academia\nEvery aspiration deserves a direction';
+  const first = n => String(n || '').trim().replace(/^(Adv\.?|CS|Dr\.?|Prof\.?)\s+/i, '').split(/\s+/)[0] || 'there';
+  const timeOnly = key => hourLabel(+String(key).split('@')[1]);
+  async function mailCtx(bookingId) {
+    const b = await store.get('booking', bookingId); if (!b || b.reserved) return null;
+    const m = (await store.get('mentor', b.mentorId)) || {}; const sets = await settings();
+    return { b, m, wa: sets.waGroup, when: slotLabel(b.slot) + ' IST', dur: (b.duration || 20) + '-minute', fee: b.amount ? '₹' + b.amount : 'Free' };
+  }
+  // Builds the subject and text of one email. `c` comes from mailCtx (bookings) or is passed directly.
+  function compose(kind, c) {
+    const b = c.b || {}, m = c.m || {}; const help = c.wa ? '\n\nQuestions or a payment problem? Join our WhatsApp help group: ' + c.wa : '';
+    const track = '\n\nTrack your booking any time: ' + SITE + '/#track (booking ID ' + b.id + ' + your mobile number).';
+    const T = {
+      student_paid: [b.pay === 'free' ? 'Request received: ' + b.id + ' with ' + m.name : 'Payment received: ' + b.id + ' with ' + m.name,
+        'Hi ' + first(b.student) + ',\n\n' + (b.pay === 'free' ? 'Your free ' + c.dur + ' session request' : 'We have received your payment of ' + c.fee + ' for a ' + c.dur + ' session') + ' with ' + m.name + ' on ' + c.when + '.\n\nYour mentor will reply within ' + REPLY_HOURS + ' hours. As soon as they confirm and add the meeting link, we will email it to you.' + track + help],
+      student_link: ['Your session is confirmed: meeting link for ' + c.when,
+        'Hi ' + first(b.student) + ',\n\n' + m.name + ' has confirmed your ' + c.dur + ' session on ' + c.when + '.\n\nJoin the meeting: ' + (b.link ? b.link.url : '(link coming soon)') + '\n\nBefore you join:\n- Join with your first name only. Your phone number is never shared.\n- Keep your questions ready so you make the most of the time.\n- You can also open the link from your booking page.' + track + help],
+      student_reminder: ['Reminder: your session with ' + m.name + ' is at ' + timeOnly(b.slot) + ' today',
+        'Hi ' + first(b.student) + ',\n\nYour ' + c.dur + ' session with ' + m.name + ' starts in about 2 hours, at ' + c.when + '.\n\nJoin the meeting: ' + (b.link ? b.link.url : 'your mentor will add the link on your booking page before the session') + track + help],
+      student_newtimes: [m.name + ' offered new times for ' + b.id,
+        'Hi ' + first(b.student) + ',\n\n' + m.name + ' cannot make your original time and has offered these instead:\n' + (b.alts || []).map(k => '- ' + slotLabel(k) + ' IST').join('\n') + '\n\nPick one on your booking page to confirm. There is no extra cost.' + track + help],
+      student_refund: ['Refund processed for ' + b.id, 'Hi ' + first(b.student) + ',\n\nWe have refunded ' + c.fee + ' for booking ' + b.id + ' with ' + m.name + '. It usually reaches your account in 5 to 7 working days.' + help],
+      mentor_request: ['New session request from ' + b.student,
+        'Hi ' + first(m.name) + ',\n\n' + b.student + ' has booked a ' + c.dur + ' session with you for ' + c.when + '.\n\nPlease open your mentor portal and accept it, or offer other times, within ' + REPLY_HOURS + ' hours:\n' + SITE + '/#/mentor\n\nYou will see their college, degree and question there.'],
+      mentor_pending: ['Reminder: ' + b.student + ' is waiting for your reply',
+        'Hi ' + first(m.name) + ',\n\nThe session request from ' + b.student + ' for ' + c.when + ' is still waiting for your reply. Please accept it or offer other times on your portal:\n' + SITE + '/#/mentor'],
+      mentor_confirmed: ['Booking confirmed: ' + b.student + ', ' + c.when,
+        'Hi ' + first(m.name) + ',\n\nYou have confirmed a ' + c.dur + ' session with ' + b.student + ' on ' + c.when + ' (booking ' + b.id + ').\n\n' + (b.link ? 'Your meeting link is saved and the student has it.' : 'Next step: create a new Zoom meeting for this session and paste the link on the booking in your portal. The student gets it by email straight away.') + '\n\n' + SITE + '/#/mentor'],
+      mentor_today: ['Today: session with ' + b.student + ' at ' + timeOnly(b.slot),
+        'Hi ' + first(m.name) + ',\n\nYou have a ' + c.dur + ' session today with ' + b.student + ' at ' + c.when + '.\n\n' + (b.link ? 'Meeting link: ' + b.link.url : 'You have not added the meeting link yet. Please add it on your portal now so the student can join.') + '\n\n' + SITE + '/#/mentor'],
+      login_code: ['Your Legiloom Academia login code', 'Hi ' + first(c.name) + ',\n\nYour one-time login code is: ' + (c.code || '••••••') + '\n\nIt works for 10 minutes. If you did not ask for it, you can ignore this email.'],
+      research_paid: ['We have received your paper: ' + c.r?.id, 'Hi ' + first(c.r?.name) + ',\n\nWe have received your payment of ₹' + c.r?.fee + ' and your paper "' + c.r?.title + '".\n\nYour plagiarism and AI-content report will be ready within 48 hours. Track it any time: ' + SITE + '/#research (submission ID ' + c.r?.id + ' + your mobile number).' + help],
+      research_result: ['Your report is ready: ' + c.r?.id, 'Hi ' + first(c.r?.name) + ',\n\nYour plagiarism and AI-content report for "' + c.r?.title + '" is ready.\n\nSimilarity: ' + (c.r?.result || {}).plag + '%\nAI-content indicator: ' + (c.r?.result || {}).ai + '%\n\nRead the reviewer\'s notes and download the full report: ' + SITE + '/#research (submission ID ' + c.r?.id + ' + your mobile number).' + help]
+    };
+    const t = T[kind] || [kind, ''];
+    return { subject: t[0], body: t[1] + SIGN };
+  }
+  const MAIL_LABEL = { student_paid: 'Payment received', student_link: 'Meeting link', student_reminder: '2-hour reminder', student_newtimes: 'New times offered', student_refund: 'Refund', mentor_request: 'New request', mentor_pending: 'Reply reminder', mentor_confirmed: 'Booking confirmed', mentor_today: 'Session today', login_code: 'Login code', research_paid: 'Paper received', research_result: 'Report ready' };
+  // Sends (records) an email now, or schedules it for `opts.at`. `opts.cond` = what the booking must still look like when it falls due.
+  async function sendMail(kind, to, ctx, opts) {
+    opts = opts || {}; if (!to || !validEmail(to.email)) return;
+    const t = now(); const due = opts.at && opts.at > t;
+    const rec = { id: 'ML' + t + rnd(4), kind, to: to.email, toName: to.name, role: to.role, bookingId: (ctx && ctx.b && ctx.b.id) || (ctx && ctx.r && ctx.r.id) || '', created: t, at: due ? opts.at : t, status: due ? 'scheduled' : 'sent', cond: opts.cond || null };
+    if (!due) { if (!(await mailQuota(kind))) { rec.status = 'skipped'; rec.why = 'daily email limit reached'; } const c = compose(kind, ctx); rec.subject = c.subject; rec.body = c.body; }
+    else rec.subject = compose(kind, ctx).subject;
+    await store.put('mail', rec.id, rec);
+  }
+  // Counts today's emails; reminders give way first when close to the provider's daily limit.
+  async function mailQuota(kind) {
+    const id = dateKey(istParts(now())); const r = (await store.get('mailcount', id)) || { n: 0 };
+    const reminder = /pending|reminder|today/.test(kind);
+    if (r.n >= MAIL_CAP || (reminder && r.n >= MAIL_CAP * 0.9)) return false;
+    r.n++; await store.put('mailcount', id, r); return true;
+  }
+  // Booking emails in one place: who gets what at each step.
+  async function bookingMails(event, bookingId) {
+    const c = await mailCtx(bookingId); if (!c) return; const { b, m } = c;
+    // drop scheduled reminders that no longer fit this booking (accepted, moved, cancelled...)
+    for (const x of await store.all('mail')) {
+      if (x.bookingId !== b.id || x.status !== 'scheduled' || !x.cond) continue;
+      const k = x.cond; if ((k.status && k.status !== b.status) || (k.slot && k.slot !== b.slot) || (k.mentorId && k.mentorId !== b.mentorId)) { x.status = 'cancelled'; x.why = 'no longer needed: the booking changed'; await store.put('mail', x.id, x); }
+    }
+    const student = { email: b.email, name: b.student, role: 'student' }, mentor = { email: m.email, name: m.name, role: 'mentor' };
+    if (event === 'booked') {
+      await sendMail('student_paid', student, c); await sendMail('mentor_request', mentor, c);
+      // up to 2 reply reminders, only if the request is still waiting by then
+      for (const h of [4, 9]) await sendMail('mentor_pending', mentor, c, { at: b.createdAt + h * 3600000, cond: { status: 'await', mentorId: b.mentorId, slot: b.slot } });
+    }
+    if (event === 'confirmed') {
+      await sendMail('mentor_confirmed', mentor, c);
+      if (b.link && b.link.url) await sendMail('student_link', student, c);
+      const cond = { status: 'confirmed', mentorId: b.mentorId, slot: b.slot };
+      const start = slotMs(b.slot); const p = istParts(start);
+      await sendMail('student_reminder', student, c, { at: start - 2 * 3600000, cond });
+      await sendMail('mentor_today', mentor, c, { at: Math.min(Date.UTC(p.y, p.m, p.d, 8) - IST, start - 2 * 3600000), cond });
+    }
+    if (event === 'link') await sendMail('student_link', student, c);
+    if (event === 'newtimes') await sendMail('student_newtimes', student, c);
+    if (event === 'refund') await sendMail('student_refund', student, c);
+  }
+  // Sends scheduled emails that have fallen due (checked at most every 20 seconds per server instance).
+  let lastTick = 0;
+  async function processMail() {
+    const t = now(); if (t - lastTick < 20000) return; lastTick = t;
+    const due = (await store.all('mail')).filter(x => x.status === 'scheduled' && x.at <= t);
+    for (const x of due) {
+      const c = x.bookingId ? await mailCtx(x.bookingId) : null;
+      const k = x.cond || {}; const b = c && c.b;
+      const still = b && (!k.status || b.status === k.status) && (!k.slot || b.slot === k.slot) && (!k.mentorId || b.mentorId === k.mentorId);
+      if (!still) { x.status = 'cancelled'; x.why = 'booking changed before it was due'; }
+      else if (!(await mailQuota(x.kind))) { x.status = 'skipped'; x.why = 'daily email limit reached'; }
+      else { const m = compose(x.kind, c); x.subject = m.subject; x.body = m.body; x.status = 'sent'; x.at = t; }
+      await store.put('mail', x.id, x);
+    }
+  }
+
+  // Sample outbox for the showcase bookings, so the admin's Emails tab shows each kind of message.
+  function seedMails(t, S, rows) {
+    const out = []; const ms = {}; MENTORS.forEach(m => { ms[m.id] = m; });
+    const sets = Object.assign({}, DEFAULT_SETTINGS);
+    const ctx = b => ({ b, m: ms[b.mentorId], wa: sets.waGroup, when: slotLabel(b.slot) + ' IST', dur: (b.duration || 20) + '-minute', fee: b.amount ? '₹' + b.amount : 'Free' });
+    const add = (kind, b, toStudent, at, status, cond) => {
+      const c = ctx(b); const m = compose(kind, c);
+      const to = toStudent ? { email: b.email, name: b.student, role: 'student' } : { email: ms[b.mentorId].email, name: ms[b.mentorId].name, role: 'mentor' };
+      out.push(['mail', 'ML' + at + rnd(4), { kind, to: to.email, toName: to.name, role: to.role, bookingId: b.id, created: Math.min(at, t), at, status, cond: cond || null, subject: m.subject, body: status === 'sent' ? m.body : undefined }]);
+    };
+    const by = id => S.bookings.find(b => b.id === id);
+    const b1 = by('BK-2001'), b3 = by('BK-2003'), b4 = by('BK-2004');
+    add('student_paid', b1, true, b1.createdAt + 60000, 'sent'); add('mentor_request', b1, false, b1.createdAt + 60000, 'sent');
+    add('mentor_confirmed', b1, false, t - 26 * 3600000, 'sent'); add('student_link', b1, true, b1.link.at, 'sent');
+    const c1 = { status: 'confirmed', mentorId: b1.mentorId, slot: b1.slot }; const p1 = istParts(slotMs(b1.slot));
+    add('student_reminder', b1, true, slotMs(b1.slot) - 2 * 3600000, 'scheduled', c1);
+    add('mentor_today', b1, false, Math.min(Date.UTC(p1.y, p1.m, p1.d, 8) - IST, slotMs(b1.slot) - 2 * 3600000), 'scheduled', c1);
+    add('student_paid', b3, true, b3.createdAt + 60000, 'sent'); add('student_newtimes', b3, true, t - 25 * 3600000, 'sent');
+    add('student_paid', b4, true, b4.createdAt + 60000, 'sent'); add('mentor_request', b4, false, b4.createdAt + 60000, 'sent');
+    const c4 = { status: 'await', mentorId: b4.mentorId, slot: b4.slot };
+    add('mentor_pending', b4, false, b4.createdAt + 4 * 3600000, 'scheduled', c4); add('mentor_pending', b4, false, b4.createdAt + 9 * 3600000, 'scheduled', c4);
+    return out;
+  }
   // Builds the sample data, then swaps it in as one step (a single D1 transaction), so a request that
   // arrives during a reset sees either the old data or the new data, never an empty database it would reseed.
   async function seed() {
@@ -356,24 +547,25 @@ export function createCore(opts) {
     });
     // last week's payout already settled for two mentors, so the payouts screen shows both states
     const lastWk = weekKey(t - 7 * DAY);
-    rows.push(['payout', 'm1|' + lastWk, { mentorId: 'm1', week: lastWk, sessions: 1, amount: DEFAULT_SETTINGS.basePrice, ref: 'UTR' + digits(10), paidAt: t - 2 * DAY, by: 'admin' }]);
-    rows.push(['payout', 'm5|' + lastWk, { mentorId: 'm5', week: lastWk, sessions: 1, amount: DEFAULT_SETTINGS.basePrice, ref: 'UTR' + digits(10), paidAt: t - 2 * DAY, by: 'admin' }]);
+    rows.push(['payout', 'm1|' + lastWk, { mentorId: 'm1', week: lastWk, sessions: 1, amount: 349, ref: 'UTR' + digits(10), paidAt: t - 2 * DAY, by: 'admin' }]);
+    rows.push(['payout', 'm5|' + lastWk, { mentorId: 'm5', week: lastWk, sessions: 1, amount: 199, ref: 'UTR' + digits(10), paidAt: t - 2 * DAY, by: 'admin' }]);
     [[30, 'system', 'daily payment settlement synced'], [26, 'Sneha Pillai', 'RS-1001 result uploaded'], [20, 'Adv. Vikram Patil', 'declined a session (warning 2 of 3)'], [18, 'admin', 'BK refund processed'], [6, 'admin', 'logged in'], [2, 'system', 'daily payment settlement synced']]
       .forEach((a, k) => rows.push(['audit', 'a' + k, { at: t - a[0] * 3600000, who: a[1], text: a[2] }]));
     rows.push(['meta', 'seq', { n: 1000 + S.bookings.filter(b => !b.id.startsWith('BK-2')).length }]); // showcase IDs (BK-2xxx) stay out of the sequence
     rows.push(['meta', 'rseq', { n: 1000 + SEED_RESEARCH.length }]);
     rows.push(['meta', 'settings', Object.assign({}, DEFAULT_SETTINGS)]);
     rows.push(['meta', 'seed', { at: t, v: SEED_VERSION }]);
+    // owner logins survive a reset, so a second admin device (client and co-founder) stays signed in
+    try { for (const x of await store.all('sess')) if (x && x.tok && x.role === 'owner' && x.exp > t) rows.push(['sess', x.tok, x]); } catch (e) {}
+    rows.push(...seedMails(t, S, rows));
     if (store.replaceAll) await store.replaceAll(rows);
     else { await store.clear(); await store.putMany(rows); }
   }
   let seeding = null; // one seed at a time per server instance
   // Settings shown in the admin console, limited to what each person's sections use.
   function settingsFor(a, sets) {
-    if (a.owner) return { basePrice: sets.basePrice, sessionFee: sets.sessionFee, checkFee: sets.checkFee, removeFee: sets.removeFee, declineLimit: sets.declineLimit, autoPause: sets.autoPause };
+    if (a.owner) return { checkFee: sets.checkFee, removeFee: sets.removeFee, declineLimit: sets.declineLimit, autoPause: sets.autoPause, waGroup: sets.waGroup };
     const o = {};
-    if (can(a, 'bookings') || can(a, 'transactions')) o.sessionFee = sets.sessionFee;
-    if (can(a, 'payouts')) o.basePrice = sets.basePrice;
     if (can(a, 'research')) { o.checkFee = sets.checkFee; o.removeFee = sets.removeFee; }
     if (can(a, 'alerts')) { o.declineLimit = sets.declineLimit; o.autoPause = sets.autoPause; }
     return o;
@@ -389,7 +581,7 @@ export function createCore(opts) {
     const t = now(); const id = key + ':' + Math.floor(t / windowMs);
     const r = (await store.get('rate', id)) || { n: 0 }; r.n++; await store.put('rate', id, r); return r.n <= max;
   }
-  async function newSession(role, sub, hours) { const tok = rnd(32); await store.put('sess', tok, { role, sub, exp: now() + hours * 3600000 }); return tok; }
+  async function newSession(role, sub, hours) { const tok = rnd(32); await store.put('sess', tok, { role, sub, tok, exp: now() + hours * 3600000 }); return tok; }
   // Who is calling? owner (full access), staff (granted features), or mentor (+ any granted features)
   async function actor(token) {
     if (!token) return null; const s = await store.get('sess', token);
@@ -461,14 +653,14 @@ export function createCore(opts) {
     return v;
   }
   function mentorView(b, fbmap, mm, sets) {
-    return { id: b.id, student: b.student, college: b.college, degree: b.degree + ' · Semester ' + b.sem, lang: b.lang, doubt: b.doubt, challenge: b.challenge,
+    return { id: b.id, duration: b.duration || 20, amount: b.amount || 0, student: b.student, college: b.college, degree: b.degree + ' · Semester ' + b.sem, lang: b.lang, doubt: b.doubt, challenge: b.challenge,
       slot: b.slot, slotLabel: slotLabel(b.slot), status: b.status, alts: (b.alts || []).map(k => ({ key: k, label: slotLabel(k) })),
       free: b.pay === 'free', paper: b.paper || null, review: b.review || '', verified: !!b.verified, mentorMarked: !!b.mentorMarked,
       feedback: fbmap[b.id] ? { rating: fbmap[b.id].rating, text: fbmap[b.id].text } : null, messages: mm[b.id] || [], link: b.link ? b.link.url : '' };
   }
   async function studentView(b) {
     const m = await store.get('mentor', b.mentorId); const fb = await store.get('feedback', b.id); const sets = await settings();
-    return { id: b.id, student: b.student, mentor: (m || {}).name || '', mentorRole: (m || {}).role || '', slotLabel: slotLabel(b.slot), pay: b.pay, status: b.status,
+    return { id: b.id, student: b.student, mentor: (m || {}).name || '', mentorRole: (m || {}).role || '', slotLabel: slotLabel(b.slot), pay: b.pay, status: b.status, duration: b.duration || 20, amount: b.amount || 0, email: b.email ? b.email.replace(/^(.)[^@]*(@.*)$/, '$1•••$2') : '',
       alts: (b.alts || []).filter(k => slotMs(k) > now()).map(k => ({ key: k, label: slotLabel(k) })),
       messages: await msgsFor(b.id), review: b.review || '', paper: b.paper ? { name: b.paper.name } : null,
       feedback: fb ? { rating: fb.rating, text: fb.text, held: fb.held } : null, canFeedback: b.status === 'done', free: b.pay === 'free', link: b.link ? b.link.url : '' };
@@ -480,6 +672,7 @@ export function createCore(opts) {
   }
   const ok = data => ({ status: 200, data });
   const err = (status, error) => ({ status, data: { error } });
+  const badFields = fe => ({ status: 400, data: { error: Object.values(fe)[0], fields: fe } });
   async function checkChallenge(body) {
     if (clean(body.website, 50)) return 'Request blocked.';
     const c = body.chalId && (await store.get('chal', String(body.chalId)));
@@ -494,13 +687,26 @@ export function createCore(opts) {
     const seg = path.replace(/^\/api\/?/, '').split('/').filter(Boolean);
     const p0 = seg[0], p1 = seg[1], p2 = seg[2], p3 = seg[3];
 
-    if (p0 === 'health') return ok({ ok: true, db: true, ai: !!ai, calls: 'zoom' });
+    if (p0 === 'health') return ok({ ok: true, db: true, ai: !!ai, calls: 'zoom', mail: 'outbox' });
 
     // ================= public =================
     if (p0 === 'mentors' && method === 'GET') {
       const ms = await mentors(); const sets = await settings();
-      return ok({ paths: await pathsLive(ms), fees: { session: sets.sessionFee, check: sets.checkFee, remove: sets.removeFee },
-        mentors: ms.filter(m => m.active !== false).map(m => ({ id: m.id, cat: m.cat, name: m.name, role: m.role, about: m.about, exp: m.exp, langs: m.langs })) });
+      return ok({ paths: await pathsLive(ms), fees: { check: sets.checkFee, remove: sets.removeFee }, waGroup: sets.waGroup || '',
+        mentors: ms.filter(m => m.active !== false).map(m => ({ id: m.id, cat: m.cat, name: m.name, role: m.role, about: m.about, exp: m.exp, langs: m.langs, fees: mentorFees(m) })) });
+    }
+    // Public reviews: every rating students left after a session (first name and initial only).
+    if (p0 === 'reviews' && method === 'GET') {
+      const ms = await mentors(); const mmap = {}; ms.forEach(m => { mmap[m.id] = m; });
+      const fbs = (await store.all('feedback')).filter(f => f.held !== 'no').sort((x, y) => y.at - x.at);
+      const list = [];
+      for (const f of fbs) {
+        const b = await store.get('booking', f.bookingId); if (!b) continue; const mm = mmap[f.mentorId] || {};
+        const parts = String(b.student || 'Student').trim().split(/\s+/);
+        list.push({ rating: f.rating, text: maskContact(f.text || ''), who: parts[0] + (parts[1] ? ' ' + parts[1][0] + '.' : ''), college: b.college || '', mentor: mm.name || '', path: (PATHS.find(x => x.id === mm.cat) || {}).name || '', at: stamp(f.at).split(',')[0] });
+      }
+      const avg = list.length ? Math.round(list.reduce((a, x) => a + x.rating, 0) / list.length * 10) / 10 : 0;
+      return ok({ count: list.length, avg, reviews: list });
     }
     if (p0 === 'slots' && method === 'GET') { const d = await slotsFor(body.mentor); return d ? ok({ days: d }) : err(404, 'Mentor not found'); }
     if (p0 === 'challenge' && method === 'GET') {
@@ -525,13 +731,8 @@ export function createCore(opts) {
       const phone = normPhone(body.phone); const path2 = (await pathsLive()).find(x => x.id === body.path);
       if (!path2) return err(400, 'Unknown career path');
       if (path2.avail) return err(400, 'We already have ' + path2.name + ' mentors. Book one in the Book my mentor section.');
-      if (path2.other) {
-        if (clean(body.name, 80).length < 2) return err(400, 'Enter your name.');
-        if (clean(body.note, 800).length < 10) return err(400, 'Describe what you need in a sentence or two.');
-        if (!clean(body.price, 30)) return err(400, 'Tell us what you are ready to pay for a session.');
-      }
-      if (body.email && !EMAIL.test(String(body.email).trim())) return err(400, 'That email address does not look right.');
-      if (!phone) return err(400, 'Enter a valid 10-digit Indian mobile number.');
+      const fe = validateForm(path2.other ? 'other' : 'interest', body);
+      if (Object.keys(fe).length) return badFields(fe);
       if (!(await limit('int:' + phone, 5, DAY))) return err(429, 'Too many requests from this number today.');
       const bad = await checkChallenge(body); if (bad) return err(400, bad);
       const id = path2.id + ':' + phone;
@@ -542,13 +743,11 @@ export function createCore(opts) {
 
     if (p0 === 'bookings' && !p1 && method === 'POST') {
       const m = await store.get('mentor', body.mentorId); if (!m || m.active === false) return err(400, 'Pick a mentor');
-      const phone = normPhone(body.phone);
-      const name = clean(body.name, 80);
-      if (name.length < 2) return err(400, 'Enter your full name.');
-      if (!phone) return err(400, 'Enter a valid 10-digit Indian mobile number.');
-      if (body.email && !EMAIL.test(String(body.email).trim())) return err(400, 'That email address does not look right.');
-      if (!body.agree) return err(400, 'Please accept the privacy note.');
-      const free = m.cat === 'research';
+      const fe = validateForm('booking', body); if (Object.keys(fe).length) return badFields(fe);
+      const phone = normPhone(body.phone); const name = clean(body.name, 80).replace(/\s+/g, ' ');
+      if (!body.agree) return err(400, 'Please accept the privacy note and terms.');
+      const duration = Number(body.duration); const amount = mentorFees(m)['p' + duration];
+      const free = amount === 0;
       let paper = null;
       if (free && body.paper && body.paper.data) { const c = checkFile(body.paper, 'paper'); if (c.error) return err(400, c.error); paper = c.file; }
       if (!(await isOpen(m.id, body.slot))) return err(409, 'That slot was just taken or is less than 24 hours away. Please pick another.');
@@ -556,10 +755,11 @@ export function createCore(opts) {
       const fail = !free && !!body.simulateFail;
       const bid = await newId('booking', 'seq', 'BK-', 1042);
       if (!fail && !(await claimSlot(m.id, body.slot, bid))) { await store.del('booking', bid); return err(409, 'That slot was just taken or is less than 24 hours away. Please pick another.'); }
-      const b = { id: bid, mentorId: m.id, student: name, phone, email: clean(body.email, 120), college: clean(body.college, 120), degree: clean(body.degree, 40), sem: clean(body.sem, 20), lang: clean(body.lang, 20), doubt: clean(body.doubt, 600), challenge: clean(body.challenge, 600),
+      const b = { id: bid, mentorId: m.id, duration, amount, student: name, phone, email: clean(body.email, 120).toLowerCase(), college: clean(body.college, 120), degree: clean(body.degree, 40), sem: clean(body.sem, 20), lang: clean(body.lang, 20), doubt: clean(body.doubt, 600), challenge: clean(body.challenge, 600),
         slot: body.slot, pay: free ? 'free' : fail ? 'failed' : 'paid', status: fail ? 'none' : 'await', createdAt: now(), order: free ? '' : 'order_' + rnd(14), pid: free || fail ? '' : 'pay_' + rnd(14), utr: free ? '' : digits(12), alts: [], pin: digits(4), calls: [] };
       if (paper) b.paper = await saveFile(paper, { type: 'booking', id: bid });
       await store.put('booking', b.id, b);
+      if (!fail) await bookingMails('booked', b.id);
       return ok({ booking: await studentView(b) });
     }
     if (p0 === 'bookings' && p1 === 'lookup' && method === 'POST') {
@@ -575,6 +775,7 @@ export function createCore(opts) {
         if ((await takenSet(b.mentorId, b.id)).has(body.slot) || !(await claimSlot(b.mentorId, body.slot, b.id))) { b.alts = b.alts.filter(k => k !== body.slot); await store.put('booking', b.id, b); return err(409, 'Sorry, that time was just taken. Please pick another of the offered slots.'); }
         b.slot = body.slot; b.status = 'confirmed'; b.alts = []; await store.put('booking', b.id, b);
         await audit(b.student, b.id + ' picked a new slot');
+        await bookingMails('confirmed', b.id);
         return ok({ booking: await studentView(b) });
       }
       if (p2 === 'msgs' && method === 'POST') return ok({ messages: await msgsFor(b.id, Number(body.since) || 0), status: b.status });
@@ -595,7 +796,8 @@ export function createCore(opts) {
       }
       if (p2 === 'feedback' && method === 'POST') {
         if (b.status !== 'done') return err(400, 'Feedback opens after the session is completed.');
-        const rating = num(body.rating, 1, 5); if (!rating) return err(400, 'Choose a rating from 1 to 5 stars.');
+        const rating = num(body.rating, 1, 5); if (!rating || rating !== Math.round(rating)) return err(400, 'Choose a rating from 1 to 5 stars.');
+        if (txt(body.text).length > 800) return err(400, 'Keep your comment under 800 characters.');
         const held = body.held === 'no' ? 'no' : 'yes';
         await store.put('feedback', b.id, { bookingId: b.id, mentorId: b.mentorId, rating, text: clean(body.text, 800), held, at: now() });
         await audit(b.student, b.id + ' left ' + rating + '-star feedback');
@@ -606,11 +808,8 @@ export function createCore(opts) {
 
     // ----- research: plagiarism & AI check submissions -----
     if (p0 === 'research' && !p1 && method === 'POST') {
-      const phone = normPhone(body.phone); const name = clean(body.name, 80); const title = clean(body.title, 200);
-      if (name.length < 2) return err(400, 'Enter your full name.');
-      if (!phone) return err(400, 'Enter a valid 10-digit Indian mobile number.');
-      if (body.email && !EMAIL.test(String(body.email).trim())) return err(400, 'That email address does not look right.');
-      if (title.length < 5) return err(400, 'Enter the title of your paper.');
+      const fe = validateForm('research', body); if (Object.keys(fe).length) return badFields(fe);
+      const phone = normPhone(body.phone); const name = clean(body.name, 80).replace(/\s+/g, ' '); const title = clean(body.title, 200);
       if (!['check', 'remove'].includes(body.service)) return err(400, 'Choose a service.');
       if (!body.agree) return err(400, 'Please read and accept the disclaimer and agreement.');
       const c = checkFile(body.file, 'research paper'); if (c.error) return err(400, c.error);
@@ -621,8 +820,9 @@ export function createCore(opts) {
       const id = await newId('research', 'rseq', 'RS-', 1000);
       const file = await saveFile(c.file, { type: 'research', id });
       const t = now();
-      const rec = { id, name, phone, email: clean(body.email, 120), college: clean(body.college, 120), title, ptype: clean(body.ptype, 40) || 'Research paper', service: body.service, fee, pay: fail ? 'failed' : 'paid', utr: digits(12), status: fail ? 'unpaid' : 'received', createdAt: t, dueAt: t + 2 * DAY, file, assignee: null, result: null, notes: clean(body.notes, 600) };
+      const rec = { id, name, phone, email: clean(body.email, 120).toLowerCase(), college: clean(body.college, 120), title, ptype: clean(body.ptype, 40) || 'Research paper', service: body.service, fee, pay: fail ? 'failed' : 'paid', utr: digits(12), status: fail ? 'unpaid' : 'received', createdAt: t, dueAt: t + 2 * DAY, file, assignee: null, result: null, notes: clean(body.notes, 600) };
       await store.put('research', id, rec);
+      if (!fail) await sendMail('research_paid', { email: rec.email, name, role: 'student' }, { r: rec, wa: sets.waGroup });
       await audit(name, id + (fail ? ' submitted (payment failed)' : ' submitted for ' + (body.service === 'remove' ? 'check + removal help' : 'plagiarism & AI check')));
       return ok({ submission: researchStudentView(rec) });
     }
@@ -630,7 +830,7 @@ export function createCore(opts) {
       const r = await store.get('research', clean(body.id, 20).toUpperCase()); const phone = normPhone(body.phone);
       if (!r || r.reserved || !phone || r.phone !== phone) return err(404, 'No submission found for that ID and mobile number.');
       if (p1 === 'lookup') return ok({ submission: researchStudentView(r) });
-      if (p1 === 'retry') { if (r.pay !== 'failed') return err(400, 'This submission is already paid.'); if (body.simulateFail) return err(402, 'Payment failed again. Please try another UPI app or card.'); r.pay = 'paid'; r.status = 'received'; r.createdAt = now(); r.dueAt = now() + 2 * DAY; await store.put('research', r.id, r); await audit(r.name, r.id + ' payment completed'); return ok({ submission: researchStudentView(r) }); }
+      if (p1 === 'retry') { if (r.pay !== 'failed') return err(400, 'This submission is already paid.'); if (body.simulateFail) return err(402, 'Payment failed again. Please try another UPI app or card.'); r.pay = 'paid'; r.status = 'received'; r.createdAt = now(); r.dueAt = now() + 2 * DAY; await store.put('research', r.id, r); await audit(r.name, r.id + ' payment completed'); await sendMail('research_paid', { email: r.email, name: r.name, role: 'student' }, { r, wa: (await settings()).waGroup }); return ok({ submission: researchStudentView(r) }); }
       if (!r.result || !r.result.report) return err(404, 'The report is not ready yet.');
       const f = await loadFile(r.result.report.id); if (!f) return err(404, 'Report file missing.');
       return ok({ file: { name: f.name, mime: f.mime, data: f.data } });
@@ -641,21 +841,27 @@ export function createCore(opts) {
     if (loginKinds[p0] && ['demo-accounts', 'otp', 'login'].includes(p1)) {
       const kind = loginKinds[p0];
       const list = kind === 'mentor' ? await mentors() : (await store.all('staff')).sort((a, b) => a.id.localeCompare(b.id));
-      if (p1 === 'demo-accounts' && method === 'GET') return ok({ show: SHOW_OTP, accounts: SHOW_OTP ? list.filter(x => x.active !== false).map(x => ({ name: x.name + (x.title ? ' · ' + x.title : ''), phone: showPhone(x.phone) })) : [] });
-      const phone = normPhone(body.phone); const who = phone && list.find(x => x.phone === phone);
+      if (p1 === 'demo-accounts' && method === 'GET') return ok({ show: SHOW_OTP, accounts: SHOW_OTP ? list.filter(x => x.active !== false).map(x => ({ name: x.name + (x.title ? ' · ' + x.title : ''), email: x.email || '', phone: showPhone(x.phone) })) : [] });
+      // Log in with the registered email (the code is emailed). The mobile number still works as a fallback.
+      const email = txt(body.email).toLowerCase(); const phone = normPhone(body.phone);
+      if (body.email !== undefined && !validEmail(email)) return err(400, 'Enter a valid email address.');
+      const who = email ? list.find(x => String(x.email || '').toLowerCase() === email) : phone && list.find(x => x.phone === phone);
+      const okey = who ? kind + ':' + who.id : '';
       if (p1 === 'otp' && method === 'POST') {
-        if (!(await limit('otp:' + (phone || ip), 5, 900000))) return err(429, 'Too many codes requested. Wait 15 minutes.');
-        if (!who) return err(404, kind === 'mentor' ? 'This number is not registered as a mentor. Ask the admin to add you.' : 'This number is not registered as a team member. Ask the admin to add you.');
+        if (!(await limit('otp:' + (email || phone || ip), 5, 900000))) return err(429, 'Too many codes requested. Wait 15 minutes.');
+        if (!who) return err(404, kind === 'mentor' ? 'This email is not registered as a mentor. Ask the admin to add you.' : 'This email is not registered as a team member. Ask the admin to add you.');
         if (who.active === false) return err(403, 'Your access has been paused by the admin. Please contact the Legiloom Academia team.');
-        const code = digits(6); await store.put('otp', kind + ':' + phone, { code, exp: now() + 600000, tries: 0 });
-        return ok({ sent: true, demoCode: SHOW_OTP ? code : undefined });
+        const code = digits(6); await store.put('otp', okey, { code, exp: now() + 600000, tries: 0 });
+        // the outbox keeps the email without the code itself
+        await sendMail('login_code', { email: who.email, name: who.name, role: kind }, { name: who.name });
+        return ok({ sent: true, to: String(who.email || '').replace(/^(.)[^@]*(@.*)$/, '$1•••$2'), demoCode: SHOW_OTP ? code : undefined });
       }
       if (p1 === 'login' && method === 'POST') {
-        const o = phone && (await store.get('otp', kind + ':' + phone));
+        const o = okey && (await store.get('otp', okey));
         if (!o || o.exp < now()) return err(400, 'Code expired. Request a new one.');
         if (o.tries >= 5) return err(429, 'Too many wrong codes. Request a new one.');
-        if (String(body.code || '').trim() !== o.code) { o.tries++; await store.put('otp', kind + ':' + phone, o); return err(400, 'Wrong code. Check and try again.'); }
-        await store.del('otp', kind + ':' + phone);
+        if (String(body.code || '').trim() !== o.code) { o.tries++; await store.put('otp', okey, o); return err(400, 'Wrong code. Check and try again.'); }
+        await store.del('otp', okey);
         if (!who || who.active === false) return err(403, 'Your access has been paused by the admin.');
         await audit(who.name, 'logged in');
         return ok({ token: await newSession(kind, who.id, kind === 'mentor' ? 24 * 7 : 12), name: who.name });
@@ -672,7 +878,7 @@ export function createCore(opts) {
         const mine = (await bookings()).filter(b => b.mentorId === m.id && (b.pay === 'paid' || b.pay === 'manual' || b.pay === 'free') && b.status !== 'cancelled');
         const ids = new Set(mine.map(b => b.id)); const mm = {};
         (await store.all('msg')).filter(x => ids.has(x.b)).sort((x, y) => x.at - y.at).forEach(x => { (mm[x.b] = mm[x.b] || []).push({ from: x.from, text: x.text, at: stamp(x.at), ts: x.at }); });
-        return ok({ name: m.name, cat: m.cat, avail: m.avail || [], perms: a.perms, bookings: mine.map(b => mentorView(b, fb, mm, sets)), altChoices: await altChoicesFor(m.id), declines: await declines() });
+        return ok({ name: m.name, cat: m.cat, fees: mentorFees(m), avail: m.avail || [], perms: a.perms, bookings: mine.map(b => mentorView(b, fb, mm, sets)), altChoices: await altChoicesFor(m.id), declines: await declines() });
       }
       if (p1 === 'availability' && method === 'PUT') { m.avail = (body.avail || []).filter(k => /^[0-6]-\d{1,2}$/.test(k)).slice(0, 60); await store.put('mentor', m.id, m); return ok({ saved: true }); }
       if (p1 === 'files' && p2 && method === 'GET') {
@@ -694,8 +900,10 @@ export function createCore(opts) {
           const raw = String(body.url || '').trim();
           if (!raw) { delete b.link; await store.put('booking', b.id, b); await audit(m.name, b.id + ' removed the session link'); return ok({ link: '' }); }
           const url = cleanLink(raw); if (!url) return err(400, 'Paste a Zoom meeting link. It must start with https:// and be on zoom.us.');
+          const changed = !b.link || b.link.url !== url;
           b.link = { url, at: now() }; await store.put('booking', b.id, b); await audit(m.name, b.id + ' added a session link');
-          return ok({ link: url });
+          if (changed && b.status === 'confirmed') await bookingMails('link', b.id);
+          return ok({ link: url, emailed: changed && b.status === 'confirmed' });
         }
         if (p3 === 'room' && method === 'POST') {
           if (b.status === 'done') return err(400, 'This session is marked held, so the Zoom link is closed.');
@@ -718,6 +926,7 @@ export function createCore(opts) {
           else if (act === 'undo' && b.status === 'confirmed') b.status = 'await';
           else return err(400, 'That action is not possible right now.');
           await store.put('booking', b.id, b);
+          await bookingMails(act === 'accept' ? 'confirmed' : act === 'decline' ? 'newtimes' : 'changed', b.id);
           if (act === 'decline') {
             const d = await declines();
             warn = d;
@@ -771,7 +980,7 @@ export function createCore(opts) {
             const ver = done.filter(b => b.verified); const paid = pays.find(p => p.mentorId === m.id && p.week === wk);
             const po = m.payout || {};
             const details = a.owner ? (po.method === 'bank' ? po.holder + ' · ' + po.bank + ' · A/c ' + po.acc + ' · ' + po.ifsc : po.method === 'upi' ? 'UPI ' + po.upi : 'Not added') : (po.method === 'bank' ? po.bank + ' · A/c ' + maskAcc(po.acc) : po.method === 'upi' ? 'UPI ' + String(po.upi || '').replace(/^(.{2}).*(@.*)$/, '$1•••$2') : 'Not added');
-            return { mentorId: m.id, mentor: m.name, sessions: done.length, verified: ver.length, pending: done.length - ver.length, feedback: done.filter(b => fbmap[b.id]).length, amount: ver.length * sets.basePrice, details, hasDetails: !!po.method, paid: paid ? { ref: paid.ref, amount: paid.amount, at: stamp(paid.paidAt) } : null, list: done.map(b => ({ id: b.id, student: b.student, slotLabel: slotLabel(b.slot), verified: !!b.verified, feedback: !!fbmap[b.id] })) };
+            return { mentorId: m.id, mentor: m.name, sessions: done.length, verified: ver.length, pending: done.length - ver.length, feedback: done.filter(b => fbmap[b.id]).length, amount: ver.reduce((x, b) => x + (b.amount || 0), 0), fees: mentorFees(m), details, hasDetails: !!po.method, paid: paid ? { ref: paid.ref, amount: paid.amount, at: stamp(paid.paidAt) } : null, list: done.map(b => ({ id: b.id, student: b.student, slotLabel: slotLabel(b.slot), amount: b.amount || 0, verified: !!b.verified, feedback: !!fbmap[b.id] })) };
           }).filter(r => r.sessions > 0 || r.paid) }));
         }
         if (can(a, 'alerts')) {
@@ -779,8 +988,19 @@ export function createCore(opts) {
           out.alerts = ms.map(m => { const n = dl.filter(d => d.mentorId === m.id && d.at >= ((m.declineReset) || 0)).length; return { mentorId: m.id, mentor: m.name, count: n, limit: sets.declineLimit, level: n === 0 ? 'none' : n < sets.declineLimit ? 'warning' : n === sets.declineLimit ? 'final' : 'over', active: m.active !== false, pausedWhy: m.pausedWhy || '' }; }).filter(x => x.count > 0 || !x.active).sort((x, y) => y.count - x.count);
         }
         if (a.owner) {
-          out.mentorsFull = ms.map(m => ({ id: m.id, name: m.name, role: m.role, cat: m.cat, about: m.about, exp: m.exp, langs: m.langs, phone: m.phone, phoneShown: showPhone(m.phone), email: m.email || '', payout: m.payout || { method: '' }, active: m.active !== false, perms: m.perms || [], pausedWhy: m.pausedWhy || '', sessions: all.filter(b => b.mentorId === m.id && b.status === 'done').length }));
+          out.mentorsFull = ms.map(m => ({ id: m.id, fees: mentorFees(m), name: m.name, role: m.role, cat: m.cat, about: m.about, exp: m.exp, langs: m.langs, phone: m.phone, phoneShown: showPhone(m.phone), email: m.email || '', payout: m.payout || { method: '' }, active: m.active !== false, perms: m.perms || [], pausedWhy: m.pausedWhy || '', sessions: all.filter(b => b.mentorId === m.id && b.status === 'done').length }));
           out.staff = (await store.all('staff')).sort((x, y) => x.id.localeCompare(y.id)).map(s => Object.assign({}, s, { phoneShown: showPhone(s.phone) }));
+        }
+        // Email outbox: what each student and mentor was sent (and what is scheduled). Login codes are never shown.
+        if (a.owner || can(a, 'bookings')) {
+          const mails = (await store.all('mail')).sort((x, y) => y.at - x.at).slice(0, 300);
+          out.mail = []; const cache = {};
+          for (const x of mails) {
+            let body = x.body;
+            if (!body && x.bookingId) { cache[x.bookingId] = cache[x.bookingId] || await mailCtx(x.bookingId); if (cache[x.bookingId]) body = compose(x.kind, cache[x.bookingId]).body; }
+            out.mail.push({ id: x.id, kind: x.kind, label: MAIL_LABEL[x.kind] || x.kind, to: x.to, toName: x.toName, role: x.role, subject: x.subject, body: body || '', status: x.status, why: x.why || '', bookingId: x.bookingId, at: stamp(x.at), ts: x.at });
+          }
+          out.mailCap = MAIL_CAP; out.mailToday = ((await store.get('mailcount', dateKey(istParts(now())))) || { n: 0 }).n;
         }
         // The owner sees everyone's activity; a team member or mentor sees only their own.
         out.log = (await store.all('audit')).filter(l => a.owner || l.who === a.name).sort((x, y) => y.at - x.at).slice(0, 50).map(l => stamp(l.at) + ' · ' + l.who + ' · ' + l.text);
@@ -800,7 +1020,7 @@ export function createCore(opts) {
         const act = body.action; let msg = '';
         const needs = { verify: 'transactions', refund: 'transactions' }[act] || 'bookings';
         if (!can(a, needs) && !(needs === 'transactions' && can(a, 'bookings'))) return deny();
-        if (act === 'reassign') { const m = await store.get('mentor', body.mentorId); if (!m || m.active === false) return err(400, 'Pick an active mentor'); if (m.id === b.mentorId) return err(400, 'Already with ' + m.name + '.'); if (BLOCKING.includes(b.status) && b.status !== 'done' && slotMs(b.slot) > now() && !(await claimSlot(m.id, b.slot, b.id))) return err(409, m.name + ' already has a session at ' + slotLabel(b.slot) + '. Pick another mentor.'); b.mentorId = m.id; if (b.status !== 'none' && b.status !== 'done') b.status = 'await'; msg = 'reassigned to ' + m.name; }
+        if (act === 'reassign') { const m = await store.get('mentor', body.mentorId); if (!m || m.active === false) return err(400, 'Pick an active mentor'); if (m.id === b.mentorId) return err(400, 'Already with ' + m.name + '.'); if (BLOCKING.includes(b.status) && b.status !== 'done' && slotMs(b.slot) > now() && !(await claimSlot(m.id, b.slot, b.id))) return err(409, m.name + ' already has a session at ' + slotLabel(b.slot) + '. Pick another mentor.'); b.mentorId = m.id; if (b.status !== 'none' && b.status !== 'done') b.status = 'await'; msg = 'reassigned to ' + m.name; b._mail = b.status === 'await' ? 'booked' : ''; }
         else if (act === 'done') { b.status = 'done'; b.verify = b.verify || { mentor: false, student: false }; msg = 'marked completed'; }
         else if (act === 'held') {
           if (b.status !== 'done' && b.status !== 'confirmed') return err(400, 'Only confirmed or completed sessions can be verified.');
@@ -808,11 +1028,15 @@ export function createCore(opts) {
           b.verified = b.verify.mentor && b.verify.student;
           msg = b.verified ? 'verified as held (mentor and student confirmed on call): counts for payout' : 'verification saved (' + (b.verify.mentor ? 'mentor confirmed' : 'mentor not confirmed') + ', ' + (b.verify.student ? 'student confirmed' : 'student not confirmed') + ')';
         }
-        else if (act === 'refund') { if (b.pay !== 'paid' && b.pay !== 'manual') return err(400, 'Only paid bookings can be refunded.'); b.pay = 'refunded'; b.status = 'cancelled'; msg = 'refunded ₹' + sets.sessionFee; }
-        else if (act === 'resend') { msg = 'confirmations resent'; }
-        else if (act === 'verify') { if (b.pay !== 'failed' && b.pay !== 'pending') return err(400, 'This payment is already settled.'); if (!clean(body.proof, 200)) return err(400, 'Note what proof you checked.'); b.pay = 'manual'; b.proof = clean(body.proof, 200); if (slotMs(b.slot) > now() + 3600000 && await claimSlot(b.mentorId, b.slot, b.id)) { b.status = 'await'; msg = 'manually booked after matching UPI ' + b.utr + ' (' + b.proof + ')'; } else { b.alts = (await altChoicesFor(b.mentorId)).slice(0, 4).map(x => x.key); b.status = 'repick'; msg = 'payment verified (UPI ' + b.utr + '); original slot was taken, so the student was sent ' + b.alts.length + ' new slots to pick from'; } }
+        else if (act === 'refund') { if (b.pay !== 'paid' && b.pay !== 'manual') return err(400, 'Only paid bookings can be refunded.'); b.pay = 'refunded'; b.status = 'cancelled'; msg = 'refunded ₹' + (b.amount || 0); b._mail = 'refund'; }
+        else if (act === 'resend') { msg = 'confirmation emails resent'; b._mail = b.status === 'confirmed' ? 'resend' : b.status === 'await' ? 'resendreq' : ''; }
+        else if (act === 'verify') { if (b.pay !== 'failed' && b.pay !== 'pending') return err(400, 'This payment is already settled.'); if (!clean(body.proof, 200)) return err(400, 'Note what proof you checked.'); b.pay = 'manual'; b.proof = clean(body.proof, 200); if (slotMs(b.slot) > now() + 3600000 && await claimSlot(b.mentorId, b.slot, b.id)) { b.status = 'await'; b.createdAt = now(); msg = 'manually booked after matching UPI ' + b.utr + ' (' + b.proof + ')'; b._mail = 'booked'; } else { b.alts = (await altChoicesFor(b.mentorId)).slice(0, 4).map(x => x.key); b.status = 'repick'; msg = 'payment verified (UPI ' + b.utr + '); original slot was taken, so the student was sent ' + b.alts.length + ' new slots to pick from'; b._mail = 'newtimes'; } }
         else return err(400, 'Unknown action');
+        const mailEv = b._mail; delete b._mail;
         await store.put('booking', b.id, b); await audit(a.name, b.id + ' ' + msg);
+        if (mailEv === 'resend') { const c = await mailCtx(b.id); await sendMail('student_link', { email: b.email, name: b.student, role: 'student' }, c); await sendMail('mentor_confirmed', { email: c.m.email, name: c.m.name, role: 'mentor' }, c); }
+        else if (mailEv === 'resendreq') { const c = await mailCtx(b.id); await sendMail('student_paid', { email: b.email, name: b.student, role: 'student' }, c); await sendMail('mentor_request', { email: c.m.email, name: c.m.name, role: 'mentor' }, c); }
+        else await bookingMails(mailEv || 'changed', b.id);
         return ok({ done: true, msg });
       }
 
@@ -832,10 +1056,12 @@ export function createCore(opts) {
           if (summary.length < 10) return err(400, 'Write a short summary for the student.');
           let report = r.result && r.result.report || null;
           if (body.report && body.report.data) { const c = checkFile(body.report, 'report'); if (c.error) return err(400, c.error); report = await saveFile(c.file, { type: 'research', id: r.id }); }
-          r.result = { plag, ai: aiP, summary, report, at: now(), by: a.name }; r.status = 'done'; msg = 'result uploaded (similarity ' + plag + '%, AI ' + aiP + '%)';
-        } else if (act === 'markpaid') { if (r.pay !== 'failed') return err(400, 'Payment is already settled.'); if (!clean(body.proof, 200)) return err(400, 'Note what proof you checked.'); r.pay = 'manual'; r.status = 'received'; r.dueAt = now() + 2 * DAY; msg = 'payment verified manually (' + clean(body.proof, 200) + ')'; }
+          r.result = { plag, ai: aiP, summary, report, at: now(), by: a.name }; r.status = 'done'; msg = 'result uploaded (similarity ' + plag + '%, AI ' + aiP + '%)'; r._mail = 'research_result';
+        } else if (act === 'markpaid') { if (r.pay !== 'failed') return err(400, 'Payment is already settled.'); if (!clean(body.proof, 200)) return err(400, 'Note what proof you checked.'); r.pay = 'manual'; r.status = 'received'; r.dueAt = now() + 2 * DAY; msg = 'payment verified manually (' + clean(body.proof, 200) + ')'; r._mail = 'research_paid'; }
         else return err(400, 'Unknown action');
+        const rm = r._mail; delete r._mail;
         await store.put('research', r.id, r); await audit(a.name, r.id + ' ' + msg);
+        if (rm) await sendMail(rm, { email: r.email, name: r.name, role: 'student' }, { r, wa: sets.waGroup });
         return ok({ done: true, msg });
       }
 
@@ -849,7 +1075,8 @@ export function createCore(opts) {
         if (await store.get('payout', m.id + '|' + wk)) return err(400, 'This week is already marked paid for ' + m.name + '.');
         const ver = (await bookings()).filter(b => b.mentorId === m.id && b.status === 'done' && b.verified && weekKey(slotMs(b.slot)) === wk);
         if (!ver.length) return err(400, 'No verified sessions to pay for this week.');
-        const amount = ver.length * sets.basePrice;
+        const amount = ver.reduce((x, b) => x + (b.amount || 0), 0);
+        if (!amount) return err(400, 'These were free sessions, so there is nothing to pay.');
         await store.put('payout', m.id + '|' + wk, { mentorId: m.id, week: wk, sessions: ver.length, amount, ref, paidAt: now(), by: a.name });
         await audit(a.name, 'paid ₹' + amount + ' to ' + m.name + ' for ' + ver.length + ' session(s), week ' + weekLabel(wk) + ' (' + ref + ')');
         return ok({ done: true, msg: '₹' + amount + ' marked paid to ' + m.name });
@@ -862,31 +1089,50 @@ export function createCore(opts) {
       if (['mentors', 'team', 'settings', 'reset'].includes(p1) && !a.owner) return err(403, 'Only the owner admin can do this.');
       if (p1 === 'reset' && method === 'POST') { if (!seeding) seeding = seed().finally(() => { seeding = null; }); await seeding; const tok = await newSession('owner', ADMIN_EMAIL, 12); await audit('admin', 'demo data reset'); return ok({ token: tok }); }
       if (p1 === 'settings' && method === 'PUT') {
-        const v = { basePrice: num(body.basePrice, 0, 100000), sessionFee: num(body.sessionFee, 0, 10000), checkFee: num(body.checkFee, 0, 100000), removeFee: num(body.removeFee, 0, 100000), declineLimit: num(body.declineLimit, 1, 20) };
-        for (const k in v) if (v[k] === null) return err(400, 'Check the value for ' + ({ basePrice: 'base price per session', sessionFee: 'booking fee', checkFee: 'plagiarism check fee', removeFee: 'removal help fee', declineLimit: 'decline limit' })[k] + '.');
-        const next = Object.assign({}, sets, v, { autoPause: !!body.autoPause });
+        const v = { checkFee: num(body.checkFee, 0, 100000), removeFee: num(body.removeFee, 0, 100000), declineLimit: num(body.declineLimit, 1, 20) };
+        for (const k in v) if (v[k] === null || v[k] !== Math.round(v[k])) return err(400, 'Check the value for ' + ({ checkFee: 'plagiarism check fee', removeFee: 'removal help fee', declineLimit: 'decline limit' })[k] + ' (whole numbers only).');
+        const wa = txt(body.waGroup);
+        if (wa && !/^https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9]{10,40}$/.test(wa)) return err(400, 'Paste the WhatsApp group invite link, for example https://chat.whatsapp.com/AbCdEf123456');
+        const next = Object.assign({}, sets, v, { autoPause: !!body.autoPause, waGroup: wa });
+        delete next.basePrice; delete next.sessionFee;
         await store.put('meta', 'settings', next); await audit('admin', 'settings updated');
         return ok({ saved: true });
+      }
+      // Session fees for every mentor at once: { fees: { m1: { p10, p20 }, ... } }
+      if (p1 === 'fees' && method === 'PUT') {
+        const ms = await mentors(); const changes = [];
+        for (const m of ms) {
+          const f = (body.fees || {})[m.id]; if (!f) continue;
+          const p10 = num(f.p10, 0, 100000), p20 = num(f.p20, 0, 100000);
+          if (p10 === null || p20 === null || p10 !== Math.round(p10) || p20 !== Math.round(p20)) return err(400, 'Check the fees for ' + m.name + ': whole rupees from 0 to 100000.');
+          const old = mentorFees(m); if (old.p10 !== p10 || old.p20 !== p20) { m.fees = { p10, p20 }; changes.push(m); }
+        }
+        for (const m of changes) { await store.put('mentor', m.id, m); await audit('admin', 'session fees for ' + m.name + ' set to ₹' + m.fees.p10 + ' (10 min) and ₹' + m.fees.p20 + ' (20 min)'); }
+        return ok({ saved: changes.length, msg: changes.length ? 'Fees updated for ' + changes.length + ' mentor' + (changes.length > 1 ? 's' : '') + '. Students see the new prices now.' : 'No fee changed.' });
       }
       if (p1 === 'mentors' && !p2 && method === 'POST') {
         const name = clean(body.name, 80), role = clean(body.role, 80), catId = String(body.cat || ''), phone = normPhone(body.phone), email = clean(body.email, 120);
         if (name.length < 3) return err(400, 'Enter the mentor’s full name.');
         if (!PATHS.some(p => p.id === catId && !p.other)) return err(400, 'Choose a category.');
-        if (!phone) return err(400, 'Enter a valid 10-digit mobile number (used for login).');
-        if (email && !EMAIL.test(email)) return err(400, 'That email address does not look right.');
-        const ms = await mentors(); const staff = await store.all('staff');
+        if (!validName(name)) return err(400, 'Enter the mentor’s full name using letters only.');
+        if (!validEmail(email)) return err(400, 'Enter a valid email address. The mentor logs in with it and gets every notification there.');
+        if (!phone) return err(400, 'Enter a valid 10-digit mobile number.');
+        const f10 = num(body.fees && body.fees.p10, 0, 100000), f20 = num(body.fees && body.fees.p20, 0, 100000);
+        if (f10 === null || f20 === null || f10 !== Math.round(f10) || f20 !== Math.round(f20)) return err(400, 'Enter the 10-minute and 20-minute fees in whole rupees (0 for free).');
+        const ms = await mentors(); const staff = await store.all('staff'); const em = email.toLowerCase();
         if (ms.some(m => m.phone === phone && m.id !== body.id) || staff.some(s => s.phone === phone)) return err(409, 'This mobile number is already registered.');
+        if (ms.some(m => String(m.email || '').toLowerCase() === em && m.id !== body.id) || staff.some(s => String(s.email || '').toLowerCase() === em)) return err(409, 'This email is already registered.');
         const po = body.payout || {}; let payout = { method: '' };
         if (po.method === 'upi') { const upi = clean(po.upi, 60); if (!/^[\w.-]{2,}@[a-zA-Z]{2,}$/.test(upi)) return err(400, 'Enter a valid UPI ID, for example name@okaxis.'); payout = { method: 'upi', upi }; }
         else if (po.method === 'bank') { const acc = String(po.acc || '').replace(/\s/g, ''), ifsc = clean(po.ifsc, 11).toUpperCase(); if (!/^\d{9,18}$/.test(acc)) return err(400, 'Enter a valid bank account number (9 to 18 digits).'); if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc)) return err(400, 'Enter a valid IFSC code, for example HDFC0001234.'); payout = { method: 'bank', holder: clean(po.holder, 80) || name, acc, ifsc, bank: clean(po.bank, 60) }; }
         let m;
-        if (body.id) { m = await store.get('mentor', body.id); if (!m) return err(404, 'Mentor not found'); Object.assign(m, { name, role: role || m.role, cat: catId, about: clean(body.about, 400) || m.about, exp: clean(body.exp, 40) || m.exp, langs: clean(body.langs, 80) || m.langs, phone, email, payout: payout.method ? payout : m.payout }); }
+        if (body.id) { m = await store.get('mentor', body.id); if (!m) return err(404, 'Mentor not found'); Object.assign(m, { name, role: role || m.role, cat: catId, about: clean(body.about, 400) || m.about, exp: clean(body.exp, 40) || m.exp, langs: clean(body.langs, 80) || m.langs, phone, email: em, fees: { p10: f10, p20: f20 }, payout: payout.method ? payout : m.payout }); }
         else {
           const n = ms.reduce((mx, x) => Math.max(mx, parseInt(x.id.slice(1)) || 0), 0) + 1;
-          m = { id: 'm' + n, cat: catId, name, role: role || (PATHS.find(p => p.id === catId).name + ' mentor'), about: clean(body.about, 400) || 'New mentor on Legiloom Academia.', exp: clean(body.exp, 40) || 'Experienced mentor', langs: clean(body.langs, 80) || 'English', phone, email, payout, avail: defaultAvail(), active: true, perms: [], joined: now() };
+          m = { id: 'm' + n, cat: catId, name, role: role || (PATHS.find(p => p.id === catId).name + ' mentor'), about: clean(body.about, 400) || 'New mentor on Legiloom Academia.', exp: clean(body.exp, 40) || 'Experienced mentor', langs: clean(body.langs, 80) || 'English', phone, email: em, fees: { p10: f10, p20: f20 }, payout, avail: defaultAvail(), active: true, perms: [], joined: now() };
         }
         await store.put('mentor', m.id, m); await audit('admin', (body.id ? 'updated mentor ' : 'registered mentor ') + m.name + ' (' + catId + ')');
-        return ok({ done: true, id: m.id, msg: (body.id ? 'Saved ' : 'Registered ') + m.name + '. They can log in with ' + showPhone(phone) + '.' });
+        return ok({ done: true, id: m.id, msg: (body.id ? 'Saved ' : 'Registered ') + m.name + '. They log in with ' + em + '.' });
       }
       if (p1 === 'mentors' && p2 && p3 === 'action' && method === 'POST') {
         const m = await store.get('mentor', p2); if (!m) return err(404, 'Mentor not found');
@@ -902,16 +1148,18 @@ export function createCore(opts) {
       if (p1 === 'team' && !p2 && method === 'POST') {
         const name = clean(body.name, 80), phone = normPhone(body.phone), email = clean(body.email, 120);
         if (name.length < 3) return err(400, 'Enter the team member’s full name.');
-        if (!phone) return err(400, 'Enter a valid 10-digit mobile number (used for login).');
-        if (email && !EMAIL.test(email)) return err(400, 'That email address does not look right.');
-        const staff = await store.all('staff'); const ms = await mentors();
+        if (!validName(name)) return err(400, 'Enter the team member’s full name using letters only.');
+        if (!validEmail(email)) return err(400, 'Enter a valid email address. Team members log in with it.');
+        if (!phone) return err(400, 'Enter a valid 10-digit mobile number.');
+        const staff = await store.all('staff'); const ms = await mentors(); const em = email.toLowerCase();
         if (staff.some(s => s.phone === phone && s.id !== body.id) || ms.some(m => m.phone === phone)) return err(409, 'This mobile number is already registered.');
+        if (staff.some(s => String(s.email || '').toLowerCase() === em && s.id !== body.id) || ms.some(m => String(m.email || '').toLowerCase() === em)) return err(409, 'This email is already registered.');
         const perms = (body.perms || []).filter(p => PERM_IDS.includes(p));
         let s;
-        if (body.id) { s = await store.get('staff', body.id); if (!s) return err(404, 'Team member not found'); Object.assign(s, { name, phone, email, title: clean(body.title, 60), perms }); }
-        else { const n = staff.reduce((mx, x) => Math.max(mx, parseInt(x.id.slice(1)) || 0), 0) + 1; s = { id: 's' + n, name, phone, email, title: clean(body.title, 60) || 'Team member', perms, active: true, joined: now() }; }
+        if (body.id) { s = await store.get('staff', body.id); if (!s) return err(404, 'Team member not found'); Object.assign(s, { name, phone, email: em, title: clean(body.title, 60), perms }); }
+        else { const n = staff.reduce((mx, x) => Math.max(mx, parseInt(x.id.slice(1)) || 0), 0) + 1; s = { id: 's' + n, name, phone, email: em, title: clean(body.title, 60) || 'Team member', perms, active: true, joined: now() }; }
         await store.put('staff', s.id, s); await audit('admin', (body.id ? 'updated team member ' : 'added team member ') + s.name + ' (access: ' + (perms.join(', ') || 'none') + ')');
-        return ok({ done: true, id: s.id, msg: (body.id ? 'Saved ' : 'Added ') + s.name + '. They log in from Admin → Team member with ' + showPhone(phone) + '.' });
+        return ok({ done: true, id: s.id, msg: (body.id ? 'Saved ' : 'Added ') + s.name + '. They log in from Admin → Team member with ' + em + '.' });
       }
       if (p1 === 'team' && p2 && p3 === 'action' && method === 'POST') {
         const s = await store.get('staff', p2); if (!s) return err(404, 'Team member not found');
@@ -931,8 +1179,9 @@ export function createCore(opts) {
   return {
     async handle(method, path, body, token, ip) {
       await ensureSeed();
+      try { await processMail(); } catch (e) { /* never block a request on email */ }
       try { return await route(method, path, body, token, ip); }
-      catch (e) { return { status: 500, data: { error: 'Something went wrong. Please try again.' } }; }
+      catch (e) { if (env.DEBUG_ERRORS) console.error(e); return { status: 500, data: { error: 'Something went wrong. Please try again.' } }; }
     }
   };
 }

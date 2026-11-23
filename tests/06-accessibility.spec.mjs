@@ -2,7 +2,7 @@
 // Runs in both projects (desktop and phone).
 import { test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { api, check, resetData, mentorToken, firstOpenSlot } from './helpers.mjs';
+import { api, check, resetData, mentorToken, firstOpenSlot, student} from './helpers.mjs';
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
 
@@ -25,7 +25,7 @@ test('no accessibility violations on any screen', async ({ page, isMobile }) => 
   // A booking with a long chat history: the student's own bubbles, timestamps and a scrollable log.
   {
     const phone = '98' + String(Date.now()).slice(-8);
-    const bk = (await api('POST', '/api/bookings', { mentorId: 'm1', slot: await firstOpenSlot('m1'), agree: true, name: 'A11y Chat Student', phone })).data.booking;
+    const bk = (await api('POST', '/api/bookings', student({ mentorId: 'm1', slot: await firstOpenSlot('m1'), name: 'Ally Chat Student', phone }))).data.booking;
     await api('POST', '/api/mentor/bookings/' + bk.id + '/action', { action: 'accept' }, mt);
     for (let i = 1; i <= 8; i++) {
       await api('POST', '/api/bookings/' + bk.id + '/msg', { phone, text: 'Student message number ' + i + ' about my preparation plan.' });
@@ -47,7 +47,7 @@ test('no accessibility violations on any screen', async ({ page, isMobile }) => 
 
   // Inactive entries look different on the Mentors and Team tabs, so include a paused mentor and a revoked team member.
   await api('POST', '/api/admin/mentors/m12/action', { action: 'pause', reason: 'Accessibility check' }, at);
-  const staff = (await api('POST', '/api/admin/team', { name: 'A11y Revoked Member', phone: '9000000188', title: 'Ops', perms: ['research'] }, at)).data.id;
+  const staff = (await api('POST', '/api/admin/team', { name: 'Ally Revoked Member', phone: '9000000188', email: 'ally.revoked@example.com', title: 'Ops', perms: ['research'] }, at)).data.id;
   await api('POST', '/api/admin/team/' + staff + '/action', { action: 'revoke' }, at);
   await page.goto('/#/admin'); await page.waitForSelector('[data-tab]');
   for (const t of ['bookings', 'tx', 'research', 'feedback', 'payouts', 'requests', 'alerts', 'mentors', 'team', 'settings']) {

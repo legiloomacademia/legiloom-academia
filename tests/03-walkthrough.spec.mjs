@@ -38,6 +38,7 @@ test('full walkthrough: research desk, free booking, chat, Zoom link, feedback, 
   await test.step('research submission, spam check, failed payment and retry', async () => {
     await p.click('#research button:has-text("Submit my paper")'); await p.waitForSelector('#rs-form');
     await p.fill('[data-t="rs-name"]', 'Meera Joshi'); await p.fill('[data-t="rs-mobile"]', '9822011111'); await p.fill('[data-t="rs-title"]', 'Data protection and consent under the DPDP Act');
+    await p.fill('[data-t="rs-email"]', 'meera.joshi@gmail.com'); await p.fill('[data-t="rs-college"]', 'ILS Law College, Pune');
     await p.check('input[value="remove"]');
     await p.setInputFiles('[data-t="rs-file"]', PDF); await sleep(300);
     T('pay button disabled until agreement', await p.isDisabled('[data-t="rs-pay"]'));
@@ -56,7 +57,8 @@ test('full walkthrough: research desk, free booking, chat, Zoom link, feedback, 
     await p.click('#rs-form button:has-text("Close")').catch(() => {});
     await p.click('#research button:has-text("Submit my paper")'); await p.waitForSelector('[data-t="rs-name"]');
     T('form is blank after the previous submission', (await p.inputValue('[data-t="rs-name"]')) === '' && (await p.inputValue('[data-t="rs-mobile"]')) === '');
-    await p.fill('[data-t="rs-name"]', 'Arjun Rao'); await p.fill('[data-t="rs-mobile"]', '9822022222'); await p.fill('[data-t="rs-title"]', 'Arbitrability of IP disputes');
+    await p.fill('[data-t="rs-name"]', 'Arjun Rao'); await p.fill('[data-t="rs-mobile"]', '9822022222'); await p.fill('[data-t="rs-title"]', 'Arbitrability of IP disputes in India');
+    await p.fill('[data-t="rs-email"]', 'arjun.rao@gmail.com'); await p.fill('[data-t="rs-college"]', 'Symbiosis Law School');
     await p.setInputFiles('[data-t="rs-file"]', PDF); await p.check('[data-t="rs-agree"]');
     await solveChallenge(p, '[data-t="rs-chal"]'); await p.click('[data-t="rs-pay"]');
     await p.waitForSelector('#rs-form :text("Payment didn\'t go through")', { timeout: 8000 });
@@ -73,7 +75,10 @@ test('full walkthrough: research desk, free booking, chat, Zoom link, feedback, 
     await p.locator('#book article', { hasText: 'Kavita Rao' }).locator('button:text-is("Book")').click();
     await p.waitForSelector('#book button.chip[aria-label]:not([disabled])');
     const slots = p.locator('#book button.chip[aria-label]:not([disabled])'); const n = await slots.count(); await slots.nth(Math.min(n - 1, 4)).click();
+    await p.click('[data-t="dur-20"]');
     await p.fill('[data-t="name"]', 'Kriti Nair'); await p.fill('[data-t="phone"]', '9822033333'); await p.fill('[data-t="email"]', 'kriti@college.edu');
+    await p.fill('[data-t="college"]', 'NMIMS School of Law'); await p.selectOption('[data-t="degree"]', 'BA LLB'); await p.selectOption('[data-t="sem"]', '8');
+    await p.fill('[data-t="doubt"]', 'Please review my draft paper and suggest suitable journals for it.');
     await p.setInputFiles('[data-t="paper-file"]', PDF); await p.check('[data-t="agree"]');
     T('research booking button says free', /Request free session/.test(await p.textContent('[data-t="pay"]')));
     await p.click('[data-t="pay"]'); await p.waitForSelector('#book :text("Request sent")', { timeout: 8000 });
@@ -126,7 +131,7 @@ test('full walkthrough: research desk, free booking, chat, Zoom link, feedback, 
     tr = await p.textContent('[data-t="trk-res"]');
     T('mentor contact never shown to the student', !/98765|example\.com/.test(tr));
     await p.fill('[data-t="oth-note"]', 'Guidance for an LLM in the UK and the Chevening scholarship');
-    await p.selectOption('[data-t="oth-price"]', '₹750'); await p.fill('[data-t="oth-name"]', 'Rohan Das'); await p.fill('[data-t="oth-phone"]', '9822044444');
+    await p.selectOption('[data-t="oth-price"]', '₹750'); await p.fill('[data-t="oth-name"]', 'Rohan Das'); await p.fill('[data-t="oth-phone"]', '9822044444'); await p.fill('[data-t="oth-email"]', 'rohan.das@gmail.com');
     await solveChallenge(p, '[data-t="oth-chal"]'); await p.click('[data-t="oth-send"]'); await sleep(800);
     T('"something else" request sent', /Thanks! Our team/.test(await p.textContent('#other')));
   });
@@ -136,7 +141,7 @@ test('full walkthrough: research desk, free booking, chat, Zoom link, feedback, 
     await p.fill('input[type=email]', ADMIN.email); await p.fill('input[type=password]', ADMIN.password); await p.click('main button:has-text("Log in")');
     await p.waitForSelector('[data-tab="bookings"]');
     const tabs = await p.$$eval('[data-tab]', e => e.map(x => x.dataset.tab));
-    T('owner sees all sections', ['bookings', 'tx', 'research', 'feedback', 'payouts', 'requests', 'alerts', 'mentors', 'team', 'settings'].every(t => tabs.includes(t)), tabs.join(','));
+    T('owner sees all sections', ['bookings', 'tx', 'research', 'feedback', 'payouts', 'requests', 'alerts', 'mail', 'mentors', 'team', 'settings'].every(t => tabs.includes(t)), tabs.join(','));
     await p.click('.a-filters button:has-text("To verify")'); await sleep(300);
     if (phone) await p.locator('.m-card', { hasText: bkId }).click(); else await p.locator('tr', { hasText: bkId }).click();
     await p.waitForSelector('[data-t="verify-box"]');
@@ -166,22 +171,29 @@ test('full walkthrough: research desk, free booking, chat, Zoom link, feedback, 
     T('"something else" request listed with its price', /₹750/.test(await p.textContent('.a-main')));
     await p.click('[data-tab="mentors"]'); await p.click('[data-t="add-mentor"]'); await p.waitForSelector('.modal');
     await p.fill('[data-t="mf-name"]', 'Adv. Sameer Khan'); await p.selectOption('[data-t="mf-cat"]', 'adr'); await p.fill('[data-t="mf-phone"]', '9811199999');
+    await p.fill('[data-t="mf-email"]', 'sameer.khan@example.com'); await p.fill('[data-t="mf-p10"]', '249'); await p.fill('[data-t="mf-p20"]', '449');
     await p.fill('.modal input[placeholder="name@okaxis"]', 'sameer@okaxis');
     await p.click('[data-t="mf-save"]'); await sleep(900);
-    T('mentor registered', /Sameer Khan/.test(await p.textContent('.a-main')) && !(await p.$('.modal')), await toast());
+    T('mentor registered with fees', /Sameer Khan/.test(await p.textContent('.a-main')) && /₹249 · 20 min ₹449/.test(await p.textContent('[data-mentor="m13"]')) && !(await p.$('.modal')), await toast());
     await p.click('[data-tab="team"]'); await p.click('[data-t="add-team"]'); await p.waitForSelector('.modal');
-    await p.fill('[data-t="tf-name"]', 'Priya Publications'); await p.fill('[data-t="tf-phone"]', '9000000199');
+    await p.fill('[data-t="tf-name"]', 'Priya Publications'); await p.fill('[data-t="tf-phone"]', '9000000199'); await p.fill('[data-t="tf-email"]', 'priya.pub@example.com');
     await p.locator('.modal .perm-list label', { hasText: /research/i }).locator('input').check();
     await p.click('[data-t="tf-save"]'); await sleep(900);
     T('team member added', /Priya Publications/.test(await p.textContent('.a-main')));
-    await p.click('[data-tab="settings"]'); await p.fill('[data-t="set-base"]', '350'); await p.click('button:has-text("Save settings")');
+    await p.click('[data-tab="settings"]'); await p.fill('[data-t="set-check"]', '159'); await p.click('[data-t="set-save"]');
     T('settings saved', await has(/Settings saved/));
+    await p.fill('[data-t="fee10-m2"]', '179'); await p.click('[data-t="fees-save"]');
+    T('mentor fees saved from Settings', await has(/Fees updated for 1 mentor/));
+    await p.click('[data-tab="mail"]'); await sleep(300);
+    const mails = await p.textContent('.a-main');
+    T('Emails tab lists the walkthrough\'s emails', /kriti@college\.edu/.test(mails) && /Meeting link/.test(mails) && /Payment received|Request received/.test(mails) && /Report ready/.test(mails), mails.slice(0, 300));
+    T('login codes are never shown in the outbox', !/login code is: \d{6}/.test(mails));
     await p.click('.a-head button:has-text("Log out")'); await sleep(500);
   });
 
   await test.step('team member sees only the granted section', async () => {
     await p.click('[data-t="team-tab"]'); await sleep(500);
-    await p.fill('main input[type=tel]', '9000000199'); await p.click('main button:has-text("Send code")'); await p.waitForSelector('.hint b');
+    await p.fill('[data-t="t-email"]', 'priya.pub@example.com'); await p.click('main button:has-text("Email me a code")'); await p.waitForSelector('.hint b');
     await p.fill('input[autocomplete="one-time-code"]', (await p.textContent('.hint b')).trim()); await p.click('main button:has-text("Verify")');
     await p.waitForSelector('[data-tab]');
     const ttabs = await p.$$eval('[data-tab]', e => e.map(x => x.dataset.tab));

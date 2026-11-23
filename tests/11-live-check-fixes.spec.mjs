@@ -27,7 +27,7 @@ test.describe('phone', () => {
       await btn.focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(200);
       check('Enter opens the menu (aria-expanded=true)', (await btn.getAttribute('aria-expanded')) === 'true' && await page.locator('#main-menu').isVisible());
       const links = page.locator('#main-menu a');
-      check('menu has the four section links', (await links.allInnerTexts()).map(t => t.trim()).join('|') === 'Research & Publication|Ask AI|Book my mentor|Track', await links.allInnerTexts());
+      check('menu has the five section links', (await links.allInnerTexts()).map(t => t.trim()).join('|') === 'Research & Publication|Ask AI|Book my mentor|Track|About', await links.allInnerTexts());
       const heights = await links.evaluateAll(as => as.map(a => Math.round(a.getBoundingClientRect().height)));
       check('every menu link is at least 44px tall', heights.every(h => h >= 44), heights);
       check('no sideways scroll with the menu open', await page.evaluate(W => document.documentElement.scrollWidth <= W + 1, width));
@@ -40,7 +40,7 @@ test.describe('phone', () => {
       check('focus returns to the menu button', await page.evaluate(() => document.activeElement && document.activeElement.dataset.t === 'menu-btn'));
 
       // tapping a link closes the menu and goes to the section
-      for (const [label, id] of [['Track', 'track'], ['Research & Publication', 'research'], ['Ask AI', 'ask'], ['Book my mentor', 'book']]) {
+      for (const [label, id] of [['Track', 'track'], ['Research & Publication', 'research'], ['Ask AI', 'ask'], ['Book my mentor', 'book'], ['About', 'about']]) {
         await btn.click(); await page.waitForTimeout(150);
         await page.locator('#main-menu a', { hasText: label }).click(); await page.waitForTimeout(900);
         const top = await page.evaluate(i => Math.round(document.getElementById(i).getBoundingClientRect().top), id);
@@ -86,7 +86,7 @@ test.describe('desktop', () => {
     await page.goto('/'); await page.waitForTimeout(800);
     check('no menu button on desktop', !(await page.locator('[data-t="menu-btn"]').isVisible()));
     const nav = await page.locator('header nav').evaluate(n => [...n.querySelectorAll('a')].filter(a => a.getBoundingClientRect().width > 0).map(a => a.textContent.trim()));
-    check('desktop header shows the four links and Mentor login, in order', nav.join('|') === 'Research & Publication|Ask AI|Book my mentor|Track|Mentor login', nav);
+    check('desktop header shows the five links and Mentor login, in order', nav.join('|') === 'Research & Publication|Ask AI|Book my mentor|Track|About|Mentor login', nav);
     const tops = await page.locator('header nav a').evaluateAll(as => [...new Set(as.map(a => Math.round(a.getBoundingClientRect().top + a.getBoundingClientRect().height / 2)))]);
     check('desktop links sit on one row', tops.length === 1, tops);
 

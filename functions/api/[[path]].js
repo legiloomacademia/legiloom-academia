@@ -1,6 +1,6 @@
 // Cloudflare Pages Function: every /api/* request lands here.
 // Needs a D1 binding named DB. Optional secrets: GEMINI_API_KEY, GEMINI_MODEL,
-// ADMIN_EMAIL, ADMIN_PASSWORD, DEMO_SHOW_OTP ("false" hides demo codes).
+// ADMIN_EMAIL, ADMIN_PASSWORD, DEMO_SHOW_OTP ("false" hides demo codes), SITE_URL, MAIL_DAILY_CAP.
 import { createCore, geminiClient } from '../../public/core.mjs';
 
 let ready = false;

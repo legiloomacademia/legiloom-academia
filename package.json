@@ -13,7 +13,7 @@
   "license": "ISC",
   "devDependencies": {
     "@axe-core/playwright": "^4.10.2",
-    "@playwright/test": "^1.56.0",
+    "@playwright/test": "^1.63.0",
     "wrangler": "^3.114.17"
   },
   "private": true

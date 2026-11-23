@@ -41,6 +41,16 @@ export async function mentorToken(phone) {
   return (await api('POST', '/api/mentor/login', { phone, code: o.data.demoCode })).data.token;
 }
 
+/** A complete, valid booking for the API. Pass fields to override, e.g. student({ mentorId: 'm4', phone: '9811150000' }). */
+export function student(x) {
+  return Object.assign({ name: 'Test Student', phone: '9811100099', email: 'test.student@gmail.com', college: 'ILS Law College, Pune', degree: 'BA LLB', sem: '7', lang: 'English',
+    doubt: 'How should I plan my preparation alongside final year exams?', challenge: '', duration: 20, agree: true }, x || {});
+}
+/** A complete, valid research submission (add the spam-check answer with challenge()). */
+export function paperBody(x) {
+  return Object.assign({ name: 'QA Student', phone: '9811100001', email: 'qa.student@gmail.com', college: 'ILS Law College, Pune', title: 'Test paper on arbitration in India', ptype: 'Journal article', service: 'check', agree: true }, x || {});
+}
+
 /** Answers the "a + b" spam check that public forms ask for. */
 export async function challenge() {
   const r = (await api('GET', '/api/challenge')).data;
@@ -59,7 +69,7 @@ export async function mentorLoginUI(page, nameContains) {
   await page.waitForSelector('main select');
   const v = await page.$$eval('main select option', (o, w) => (o.find(x => x.textContent.includes(w)) || {}).value, nameContains);
   await page.selectOption('main select', v);
-  await page.click('button:has-text("Send code")');
+  await page.click('button:has-text("Email me a code")');
   await page.waitForSelector('.hint b');
   await page.fill('input[autocomplete="one-time-code"]', (await page.textContent('.hint b')).trim());
   await page.click('button:has-text("Verify")');

@@ -112,6 +112,27 @@ button:disabled,input:disabled,select:disabled{cursor:not-allowed}a:hover{color:
 .card{background:#FFFFFF;border:1.5px solid var(--line);border-radius:22px}
 .mcard{transition:transform .2s,box-shadow .2s}.mcard:hover{transform:translateY(-3px);box-shadow:0 14px 30px -18px rgba(11,108,173,.45)}
 .err{margin:0;color:#9A3412;font-weight:700;font-size:14px}
+.ferr,.fld small.ferr{font:700 13px 'Nunito',sans-serif;color:#9A3412;line-height:1.35}
+.fld.bad input,.fld.bad select,.fld.bad textarea{border-color:#C2410C;background:#FFFBF8}
+.req{color:#B45309}
+.dur{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.dur button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;border:1.5px solid var(--line2);background:#FFFFFF;border-radius:14px;padding:12px 14px;cursor:pointer;font:inherit;color:var(--ink);min-height:64px}
+.dur button:hover{border-color:var(--acc)}.dur button.on{border-color:var(--acc);box-shadow:0 0 0 3px #DFF1FC;background:#F5FAFE}
+.dur b{font:800 17px 'Nunito',sans-serif}.dur span{font:800 20px 'Baloo 2',sans-serif;color:var(--acc)}
+.dur.bad button{border-color:#C2410C}
+.price-row{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:14px;color:var(--soft)}
+.price-row b{color:var(--ink)}
+.wa-btn{display:inline-flex;align-items:center;gap:8px;background:#0E7A3D;color:#FFFFFF;border-radius:14px;padding:12px 18px;font:800 15px 'Nunito',sans-serif;text-decoration:none;min-height:48px;box-sizing:border-box}
+.wa-btn:hover{color:#FFFFFF;filter:brightness(1.08)}
+.wa-link{color:#0B6B3A;font-weight:800}
+.team-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr));gap:18px}
+.team-card{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;padding:22px 18px}
+.team-photo{width:112px;height:112px;border-radius:50%;object-fit:cover;background:#DFF1FC;border:4px solid #FFFFFF;box-shadow:0 0 0 2px #BFE3F8;display:flex;align-items:center;justify-content:center;color:#0B5A91;font:800 34px 'Baloo 2',sans-serif}
+.legal{max-width:820px;margin:0 auto;padding:40px 24px 64px;display:flex;flex-direction:column;gap:16px;box-sizing:border-box;line-height:1.65;color:var(--ink2);font-size:16px}
+.legal h1{margin:0}.legal h2{margin:12px 0 0;font-size:21px}
+.mailcard{border:1.5px solid var(--line);border-radius:14px;background:#FFFFFF;overflow:hidden}
+.mailcard .mh{background:var(--bg2);padding:12px 14px;font-size:13px;line-height:1.6;color:var(--ink2);border-bottom:1px solid var(--line)}
+.mailcard pre{margin:0;padding:16px;white-space:pre-wrap;word-break:break-word;font:400 15px/1.6 'Nunito',sans-serif;color:var(--ink)}
 .okbox{display:flex;align-items:center;gap:12px;background:#ECFDF5;border-radius:16px;padding:16px;color:#065F46;font-weight:700}
 .note{background:var(--bg2);border-radius:14px;padding:12px 14px;font-size:14px;line-height:1.55;color:var(--ink2)}
 .shield{background:#F0FDF4;border:1.5px solid #BBF7D0;border-radius:14px;padding:14px;font-size:14px;line-height:1.55;color:#14532D}
@@ -139,6 +160,8 @@ button:disabled,input:disabled,select:disabled{cursor:not-allowed}a:hover{color:
 .m-open{all:unset;cursor:pointer;display:flex;align-items:center;min-height:44px;width:100%}
 .m-open:focus-visible{outline:3px solid #0B6CAD;outline-offset:2px;border-radius:6px}
 .brand-logo{display:block;flex:none;object-fit:contain}
+.foot-links{display:flex;flex-wrap:wrap;gap:0 6px;align-items:center}
+.foot-links a{color:#BFD7E8;display:inline-flex;align-items:center;min-height:44px;padding:0 8px;font-weight:700}.foot-links a:hover{color:#FFFFFF}
 .brand-text{display:flex;flex-direction:column;line-height:1.15;min-width:0}
 .brand-tag{font-size:13px;font-weight:600;color:var(--soft);margin-top:2px}
 .chathead{padding:10px 12px;border-bottom:1px solid #E6F3FC;font-weight:800;font-size:14px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 8px}
@@ -152,6 +175,7 @@ button:disabled,input:disabled,select:disabled{cursor:not-allowed}a:hover{color:
 .tbl{border-collapse:collapse;width:100%;font-size:14px}
 .tbl th{text-align:left;font-weight:800;color:var(--ink2);background:var(--bg2);padding:11px 12px;white-space:nowrap}
 .tbl td{padding:11px 12px;border-top:1px solid #E6F3FC;vertical-align:top}
+.tbl tr[data-fee] td{vertical-align:middle;padding-top:8px;padding-bottom:8px}
 .tbl tr.click{cursor:pointer}.tbl tr.click:hover td{background:#F7FBFE}.tbl tr.sel td{background:#E8F4FD}
 .tbl tr.alert td{background:#FFF7F5}
 .mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
@@ -284,6 +308,7 @@ body.noscroll{overflow:hidden}
         <a class="navlink" href="#ask" @click="menuOpen = false">Ask AI</a>
         <a class="navlink" href="#book" @click="menuOpen = false">Book my mentor</a>
         <a class="navlink" href="#track" @click="menuOpen = false">Track</a>
+        <a class="navlink" href="#about" @click="menuOpen = false">About</a>
       </div>
       <a class="btn-ghost" href="#/mentor">Mentor login</a>
     </nav>
@@ -294,6 +319,20 @@ body.noscroll{overflow:hidden}
 <section id="top" style="background:var(--bg2);position:relative;overflow:hidden;">
   <svg aria-hidden="true" width="100%" height="100%" style="position:absolute;inset:0;pointer-events:none;" preserveAspectRatio="none" viewBox="0 0 1440 720"><circle cx="1320" cy="90" r="160" fill="#DFF1FC"></circle><circle cx="80" cy="640" r="120" fill="#E8F6FE"></circle><path d="M0 690 C 360 640, 1080 740, 1440 680 L1440 720 L0 720 Z" fill="#FFFFFF"></path></svg>
   <div class="wrap" style="position:relative;padding-top:56px;padding-bottom:76px;display:flex;flex-wrap:wrap;align-items:center;gap:36px;">
+    <div style="flex:1 1 300px;min-width:0;display:flex;justify-content:center;">
+      <button class="mentor-btn" type="button" @click="openPaths" aria-label="I'm your mentor. Tap to choose a career path" style="position:relative;width:100%;max-width:400px;">
+        <div class="hero-card fig">
+          <span class="hc-bubble" aria-hidden="true"><b>Hi! I'm your mentor.</b><small>Tap me to find your path</small></span>
+          <img class="hc-photo" src="/mentor.jpg" width="300" height="329" alt="" fetchpriority="high" decoding="async">
+          <ul class="hc-chips" aria-hidden="true">
+            <li><svg width="18" height="18" viewBox="0 0 18 18"><circle cx="9" cy="9" r="9" fill="#0B6CAD"/><path d="M5 9.2l2.6 2.6L13 6.4" stroke="#FFFFFF" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>One-on-one guidance</li>
+            <li><svg width="18" height="18" viewBox="0 0 18 18"><circle cx="9" cy="9" r="9" fill="#0B6CAD"/><path d="M5 9.2l2.6 2.6L13 6.4" stroke="#FFFFFF" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>Free research help</li>
+            <li><svg width="18" height="18" viewBox="0 0 18 18"><circle cx="9" cy="9" r="9" fill="#0B6CAD"/><path d="M5 9.2l2.6 2.6L13 6.4" stroke="#FFFFFF" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>Private Zoom sessions</li>
+          </ul>
+        </div>
+        <span style="display:inline-flex;align-items:center;gap:8px;margin-top:6px;background:var(--acc);color:#FFFFFF;border-radius:999px;padding:10px 20px;font:800 16px 'Nunito',sans-serif;box-shadow:0 10px 24px -12px rgba(11,108,173,.8);">Tap to meet your mentor</span>
+      </button>
+    </div>
     <div style="flex:1 1 460px;min-width:0;display:flex;flex-direction:column;gap:20px;">
       <h1 class="disp" style="margin:0;font-size:clamp(38px,5.4vw,66px);line-height:1.02;font-weight:800;">Stuck between paths? <span style="color:var(--acc);">Talk to someone who's walked one.</span></h1>
       <p style="margin:0;font-size:19px;line-height:1.55;color:var(--soft);max-width:540px;">Judiciary, litigation, CLAT, moots, research papers or still unsure: book a one-on-one session with a mentor and clear your confusion this week. Research guidance is free.</p>
@@ -304,20 +343,6 @@ body.noscroll{overflow:hidden}
       <div style="display:flex;flex-wrap:wrap;gap:20px;font-size:14px;font-weight:700;color:var(--soft);">
         <span v-for="t in ['Free research paper guidance','Plagiarism & AI check in 48h','Your number stays private']" style="display:inline-flex;align-items:center;gap:6px;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0B6CAD" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12l4 4 10-10"></path></svg>{{ t }}</span>
       </div>
-    </div>
-    <div style="flex:1 1 300px;min-width:0;display:flex;justify-content:center;">
-      <button class="mentor-btn" type="button" @click="openPaths" aria-label="I'm your mentor. Tap to choose a career path" style="position:relative;width:100%;max-width:400px;">
-        <div class="hero-card fig">
-          <span class="hc-bubble" aria-hidden="true"><b>Hi! I'm your mentor.</b><small>Tap me to find your path</small></span>
-          <img class="hc-photo" src="/mentor.jpg" width="274" height="296" alt="" fetchpriority="high" decoding="async">
-          <ul class="hc-chips" aria-hidden="true">
-            <li><svg width="18" height="18" viewBox="0 0 18 18"><circle cx="9" cy="9" r="9" fill="#0B6CAD"/><path d="M5 9.2l2.6 2.6L13 6.4" stroke="#FFFFFF" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>One-on-one guidance</li>
-            <li><svg width="18" height="18" viewBox="0 0 18 18"><circle cx="9" cy="9" r="9" fill="#0B6CAD"/><path d="M5 9.2l2.6 2.6L13 6.4" stroke="#FFFFFF" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>Free research help</li>
-            <li><svg width="18" height="18" viewBox="0 0 18 18"><circle cx="9" cy="9" r="9" fill="#0B6CAD"/><path d="M5 9.2l2.6 2.6L13 6.4" stroke="#FFFFFF" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>Private Zoom sessions</li>
-          </ul>
-        </div>
-        <span style="display:inline-flex;align-items:center;gap:8px;margin-top:6px;background:var(--acc);color:#FFFFFF;border-radius:999px;padding:10px 20px;font:800 16px 'Nunito',sans-serif;box-shadow:0 10px 24px -12px rgba(11,108,173,.8);">Tap to meet your mentor</span>
-      </button>
     </div>
   </div>
 </section>
@@ -380,8 +405,8 @@ body.noscroll{overflow:hidden}
         <span :class="rsTag(rst.res)[1]">{{ rsTag(rst.res)[0] }}</span>
       </div>
       <div class="steps"><span :class="rst.res.pay==='failed'?'':'done'">Paid</span><span :class="['received','review','done'].includes(rst.res.status)?'done':''">Received</span><span :class="rst.res.status==='review'?'on':rst.res.status==='done'?'done':''">In review</span><span :class="rst.res.status==='done'?'done':''">Result ready</span></div>
-      <p v-if="rst.res.status!=='done' && rst.res.pay!=='failed'" style="margin:0;font-size:15px;color:var(--ink2);">Your result is due by <b>{{ rst.res.due }}</b> ({{ rst.res.hoursLeft }} hours left). We'll also message you when it's ready.</p>
-      <div v-if="rst.res.pay==='failed'" class="note">Payment for this submission didn't go through. <button type="button" class="btn" style="margin-top:8px;" @click="rsRetry">Pay ₹{{ rst.res.fee }} now</button></div>
+      <p v-if="rst.res.status!=='done' && rst.res.pay!=='failed'" style="margin:0;font-size:15px;color:var(--ink2);">Your result is due by <b>{{ rst.res.due }}</b> ({{ rst.res.hoursLeft }} hours left). We'll also email you when it's ready.</p>
+      <div v-if="rst.res.pay==='failed'" class="note">Payment for this submission didn't go through. <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:8px;"><button type="button" class="btn" @click="rsRetry">Pay ₹{{ rst.res.fee }} now</button><a v-if="waGroup" class="wa-btn" :href="waGroup" target="_blank" rel="noopener" data-t="wa-group"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.8-1.4a.5.5 0 0 0 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.9 11.9 0 0 0 4.6 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .1-1.3c0-.1-.2-.2-.4-.3z"/></svg>{{ waLabel }}</a></div></div>
       <div v-if="rst.res.result" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;">
         <div class="note" style="text-align:center;"><div style="font-size:13px;font-weight:700;color:var(--mut);">Similarity</div><div class="disp" style="font-size:34px;font-weight:800;" :style="{color: rst.res.result.plag>15?'#B45309':'#15803D'}">{{ rst.res.result.plag }}%</div></div>
         <div class="note" style="text-align:center;"><div style="font-size:13px;font-weight:700;color:var(--mut);">AI-content indicator</div><div class="disp" style="font-size:34px;font-weight:800;" :style="{color: rst.res.result.ai>20?'#B45309':'#15803D'}">{{ rst.res.result.ai }}%</div></div>
@@ -397,14 +422,14 @@ body.noscroll{overflow:hidden}
       </div>
       <template v-if="rsStep==='form'">
         <div class="grid2">
-          <label class="fld">Full name *<input type="text" v-model="rs.name" autocomplete="off" data-t="rs-name"></label>
-          <label class="fld">Mobile (WhatsApp) *<input type="tel" v-model="rs.phone" inputmode="numeric" placeholder="98765 43210" autocomplete="off" data-t="rs-mobile"></label>
-          <label class="fld">Email<input type="email" v-model="rs.email" autocomplete="off"></label>
-          <label class="fld">College / university<input type="text" v-model="rs.college" autocomplete="off"></label>
+          <label :class="['fld', rsFe.name?'bad':'']"><span>Full name <span class="req">*</span></span><input type="text" v-model="rs.name" autocomplete="name" maxlength="60" data-t="rs-name"><small v-if="rsFe.name" class="ferr">{{ rsFe.name }}</small></label>
+          <label :class="['fld', rsFe.phone?'bad':'']"><span>Mobile <span class="req">*</span></span><input type="tel" v-model="rs.phone" inputmode="numeric" maxlength="14" placeholder="98765 43210" autocomplete="tel-national" data-t="rs-mobile"><small v-if="rsFe.phone" class="ferr">{{ rsFe.phone }}</small></label>
+          <label :class="['fld', rsFe.email?'bad':'']"><span>Email <span class="req">*</span></span><input type="email" v-model="rs.email" autocomplete="email" maxlength="120" data-t="rs-email"><small v-if="rsFe.email" class="ferr">{{ rsFe.email }}</small><small v-else>Your report notice comes here.</small></label>
+          <label :class="['fld', rsFe.college?'bad':'']"><span>College / university <span class="req">*</span></span><input type="text" v-model="rs.college" autocomplete="organization" maxlength="120" data-t="rs-college"><small v-if="rsFe.college" class="ferr">{{ rsFe.college }}</small></label>
         </div>
         <div class="grid2">
-          <label class="fld">Paper title *<input type="text" v-model="rs.title" autocomplete="off" data-t="rs-title"></label>
-          <label class="fld">Type of paper<select v-model="rs.ptype"><option>Journal article</option><option>Seminar paper</option><option>Dissertation / thesis chapter</option><option>Conference paper</option><option>Other</option></select></label>
+          <label :class="['fld', rsFe.title?'bad':'']"><span>Paper title <span class="req">*</span></span><input type="text" v-model="rs.title" autocomplete="off" maxlength="200" data-t="rs-title"><small v-if="rsFe.title" class="ferr">{{ rsFe.title }}</small></label>
+          <label :class="['fld', rsFe.ptype?'bad':'']"><span>Type of paper <span class="req">*</span></span><select v-model="rs.ptype"><option v-for="t in ptypes">{{ t }}</option></select><small v-if="rsFe.ptype" class="ferr">{{ rsFe.ptype }}</small></label>
         </div>
         <div style="display:flex;flex-direction:column;gap:8px;">
           <b style="font-size:14px;color:var(--ink2);">Choose a service</b>
@@ -422,13 +447,13 @@ body.noscroll{overflow:hidden}
         </div>
         <label style="display:flex;gap:12px;align-items:flex-start;font-size:14px;line-height:1.5;color:var(--ink2);cursor:pointer;">
           <input type="checkbox" v-model="rs.agree" style="width:20px;height:20px;margin-top:2px;accent-color:#0B6CAD;flex:0 0 auto;" data-t="rs-agree">
-          <span><b>Disclaimer &amp; agreement:</b> I confirm I am the author (or have the author's permission) and I agree to Legiloom Academia reviewing this paper only to prepare my report. I understand the similarity and AI-content scores are indicators to help me improve my paper, not a legal certificate, and that the result is shared within 48 hours of successful payment.</span>
+          <span><b>Disclaimer &amp; agreement:</b> I agree to the <a href="#/terms" target="_blank" rel="noopener">Terms</a> and <a href="#/privacy" target="_blank" rel="noopener">Privacy Policy</a>. I confirm I am the author (or have the author's permission) and I agree to Legiloom Academia reviewing this paper only to prepare my report. I understand the similarity and AI-content scores are indicators to help me improve my paper, not a legal certificate, and that the result is shared within 48 hours of successful payment.</span>
         </label>
         <div class="grid2" style="align-items:end;">
           <label class="fld">Quick check: {{ chal.rs ? chal.rs.q : 'loading…' }}<input type="text" inputmode="numeric" v-model="chalAns.rs" autocomplete="off" data-t="rs-chal"><small>This stops spam submissions.</small></label>
           <input class="hp" tabindex="-1" autocomplete="off" v-model="hp" aria-hidden="true">
         </div>
-        <p v-if="rsErr" class="err">{{ rsErr }}</p>
+        <p v-if="rsErr" class="err" role="alert">{{ rsErr }}</p>
         <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;border-top:1.5px dashed var(--line2);padding-top:14px;">
           <span style="font-size:14px;color:var(--soft);">Secure payment via Razorpay (UPI, cards, net banking)</span>
           <button type="button" class="btn" :disabled="!rs.agree" @click="rsSubmit" data-t="rs-pay">Pay ₹{{ rs.service==='remove'?fees.remove:fees.check }} &amp; submit</button>
@@ -440,13 +465,13 @@ body.noscroll{overflow:hidden}
       </div>
       <div v-if="rsStep==='done' && rsLast" class="okbox pop" style="flex-direction:column;align-items:flex-start;gap:8px;">
         <span class="disp" style="font-size:22px;">Submitted! Your ID is {{ rsLast.id }}</span>
-        <span style="font-weight:600;">₹{{ rsLast.fee }} paid. Your result will be ready by <b>{{ rsLast.due }}</b> (within 48 hours). Keep your ID to track it here.</span>
+        <span style="font-weight:600;">₹{{ rsLast.fee }} paid. Your result will be ready by <b>{{ rsLast.due }}</b> (within 48 hours). We've emailed you a confirmation and will email you again when the report is ready.</span>
         <button type="button" class="btn-ghost" @click="rst.id=rsLast.id;rst.phone=rsPhone;rsLookup()">Track this submission</button>
       </div>
       <div v-if="rsStep==='failed' && rsLast" class="pop" style="display:flex;flex-direction:column;gap:10px;background:#FFF7ED;border-radius:16px;padding:18px;color:#7C2D12;">
         <b class="disp" style="font-size:20px;">Payment didn't go through</b>
         <span>Your paper is saved as <b>{{ rsLast.id }}</b> but not yet in the review queue. If money left your account, our team will verify it and start the review.</span>
-        <div><button type="button" class="btn" style="background:#B45309;" @click="rst.id=rsLast.id;rst.phone=rsPhone;rsRetry()">Try payment again</button></div>
+        <div style="display:flex;flex-wrap:wrap;gap:10px;"><button type="button" class="btn" style="background:#B45309;" @click="rst.id=rsLast.id;rst.phone=rsPhone;rsRetry()">Try payment again</button><a v-if="waGroup" class="wa-btn" :href="waGroup" target="_blank" rel="noopener" data-t="wa-group"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.8-1.4a.5.5 0 0 0 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.9 11.9 0 0 0 4.6 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .1-1.3c0-.1-.2-.2-.4-.3z"/></svg>{{ waLabel }}</a></div>
       </div>
     </div>
   </div>
@@ -507,15 +532,15 @@ body.noscroll{overflow:hidden}
             <p style="margin:4px 0 0;color:var(--mut);font-size:15px;">If enough students ask, we'll bring mentors on and message you first.</p>
           </div>
           <div class="grid2">
-            <label class="fld">What would you pay per session?<select v-model="interest.price"><option>₹99</option><option>₹199</option><option>₹299</option><option>₹499 or more</option><option>Only if free</option></select></label>
-            <label class="fld">Email<input type="email" v-model="interest.email" placeholder="you@college.edu" autocomplete="off" data-t="i-email"></label>
-            <label class="fld">Mobile (WhatsApp)<input type="tel" v-model="interest.phone" placeholder="98765 43210" autocomplete="off" data-t="i-phone" inputmode="numeric"></label>
+            <label class="fld"><span>What would you pay per session? <span class="req">*</span></span><select v-model="interest.price"><option>₹99</option><option>₹199</option><option>₹299</option><option>₹499 or more</option><option>Only if free</option></select></label>
+            <label :class="['fld', intFe.email?'bad':'']"><span>Email <span class="req">*</span></span><input type="email" v-model="interest.email" placeholder="you@gmail.com" autocomplete="email" maxlength="120" data-t="i-email"><small v-if="intFe.email" class="ferr">{{ intFe.email }}</small></label>
+            <label :class="['fld', intFe.phone?'bad':'']"><span>Mobile <span class="req">*</span></span><input type="tel" v-model="interest.phone" placeholder="98765 43210" autocomplete="tel-national" maxlength="14" data-t="i-phone" inputmode="numeric"><small v-if="intFe.phone" class="ferr">{{ intFe.phone }}</small></label>
             <label class="fld">Quick check: {{ chal.int ? chal.int.q : 'loading…' }}<input type="text" inputmode="numeric" v-model="chalAns.int" autocomplete="off" data-t="i-chal"></label>
           </div>
           <p v-if="interestErr" class="err">{{ interestErr }}</p>
           <div><button type="button" class="btn" @click="sendInterest">Send my request</button></div>
         </template>
-        <div v-else class="okbox pop">Thanks, request saved. We'll message you when {{ ai.name }} mentors join.</div>
+        <div v-else class="okbox pop">Thanks, request saved. We'll email you when {{ ai.name }} mentors join.</div>
       </div>
     </div>
   </div>
@@ -543,11 +568,11 @@ body.noscroll{overflow:hidden}
         </div>
         <p style="margin:0;font-size:15px;line-height:1.5;color:var(--ink2);">{{ m.about }}</p>
         <div style="display:flex;flex-wrap:wrap;gap:8px;font-size:13px;font-weight:700;">
-          <span v-for="t in [m.exp, m.langs, '30-min call']" style="background:var(--bg2);border-radius:999px;padding:6px 10px;color:var(--ink2);">{{ t }}</span>
+          <span v-for="t in [m.exp, m.langs, '10 or 20 min call']" style="background:var(--bg2);border-radius:999px;padding:6px 10px;color:var(--ink2);">{{ t }}</span>
         </div>
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid #E6F3FC;padding-top:14px;">
-          <span v-if="m.cat==='research'" style="font-size:14px;color:#15803D;font-weight:800;">Completely free</span>
-          <span v-else style="font-size:14px;color:var(--soft);"><b style="color:var(--ink);">Free session</b> · ₹{{ fees.session }} booking fee</span>
+          <span v-if="isFreeMentor(m)" style="font-size:14px;color:#15803D;font-weight:800;" data-t="m-fee">Completely free</span>
+          <span v-else class="price-row" data-t="m-fee"><span>10 min <b>{{ feeText(m.fees.p10) }}</b></span><span>20 min <b>{{ feeText(m.fees.p20) }}</b></span></span>
           <button type="button" class="btn" @click="pickMentor(m)" style="padding:12px 18px;">Book</button>
         </div>
       </article>
@@ -563,10 +588,20 @@ body.noscroll{overflow:hidden}
       </div>
 
       <template v-if="step==='form'">
+        <div style="display:flex;flex-direction:column;gap:10px;" id="dur-pick">
+          <h3 class="disp" style="margin:0;font-size:20px;font-weight:800;">1. Choose your session length <span class="req">*</span></h3>
+          <div :class="['dur', fe.duration?'bad':'']" role="radiogroup" aria-label="Session length">
+            <button v-for="d in [10,20]" type="button" role="radio" :aria-checked="dur===d" :class="dur===d?'on':''" @click="dur=d" :data-t="'dur-'+d">
+              <b>{{ d }}-minute session</b><span>{{ feeText(sel.fees['p'+d]) }}</span><small style="font-size:13px;color:var(--mut);">{{ d===10 ? 'One focused question' : 'Time for a full plan' }}</small>
+            </button>
+          </div>
+          <small v-if="fe.duration" class="ferr">{{ fe.duration }}</small>
+          <span style="font-size:13px;color:var(--mut);">You pay only the mentor's fee. There is no platform or booking fee.</span>
+        </div>
         <div style="display:flex;flex-wrap:wrap;gap:28px;">
           <div style="flex:1 1 360px;min-width:0;display:flex;flex-direction:column;gap:14px;">
-            <h3 class="disp" style="margin:0;font-size:20px;font-weight:800;">1. Pick a date and time</h3>
-            <p style="margin:0;font-size:14px;color:var(--mut);">Slots open from 24 hours after now, because your mentor confirms within 24 hours. Times are in IST.</p>
+            <h3 class="disp" style="margin:0;font-size:20px;font-weight:800;">2. Pick a date and time <span class="req">*</span></h3>
+            <p style="margin:0;font-size:14px;color:var(--mut);">Slots open from 24 hours after now. Your mentor confirms within {{ replyHours }} hours. Times are in IST.</p>
             <p v-if="!days.length" style="margin:0;color:var(--mut);">Loading slots…</p>
             <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;">
               <button v-for="(d,i) in days" type="button" :class="['chip', dayIdx===i?'on':'']" @click="dayIdx=i;slot=null"><span style="display:block;font-size:12px;font-weight:700;">{{ i===0 ? 'Tomorrow' : d.dow }}</span>{{ d.label }}</button>
@@ -577,18 +612,18 @@ body.noscroll{overflow:hidden}
             <span style="font-size:13px;color:var(--mut);">Crossed-out slots are taken, outside the mentor's hours, or less than 24 hours away.</span>
           </div>
           <div style="flex:1 1 420px;min-width:0;display:flex;flex-direction:column;gap:14px;">
-            <h3 class="disp" style="margin:0;font-size:20px;font-weight:800;">2. Tell your mentor about you</h3>
+            <h3 class="disp" style="margin:0;font-size:20px;font-weight:800;">3. Tell your mentor about you</h3>
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;">
-              <label class="fld">Full name *<input type="text" v-model="f.name" autocomplete="off" data-t="name"></label>
-              <label class="fld">Mobile (WhatsApp) *<input type="tel" v-model="f.phone" autocomplete="off" data-t="phone" inputmode="numeric" placeholder="98765 43210"></label>
-              <label class="fld">Email<input type="email" v-model="f.email" autocomplete="off" data-t="email"></label>
-              <label class="fld">College<input type="text" v-model="f.college" autocomplete="off"></label>
-              <label class="fld">Degree<select v-model="f.degree"><option>BA LLB</option><option>BBA LLB</option><option>B.Com LLB</option><option>LLB (3-year)</option><option>LLM</option><option>Class 12 / CLAT aspirant</option><option>Other</option></select></label>
-              <label class="fld">Current semester<select v-model="f.sem"><option v-for="n in ['1','2','3','4','5','6','7','8','9','10','Graduated']">{{ n }}</option></select></label>
-              <label class="fld">Language for the call<select v-model="f.lang"><option>English</option><option>Hindi</option><option>Marathi</option><option>Other</option></select></label>
+              <label :class="['fld', fe.name?'bad':'']"><span>Full name <span class="req">*</span></span><input type="text" v-model="f.name" autocomplete="name" maxlength="60" data-t="name" :aria-invalid="!!fe.name"><small v-if="fe.name" class="ferr">{{ fe.name }}</small></label>
+              <label :class="['fld', fe.phone?'bad':'']"><span>Mobile <span class="req">*</span></span><input type="tel" v-model="f.phone" autocomplete="tel-national" data-t="phone" inputmode="numeric" maxlength="14" placeholder="98765 43210" :aria-invalid="!!fe.phone"><small v-if="fe.phone" class="ferr">{{ fe.phone }}</small></label>
+              <label :class="['fld', fe.email?'bad':'']"><span>Email <span class="req">*</span></span><input type="email" v-model="f.email" autocomplete="email" maxlength="120" data-t="email" placeholder="you@gmail.com" :aria-invalid="!!fe.email"><small v-if="fe.email" class="ferr">{{ fe.email }}</small><small v-else>Your confirmation and meeting link come here.</small></label>
+              <label :class="['fld', fe.college?'bad':'']"><span>College / school <span class="req">*</span></span><input type="text" v-model="f.college" autocomplete="organization" maxlength="120" data-t="college" :aria-invalid="!!fe.college"><small v-if="fe.college" class="ferr">{{ fe.college }}</small></label>
+              <label :class="['fld', fe.degree?'bad':'']"><span>Degree <span class="req">*</span></span><select v-model="f.degree" data-t="degree" :aria-invalid="!!fe.degree"><option value="" disabled>Choose…</option><option v-for="d in degrees">{{ d }}</option></select><small v-if="fe.degree" class="ferr">{{ fe.degree }}</small></label>
+              <label :class="['fld', fe.sem?'bad':'']"><span>Current semester <span class="req">*</span></span><select v-model="f.sem" data-t="sem" :aria-invalid="!!fe.sem"><option value="" disabled>Choose…</option><option v-for="n in sems">{{ n }}</option></select><small v-if="fe.sem" class="ferr">{{ fe.sem }}</small></label>
+              <label :class="['fld', fe.lang?'bad':'']"><span>Language for the call <span class="req">*</span></span><select v-model="f.lang" data-t="lang"><option v-for="l in langs">{{ l }}</option></select><small v-if="fe.lang" class="ferr">{{ fe.lang }}</small></label>
             </div>
-            <label class="fld">Your doubt in brief<textarea v-model="f.doubt" placeholder="What do you want to walk away knowing?"></textarea></label>
-            <label class="fld">Current challenges or a specific topic<textarea v-model="f.challenge" placeholder="e.g. can't decide which state judiciary to target"></textarea></label>
+            <label :class="['fld', fe.doubt?'bad':'']"><span>Your doubt in brief <span class="req">*</span></span><textarea v-model="f.doubt" maxlength="600" placeholder="What do you want to walk away knowing? Write at least one full sentence." data-t="doubt" :aria-invalid="!!fe.doubt"></textarea><small v-if="fe.doubt" class="ferr">{{ fe.doubt }}</small><small v-else>{{ f.doubt.trim().length }}/600 · at least 20 characters</small></label>
+            <label :class="['fld', fe.challenge?'bad':'']">Current challenges or a specific topic (optional)<textarea v-model="f.challenge" maxlength="600" placeholder="e.g. can't decide which state judiciary to target"></textarea><small v-if="fe.challenge" class="ferr">{{ fe.challenge }}</small></label>
             <div v-if="sel.cat==='research'" class="file-drop">
               <div><b id="paper-file-label" style="font-size:14px;">Attach your paper for review (optional)</b><br><span style="font-size:13px;color:var(--mut);">PDF, DOC or DOCX · up to {{ maxMB }} MB · only your mentor sees it</span></div>
               <input type="file" accept=".pdf,.doc,.docx" @change="pickFile($event,'paper')" data-t="paper-file" aria-labelledby="paper-file-label">
@@ -599,12 +634,12 @@ body.noscroll{overflow:hidden}
         <div style="display:flex;flex-direction:column;gap:14px;border-top:1.5px dashed var(--line2);padding-top:18px;">
           <label style="display:flex;gap:12px;align-items:flex-start;font-size:14px;line-height:1.5;color:var(--ink2);cursor:pointer;">
             <input type="checkbox" v-model="agree" style="width:20px;height:20px;margin-top:2px;accent-color:#0B6CAD;flex:0 0 auto;" data-t="agree">
-            <span>I agree my details are used only to run this session and are never sold or shared. My phone number and my mentor's stay private: we talk through Legiloom Academia chat and a Zoom meeting shared only on my booking page, so neither of us sees the other's number.</span>
+            <span>I agree to the <a href="#/terms" target="_blank" rel="noopener">Terms</a> and <a href="#/privacy" target="_blank" rel="noopener">Privacy Policy</a>. My details are used only to run this session and are never sold or shared. My phone number and my mentor's stay private: we talk through Legiloom Academia chat and a Zoom meeting shared only on my booking page.</span>
           </label>
-          <p v-if="bookErr" class="err">{{ bookErr }}</p>
+          <p v-if="bookErr" class="err" role="alert">{{ bookErr }}</p>
           <div style="display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;">
-            <div style="font-size:15px;color:var(--ink2);"><b>{{ slot ? slotText(slot) : 'Pick a slot' }}</b><div style="font-size:13px;color:var(--mut);">{{ sel.cat==='research' ? 'Research guidance is completely free' : 'Session free · ₹' + fees.session + ' booking fee (keeps mentors\' time safe)' }}</div></div>
-            <button type="button" class="btn" :class="sel.cat==='research'?'green':''" :disabled="!slot || !agree" @click="pay" data-t="pay">{{ sel.cat==='research' ? 'Request free session' : 'Pay ₹' + fees.session + ' & request slot' }}</button>
+            <div style="font-size:15px;color:var(--ink2);"><b>{{ slot ? slotText(slot) : 'Pick a slot' }}{{ dur ? ' · ' + dur + ' min' : '' }}</b><div style="font-size:13px;color:var(--mut);">{{ !dur ? 'Choose a 10 or 20 minute session' : durFee===0 ? 'This session is free' : '₹' + durFee + ' mentor fee · no platform fee' }}</div></div>
+            <button type="button" class="btn" :class="durFee===0?'green':''" :disabled="!slot || !agree" @click="pay" data-t="pay">{{ !dur ? 'Choose session length' : durFee===0 ? 'Request free session' : 'Pay ₹' + durFee + ' & request slot' }}</button>
           </div>
         </div>
       </template>
@@ -617,7 +652,8 @@ body.noscroll{overflow:hidden}
       <div v-if="step==='failed'" class="pop" style="display:flex;flex-direction:column;gap:12px;background:#FFF7ED;border-radius:18px;padding:22px;color:#7C2D12;">
         <h3 class="disp" style="margin:0;font-size:22px;font-weight:800;">Payment didn't go through. Your slot is not booked.</h3>
         <p style="margin:0;font-size:15px;line-height:1.55;">No booking was made. If money left your account anyway, it usually returns automatically. Our team can see this attempt (reference <b>{{ last && last.id }}</b>) and may call you to help. Helpline: {{ helpline }}.</p>
-        <div><button type="button" class="btn" @click="step='form'" style="background:#B45309;">Try again</button></div>
+        <p v-if="waGroup" style="margin:0;font-size:15px;line-height:1.55;">Or ask in our WhatsApp help group and the team will sort it out with you.</p>
+        <div style="display:flex;flex-wrap:wrap;gap:10px;"><button type="button" class="btn" @click="step='form'" style="background:#B45309;">Try again</button><a v-if="waGroup" class="wa-btn" :href="waGroup" target="_blank" rel="noopener" data-t="wa-group"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.8-1.4a.5.5 0 0 0 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.9 11.9 0 0 0 4.6 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .1-1.3c0-.1-.2-.2-.4-.3z"/></svg>{{ waLabel }}</a></div>
       </div>
 
       <div v-if="step==='done'" class="pop" style="display:flex;flex-wrap:wrap;gap:28px;align-items:center;">
@@ -625,9 +661,10 @@ body.noscroll{overflow:hidden}
         <div style="flex:1 1 380px;display:flex;flex-direction:column;gap:14px;">
           <h3 class="disp" style="margin:0;font-size:28px;font-weight:800;">{{ last && last.free ? 'Request sent' : 'Paid!' }} Your request is with {{ sel.name }}.</h3>
           <ol style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:10px;font-size:15px;color:var(--ink2);">
-            <li style="display:flex;gap:10px;"><b style="color:#047857;">✓</b><span>{{ last && last.free ? 'Free session' : '₹' + fees.session + ' received' }} · {{ last && last.slotLabel }} · Booking ID <b>{{ last && last.id }}</b></span></li>
-            <li style="display:flex;gap:10px;"><b style="color:var(--acc);">●</b><span>Your mentor confirms within 24 hours. You'll get it on WhatsApp and email.</span></li>
-            <li style="display:flex;gap:10px;"><b style="color:var(--acc);">●</b><span>Chat with your mentor and join the private video session from <b>Track booking</b>. Phone numbers are never shared.</span></li>
+            <li style="display:flex;gap:10px;"><b style="color:#047857;">✓</b><span>{{ last && last.free ? 'Free ' + last.duration + '-minute session' : '₹' + (last && last.amount) + ' received for a ' + (last && last.duration) + '-minute session' }} · {{ last && last.slotLabel }} · Booking ID <b>{{ last && last.id }}</b></span></li>
+            <li style="display:flex;gap:10px;"><b style="color:#047857;">✓</b><span>We've emailed your confirmation to <b>{{ last && last.email }}</b>.</span></li>
+            <li style="display:flex;gap:10px;"><b style="color:var(--acc);">●</b><span>Your mentor confirms within {{ replyHours }} hours. We'll email you the meeting link, and a reminder 2 hours before the session.</span></li>
+            <li style="display:flex;gap:10px;"><b style="color:var(--acc);">●</b><span>Chat with your mentor and join the session from <b>Track booking</b>. Phone numbers are never shared.</span></li>
           </ol>
           <div style="display:flex;gap:10px;flex-wrap:wrap;"><button type="button" class="btn-ghost" @click="track.id=last.id;track.phone=lastPhone;lookup();go('track')">Track this booking</button><button type="button" class="btn-ghost" @click="backToList">Book another session</button></div>
         </div>
@@ -664,7 +701,8 @@ body.noscroll{overflow:hidden}
       <p v-if="track.err" class="err">{{ track.err }}</p>
       <div v-if="track.res" class="pop" style="background:var(--bg2);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px;" data-t="trk-res">
         <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;"><b class="disp" style="font-size:20px;">{{ track.res.id }}</b><span :class="studentStatus(track.res)[1]">{{ studentStatus(track.res)[0] }}</span></div>
-        <div style="font-size:15px;color:var(--ink2);">Mentor: <b>{{ track.res.mentor }}</b> · {{ track.res.slotLabel }}</div>
+        <div style="font-size:15px;color:var(--ink2);">Mentor: <b>{{ track.res.mentor }}</b> · {{ track.res.slotLabel }} · {{ track.res.duration }} min · {{ track.res.amount ? '₹' + track.res.amount : 'Free' }}</div>
+        <div v-if="track.res.pay==='failed' || track.res.pay==='pending'" class="note" style="background:#FFF7ED;color:#7C2D12;display:flex;flex-direction:column;gap:10px;">Your payment did not go through, so this booking is not confirmed. Book the slot again, or ask our team for help.<div><a v-if="waGroup" class="wa-btn" :href="waGroup" target="_blank" rel="noopener" data-t="wa-group"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.8-1.4a.5.5 0 0 0 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.9 11.9 0 0 0 4.6 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .1-1.3c0-.1-.2-.2-.4-.3z"/></svg>{{ waLabel }}</a></div></div>
         <template v-if="track.res.status==='repick'">
           <p style="margin:0;font-size:15px;color:var(--ink2);">Your mentor can't make the original time and offered these slots. Pick one to confirm, at no extra cost:</p>
           <div style="display:flex;flex-wrap:wrap;gap:8px;"><button v-for="a in track.res.alts" type="button" class="chip" style="padding:8px 12px;" @click="pickAlt(a.key)">{{ a.label }}</button></div>
@@ -700,6 +738,16 @@ body.noscroll{overflow:hidden}
   </div>
 </section>
 
+<section id="help" style="background:#ECFDF3;border-top:1px solid #C8F0D8;border-bottom:1px solid #C8F0D8;">
+  <div class="wrap" style="padding-top:32px;padding-bottom:32px;display:flex;flex-wrap:wrap;gap:16px 28px;align-items:center;justify-content:space-between;">
+    <div style="flex:1 1 420px;display:flex;flex-direction:column;gap:4px;">
+      <h2 class="disp" style="margin:0;font-size:26px;font-weight:800;">Stuck with a payment or a booking?</h2>
+      <p style="margin:0;font-size:16px;color:#14532D;line-height:1.5;">Join our WhatsApp help group and ask your question there. The Legiloom Academia team replies, and other students' answers may help you too. Helpline: {{ helpline }}.</p>
+    </div>
+    <a v-if="waGroup" class="wa-btn" :href="waGroup" target="_blank" rel="noopener" data-t="wa-group"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.8-1.4a.5.5 0 0 0 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.9 11.9 0 0 0 4.6 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .1-1.3c0-.1-.2-.2-.4-.3z"/></svg>{{ waLabel }}</a>
+  </div>
+</section>
+
 <section id="other" style="background:var(--bg2);">
   <div style="max-width:820px;margin:0 auto;padding:64px 24px;display:flex;flex-direction:column;gap:18px;box-sizing:border-box;">
     <div style="text-align:center;display:flex;flex-direction:column;gap:6px;">
@@ -708,36 +756,57 @@ body.noscroll{overflow:hidden}
     </div>
     <div class="card" style="padding:20px;display:flex;flex-direction:column;gap:14px;">
       <template v-if="!othSent">
-        <label class="fld">What do you need help with? *<textarea v-model="oth.note" placeholder="e.g. Guidance for an LLM in the UK and the Chevening scholarship" data-t="oth-note"></textarea></label>
+        <label :class="['fld', othFe.note?'bad':'']"><span>What do you need help with? <span class="req">*</span></span><textarea v-model="oth.note" maxlength="800" placeholder="e.g. Guidance for an LLM in the UK and the Chevening scholarship" data-t="oth-note"></textarea><small v-if="othFe.note" class="ferr">{{ othFe.note }}</small></label>
         <div class="grid2">
-          <label class="fld">Session fee you're ready to pay *<select v-model="oth.price" data-t="oth-price"><option>₹199</option><option>₹299</option><option>₹500</option><option>₹750</option><option>₹1,000 or more</option><option>Only if free</option></select></label>
-          <label class="fld">Full name *<input type="text" v-model="oth.name" autocomplete="off" data-t="oth-name"></label>
-          <label class="fld">Mobile (WhatsApp) *<input type="tel" v-model="oth.phone" inputmode="numeric" placeholder="98765 43210" autocomplete="off" data-t="oth-phone"></label>
-          <label class="fld">Email<input type="email" v-model="oth.email" autocomplete="off"></label>
+          <label class="fld"><span>Session fee you're ready to pay <span class="req">*</span></span><select v-model="oth.price" data-t="oth-price"><option>₹199</option><option>₹299</option><option>₹500</option><option>₹750</option><option>₹1,000 or more</option><option>Only if free</option></select></label>
+          <label :class="['fld', othFe.name?'bad':'']"><span>Full name <span class="req">*</span></span><input type="text" v-model="oth.name" autocomplete="name" maxlength="60" data-t="oth-name"><small v-if="othFe.name" class="ferr">{{ othFe.name }}</small></label>
+          <label :class="['fld', othFe.phone?'bad':'']"><span>Mobile <span class="req">*</span></span><input type="tel" v-model="oth.phone" inputmode="numeric" maxlength="14" placeholder="98765 43210" autocomplete="tel-national" data-t="oth-phone"><small v-if="othFe.phone" class="ferr">{{ othFe.phone }}</small></label>
+          <label :class="['fld', othFe.email?'bad':'']"><span>Email <span class="req">*</span></span><input type="email" v-model="oth.email" autocomplete="email" maxlength="120" data-t="oth-email"><small v-if="othFe.email" class="ferr">{{ othFe.email }}</small></label>
           <label class="fld">Quick check: {{ chal.oth ? chal.oth.q : 'loading…' }}<input type="text" inputmode="numeric" v-model="chalAns.oth" autocomplete="off" data-t="oth-chal"><small>This stops spam requests.</small></label>
         </div>
         <input class="hp" tabindex="-1" autocomplete="off" v-model="hp" aria-hidden="true">
         <p v-if="othErr" class="err">{{ othErr }}</p>
         <div><button type="button" class="btn" @click="sendOther" data-t="oth-send">Send my request</button></div>
       </template>
-      <div v-else class="okbox pop">Thanks! Our team will review your request and contact you on WhatsApp.</div>
+      <div v-else class="okbox pop">Thanks! Our team will review your request and email you.</div>
     </div>
   </div>
 </section>
 
 <section id="feedback" style="background:#FFFFFF;">
   <div class="wrap" style="padding-top:64px;padding-bottom:64px;display:flex;flex-direction:column;gap:28px;">
-    <div style="text-align:center;display:flex;flex-direction:column;gap:4px;">
+    <div style="text-align:center;display:flex;flex-direction:column;gap:6px;align-items:center;">
       <h2 class="disp" style="margin:0;font-size:40px;font-weight:800;">What students say</h2>
-      <span style="font-size:15px;color:var(--ink2);">These are sample reviews for this demo. Real reviews from booked sessions will replace them before launch.</span>
+      <span v-if="rv.count" style="font-size:16px;color:var(--ink2);" data-t="rv-summary"><b style="color:#B45309;font-size:20px;">{{ rv.avg.toFixed(1) }} ★</b> average from {{ rv.count }} student review{{ rv.count>1?'s':'' }}. Every review is from a student who booked a session.</span>
+      <span v-else style="font-size:15px;color:var(--mut);">Reviews from students appear here after their sessions.</span>
     </div>
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px;">
-      <figure v-for="r in reviews" class="card" style="margin:0;padding:22px;display:flex;flex-direction:column;gap:14px;">
-        <div :aria-label="r[0].length + ' out of 5'" role="img" style="color:var(--acc);font-size:18px;letter-spacing:2px;">{{ r[0] }}</div>
-        <blockquote style="margin:0;font-size:16px;line-height:1.55;color:var(--ink2);">"{{ r[1] }}"</blockquote>
-        <figcaption style="font-size:14px;color:var(--mut);display:flex;gap:8px;align-items:center;flex-wrap:wrap;"><span class="tag t-grey">Sample review</span>{{ r[2] }}</figcaption>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:18px;">
+      <figure v-for="r in rv.reviews.slice(0, rvShow)" class="card" style="margin:0;padding:22px;display:flex;flex-direction:column;gap:12px;" data-t="review">
+        <div :aria-label="r.rating + ' out of 5 stars'" role="img" style="color:#D97706;font-size:18px;letter-spacing:2px;">{{ '★'.repeat(r.rating) }}<span style="color:#CBD5E1;">{{ '★'.repeat(5-r.rating) }}</span></div>
+        <blockquote v-if="r.text" style="margin:0;font-size:16px;line-height:1.55;color:var(--ink2);">"{{ r.text }}"</blockquote>
+        <figcaption style="font-size:14px;color:var(--mut);line-height:1.5;margin-top:auto;"><b style="color:var(--ink);">{{ r.who }}</b> · {{ r.college }}<br>Session with {{ r.mentor }} · {{ r.path }} · {{ r.at }}</figcaption>
       </figure>
     </div>
+    <div v-if="rv.reviews.length > rvShow" style="text-align:center;"><button type="button" class="btn-ghost" @click="rvShow += 6">Show more reviews</button></div>
+  </div>
+</section>
+
+<section id="about" style="background:var(--bg2);">
+  <div class="wrap" style="padding-top:64px;padding-bottom:64px;display:flex;flex-direction:column;gap:26px;">
+    <div style="display:flex;flex-direction:column;gap:10px;max-width:820px;">
+      <span style="font-weight:800;font-size:14px;color:var(--acc);letter-spacing:.04em;text-transform:uppercase;">About us</span>
+      <h2 class="disp" style="margin:0;font-size:clamp(30px,4vw,40px);font-weight:800;">The people behind {{ brand }}</h2>
+      <p style="margin:0;font-size:17px;line-height:1.6;color:var(--ink2);">{{ about.text }}</p>
+    </div>
+    <div class="team-grid">
+      <div v-for="t in about.team" class="card team-card" data-t="team-member">
+        <img v-if="t.photo" class="team-photo" :src="t.photo" :alt="'Photo of ' + t.name" width="112" height="112" loading="lazy">
+        <span v-else class="team-photo" aria-hidden="true"><svg width="56" height="56" viewBox="0 0 24 24" fill="#7FB8DE"><circle cx="12" cy="8" r="4.2"/><path d="M3.5 21c.8-4.4 4.3-7 8.5-7s7.7 2.6 8.5 7z"/></svg></span>
+        <div><div class="disp" style="font-size:20px;font-weight:800;line-height:1.2;">{{ t.name }}</div><div style="font-size:14px;font-weight:800;color:var(--acc);margin-top:2px;">{{ t.role }}</div></div>
+        <p style="margin:0;font-size:14px;line-height:1.55;color:var(--soft);">{{ t.bio }}</p>
+      </div>
+    </div>
+    <p class="hint" style="margin:0;" data-t="about-note">Demo note: these team cards are placeholders. Send us each person's name, role, a short description and a photo, and they will appear here.</p>
   </div>
 </section>
 </main>
@@ -745,11 +814,31 @@ body.noscroll{overflow:hidden}
 <footer style="background:var(--ink);color:#DCEAF4;">
   <div class="wrap" style="padding-top:34px;padding-bottom:34px;display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;font-size:14px;">
     <span style="display:flex;align-items:center;gap:10px;"><img src="/logo-light.png" width="39" height="36" alt="" class="brand-logo"><span class="brand-text"><span class="disp" style="font-size:20px;font-weight:800;color:#FFFFFF;">{{ brand }}</span><span class="brand-tag" style="color:#DCEAF4;">{{ tagline }}</span></span></span>
-    <span>Helpline: {{ helpline }}</span>
-    <span>Your details and papers are never sold or shared.</span>
-    <a href="#/admin" style="color:#8FB3CC;display:inline-flex;align-items:center;min-height:44px;padding:0 8px;margin:-12px -8px;">Admin</a>
+    <span style="display:flex;flex-direction:column;gap:4px;">Helpline: {{ helpline }}<span>Your details and papers are never sold or shared.</span></span>
+    <nav aria-label="Footer" class="foot-links"><a href="#about">About us</a><a href="#/terms">Terms</a><a href="#/privacy">Privacy Policy</a><a v-if="waGroup" :href="waGroup" target="_blank" rel="noopener">WhatsApp help group</a><a href="#/admin">Admin</a></nav>
   </div>
 </footer>
+</div>
+
+<!-- ===================== TERMS / PRIVACY ===================== -->
+<div v-if="screen==='terms' || screen==='privacy'">
+  <a class="skip" href="#legal">Skip to main content</a>
+  <header style="background:#FFFFFF;border-bottom:1px solid #E6F3FC;">
+    <div class="wrap" style="padding-top:14px;padding-bottom:14px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
+      <a href="#top" class="brand-link" style="display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink);">
+        <img src="/logo.png" width="43" height="40" alt="" class="brand-logo">
+        <span class="brand-text"><span class="disp" style="font-size:22px;font-weight:800;">{{ brand }}</span><span class="brand-tag">{{ tagline }}</span></span>
+      </a>
+      <a class="btn-ghost" href="#top">← Back to the website</a>
+    </div>
+  </header>
+  <main id="legal" class="legal">
+    <h1 class="disp" style="font-size:clamp(32px,5vw,44px);font-weight:800;">{{ screen==='terms' ? 'Terms of Use' : 'Privacy Policy' }}</h1>
+    <p class="hint" style="margin:0;" data-t="legal-note">Placeholder: Legiloom Academia will provide the final {{ screen==='terms' ? 'terms' : 'privacy policy' }}, and it will replace this page. Every booking and paper submission form already links here, and students must accept it before they book.</p>
+    <p style="margin:0;">The final text will cover:</p>
+    <template v-for="sec in (screen==='terms' ? legal.terms : legal.privacy)"><h2 class="disp">{{ sec[0] }}</h2><p style="margin:0;">{{ sec[1] }}</p></template>
+    <p style="margin:12px 0 0;font-size:14px;color:var(--mut);">Questions: helpline {{ helpline }}<span v-if="waGroup"> or our <a :href="waGroup" target="_blank" rel="noopener">WhatsApp help group</a></span>.</p>
+  </main>
 </div>
 
 <!-- ===================== MENTOR PORTAL ===================== -->
@@ -771,18 +860,18 @@ body.noscroll{overflow:hidden}
   <main v-if="!mtoken" class="login">
     <div class="card" style="padding:28px;display:flex;flex-direction:column;gap:16px;">
       <h1 class="disp" style="margin:0;font-size:28px;font-weight:800;">Mentor login</h1>
-      <p style="margin:0;font-size:15px;color:var(--soft);">We'll send a one-time code to your WhatsApp. No password to remember. Mentor accounts are created by the Legiloom Academia admin.</p>
+      <p style="margin:0;font-size:15px;color:var(--soft);">We'll email you a one-time code. No password to remember. Mentor accounts are created by the Legiloom Academia admin.</p>
       <label v-if="mAccounts.length" class="fld">Demo: log in as
-        <select v-model="mPhone"><option value="">Choose a mentor…</option><option v-for="a in mAccounts" :value="a.phone">{{ a.name }} ({{ a.phone }})</option></select>
+        <select v-model="mEmail" data-t="m-demo"><option value="">Choose a mentor…</option><option v-for="a in mAccounts" :value="a.email">{{ a.name }} ({{ a.email }})</option></select>
       </label>
-      <label class="fld">Mobile number<input type="tel" v-model="mPhone" inputmode="numeric" placeholder="98765 43210"></label>
+      <label class="fld">Email<input type="email" v-model="mEmail" autocomplete="email" placeholder="you@example.com" data-t="m-email"></label>
       <template v-if="mOtpSent">
-        <div v-if="mDemoCode" class="hint">Demo code: <b class="mono" style="font-size:16px;">{{ mDemoCode }}</b><br>On launch this code arrives on the mentor's WhatsApp instead of showing here.</div>
+        <div v-if="mDemoCode" class="hint">Code emailed to {{ mSentTo }}. Demo code: <b class="mono" style="font-size:16px;">{{ mDemoCode }}</b><br>On launch the code arrives only by email and is not shown here.</div>
         <label class="fld">6-digit code<input type="text" v-model="mCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></label>
         <button type="button" class="btn" @click="mLogin">Verify &amp; log in</button>
-        <button type="button" class="btn-ghost" @click="mOtpSent=false;mCode=''">Use a different number</button>
+        <button type="button" class="btn-ghost" @click="mOtpSent=false;mCode=''">Use a different email</button>
       </template>
-      <button v-else type="button" class="btn" @click="mSendOtp">Send code on WhatsApp</button>
+      <button v-else type="button" class="btn" @click="mSendOtp">Email me a code</button>
       <p v-if="mErr" class="err">{{ mErr }}</p>
     </div>
   </main>
@@ -806,7 +895,7 @@ body.noscroll{overflow:hidden}
         <p v-else-if="!mBookings.length" class="card" style="margin:0;padding:22px;color:var(--mut);">No session requests yet. New bookings appear here automatically.</p>
         <div style="display:flex;flex-direction:column;gap:8px;">
           <button v-for="r in mBookings" type="button" :class="['row', mCur && mCur.id===r.id ? 'on':'']" @click="mOpen(r)">
-            <span><b>{{ r.student }}</b> · {{ r.id }}<span v-if="mUnread(r)" class="unread" :aria-label="mUnread(r) + ' new messages'" data-t="m-unread">{{ mUnread(r) }}</span><span v-if="r.paper" class="tag t-purple" style="margin-left:6px;">Paper attached</span><br><span style="color:var(--mut);font-size:13px;">{{ r.slotLabel }}</span></span>
+            <span><b>{{ r.student }}</b> · {{ r.id }}<span v-if="mUnread(r)" class="unread" :aria-label="mUnread(r) + ' new messages'" data-t="m-unread">{{ mUnread(r) }}</span><span v-if="r.paper" class="tag t-purple" style="margin-left:6px;">Paper attached</span><br><span style="color:var(--mut);font-size:13px;">{{ r.slotLabel }} · {{ r.duration }} min</span></span>
             <span :class="mTag(r)[1]">{{ mTag(r)[0] }}</span>
           </button>
         </div>
@@ -814,7 +903,7 @@ body.noscroll{overflow:hidden}
           <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
             <div style="display:flex;flex-direction:column;gap:2px;">
               <span class="disp" style="font-size:22px;font-weight:800;">{{ mCur.student }}</span>
-              <span style="font-size:14px;color:var(--soft);">{{ mCur.free ? 'Free research session' : 'Paid booking' }} · requested {{ mCur.slotLabel }}</span>
+              <span style="font-size:14px;color:var(--soft);">{{ mCur.duration }}-minute {{ mCur.free ? 'free session' : 'session · ₹' + mCur.amount }} · requested {{ mCur.slotLabel }}</span>
             </div>
             <span :class="mTag(mCur)[1]">{{ mTag(mCur)[0] }}</span>
           </div>
@@ -834,7 +923,7 @@ body.noscroll{overflow:hidden}
           <div v-if="mCur.status==='await' && !mDeclining" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;border-top:1.5px dashed var(--line2);padding-top:16px;">
             <button type="button" class="btn" @click="mAction('accept')">Accept this slot</button>
             <button type="button" class="btn-warn" @click="mDeclining=true;mPicked=[]">Can't make it: offer other slots</button>
-            <span style="font-size:13px;color:var(--mut);">Reply within 24 hours. Declines count towards your monthly limit ({{ mDeclines ? mDeclines.count : 0 }} of {{ mDeclines ? mDeclines.limit : 3 }} used).</span>
+            <span style="font-size:13px;color:var(--mut);">Reply within {{ replyHours }} hours. Declines count towards your monthly limit ({{ mDeclines ? mDeclines.count : 0 }} of {{ mDeclines ? mDeclines.limit : 3 }} used).</span>
           </div>
           <div v-if="mCur.status==='await' && mDeclining" style="display:flex;flex-direction:column;gap:12px;border-top:1.5px dashed var(--line2);padding-top:16px;">
             <h2 class="disp" style="margin:0;font-size:20px;font-weight:800;">Pick at least 2 slots you can do instead</h2>
@@ -847,13 +936,13 @@ body.noscroll{overflow:hidden}
             </div>
           </div>
           <div v-if="mCur.status==='confirmed'" style="display:flex;flex-direction:column;gap:10px;background:#ECFDF5;border-radius:14px;padding:16px;color:#065F46;">
-            <b>Confirmed. The student was notified on WhatsApp and email.</b>
-            <span style="font-size:14px;">Create a Zoom meeting for this session and paste the link here. Only this student will see it.</span>
+            <b>Confirmed. We've emailed the confirmation to you and the student.</b>
+            <span style="font-size:14px;">Create a Zoom meeting for this {{ mCur.duration }}-minute session and paste the link here. When you save it, the student gets it by email straight away, with a reminder 2 hours before.</span>
             <ul class="tips" data-t="m-link-tips">
               <li>Use the Legiloom Academia Zoom account, not your personal one.</li>
               <li>Create a new meeting for each booking, not your Personal Meeting ID.</li>
               <li>Turn on the passcode and waiting room, and join with your first name.</li>
-              <li>Free Zoom ends meetings at 40 minutes.</li>
+              <li>Free Zoom ends meetings at 40 minutes, enough for a 10 or 20 minute session.</li>
             </ul>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
               <label class="fld" style="flex:1;min-width:200px;">Zoom meeting link<input type="url" placeholder="https://us05web.zoom.us/j/12345678901?pwd=…" autocomplete="off" :value="mLinkDraft[mCur.id] !== undefined ? mLinkDraft[mCur.id] : (mCur.link || '')" @input="mLinkDraft[mCur.id] = $event.target.value" data-t="m-link"></label>
@@ -915,7 +1004,7 @@ body.noscroll{overflow:hidden}
         <b style="color:var(--ink);">Privacy:</b> you see the student's name, college, degree, language, doubt and topic. Phone numbers and emails stay hidden on both sides; talk through chat and the Zoom link you add to each booking. You never see payment details.
       </div>
       <div class="card" style="padding:20px;font-size:14px;color:var(--soft);line-height:1.55;">
-        <b style="color:var(--ink);">Payouts:</b> sessions are paid weekly once the admin confirms with you and the student that they took place.
+        <b style="color:var(--ink);">Your fees:</b> <span data-t="m-fees">{{ mFees ? (mFees.p10===0 && mFees.p20===0 ? 'free sessions' : '10 min ₹' + mFees.p10 + ' · 20 min ₹' + mFees.p20) : '' }}</span>, set by the admin.<br><b style="color:var(--ink);">Payouts:</b> you're paid weekly for each session the admin has confirmed with you and the student took place.
       </div>
     </aside>
   </main>
@@ -940,21 +1029,21 @@ body.noscroll{overflow:hidden}
       <div class="seg" role="group" aria-label="Log in as"><button type="button" :aria-pressed="aMode==='owner'" :class="aMode==='owner'?'on':''" @click="aMode='owner';aErr=''">Owner</button><button type="button" :aria-pressed="aMode==='team'" :class="aMode==='team'?'on':''" @click="aMode='team';aErr='';loadTeamAccounts()" data-t="team-tab">Team member</button></div>
       <template v-if="aMode==='owner'">
         <!-- TODO before launch: remove this demo login hint (and the demo credentials behind it). -->
-        <div v-if="aHint.show" class="hint">Demo login: <b class="mono">{{ aHint.email }}</b> / <b class="mono">{{ aHint.password }}</b></div>
+        <div v-if="aHint.show" class="hint">Demo login: <b class="mono">{{ aHint.email }}</b> / <b class="mono">{{ aHint.password }}</b><br>The owner login works on two or more devices at the same time (for example the founder and co-founder).</div>
         <label class="fld">Email<input type="email" v-model="aEmail" autocomplete="username"></label>
         <label class="fld">Password<input type="password" v-model="aPass" autocomplete="current-password" @keyup.enter="aLogin"></label>
         <button type="button" class="btn" @click="aLogin">Log in</button>
       </template>
       <template v-else>
-        <p style="margin:0;font-size:14px;color:var(--soft);">Team members log in with a one-time code. You'll only see the sections the admin has given you access to.</p>
-        <label v-if="tAccounts.length" class="fld">Demo: log in as<select v-model="tPhone"><option value="">Choose a team member…</option><option v-for="a in tAccounts" :value="a.phone">{{ a.name }} ({{ a.phone }})</option></select></label>
-        <label class="fld">Mobile number<input type="tel" v-model="tPhone" inputmode="numeric" placeholder="90000 00101"></label>
+        <p style="margin:0;font-size:14px;color:var(--soft);">Team members log in with a one-time code sent to their email. You'll only see the sections the admin has given you access to.</p>
+        <label v-if="tAccounts.length" class="fld">Demo: log in as<select v-model="tEmail" data-t="t-demo"><option value="">Choose a team member…</option><option v-for="a in tAccounts" :value="a.email">{{ a.name }} ({{ a.email }})</option></select></label>
+        <label class="fld">Email<input type="email" v-model="tEmail" autocomplete="email" placeholder="you@example.com" data-t="t-email"></label>
         <template v-if="tOtpSent">
-          <div v-if="tDemoCode" class="hint">Demo code: <b class="mono" style="font-size:16px;">{{ tDemoCode }}</b></div>
+          <div v-if="tDemoCode" class="hint">Code emailed to {{ tSentTo }}. Demo code: <b class="mono" style="font-size:16px;">{{ tDemoCode }}</b></div>
           <label class="fld">6-digit code<input type="text" v-model="tCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></label>
           <button type="button" class="btn" @click="tLogin">Verify &amp; log in</button>
         </template>
-        <button v-else type="button" class="btn" @click="tSendOtp">Send code</button>
+        <button v-else type="button" class="btn" @click="tSendOtp">Email me a code</button>
       </template>
       <p v-if="aErr" class="err">{{ aErr }}</p>
     </div>
@@ -1032,7 +1121,8 @@ body.noscroll{overflow:hidden}
             </div>
             <dl class="kv" style="margin:0;">
               <dt>Mentor</dt><dd><b>{{ aCur.mentor }}</b></dd>
-              <dt>Slot</dt><dd>{{ aCur.slotLabel }}</dd>
+              <dt>Slot</dt><dd>{{ aCur.slotLabel }} · {{ aCur.duration || 20 }} min</dd>
+              <dt>Fee</dt><dd>{{ aCur.amount ? '₹' + aCur.amount + ' (mentor fee)' : 'Free' }}</dd>
               <dt>College</dt><dd>{{ aCur.college || 'Not given' }} · {{ aCur.degree }} · Sem {{ aCur.sem }}</dd>
               <dt>Payment</dt><dd><span :class="payTag(aCur.pay)[1]">{{ payTag(aCur.pay)[0] }}</span><span v-if="aCur.utr && aCur.utr!=='—'"> · UPI <span class="mono">{{ aCur.utr }}</span></span></dd>
               <template v-if="aCur.doubt"><dt>Doubt</dt><dd>{{ aCur.doubt }}</dd></template>
@@ -1042,6 +1132,10 @@ body.noscroll{overflow:hidden}
               <template v-if="aCur.calls && aCur.calls.length"><dt>Zoom joins</dt><dd>{{ aCur.calls.length }} time{{ aCur.calls.length>1?'s':'' }} the Zoom link was opened</dd></template>
               <template v-if="aCur.feedback"><dt>Feedback</dt><dd><b style="color:#B45309;">{{ '★'.repeat(aCur.feedback.rating) }}</b> {{ aCur.feedback.text }} <span class="tag" :class="aCur.feedback.held==='yes'?'t-ok':'t-fail'">Student says {{ aCur.feedback.held==='yes' ? 'it happened' : 'it did not happen' }}</span></dd></template>
             </dl>
+            <div v-if="A.mail && bkMails.length" style="display:flex;flex-direction:column;gap:6px;" data-t="bk-mails">
+              <b style="font-size:14px;">Emails for this booking</b>
+              <button v-for="x in bkMails" type="button" class="cbtn" style="justify-content:space-between;width:100%;min-height:36px;" @click="openMail(x)"><span>{{ x.label }} → {{ x.role }}</span><span style="font-weight:600;">{{ x.status==='sent' ? 'Sent ' + x.at : x.status==='scheduled' ? 'Scheduled ' + x.at : x.status }}</span></button>
+            </div>
             <div v-if="['done','confirmed'].includes(aCur.status)" style="border:1.5px solid #FCD34D;background:#FFFBEB;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px;" data-t="verify-box">
               <b style="font-size:14px;">Session verification for payout</b>
               <span style="font-size:13px;color:var(--soft);">Call the mentor and the student. Only sessions confirmed by both count towards the mentor's weekly payout.</span>
@@ -1062,7 +1156,7 @@ body.noscroll{overflow:hidden}
               <label class="fld">Reassign to another mentor<select v-model="reassignTo"><option v-for="m in (A.mentors||[]).filter(x=>x.active)" :value="m.id">{{ m.name }}</option></select></label>
               <div class="a-actions">
                 <button type="button" class="btn" @click="aAction('reassign',{mentorId:reassignTo})">Reassign</button>
-                <button v-if="aCur.pay==='paid'||aCur.pay==='manual'" type="button" class="btn-warn" @click="aAction('refund')">Refund ₹{{ A.settings.sessionFee }}</button>
+                <button v-if="aCur.pay==='paid'||aCur.pay==='manual'" type="button" class="btn-warn" @click="aAction('refund')">Refund ₹{{ aCur.amount }}</button>
                 <button type="button" class="btn-ghost" @click="aAction('resend')">Resend confirmations</button>
               </div>
             </template>
@@ -1089,7 +1183,7 @@ body.noscroll{overflow:hidden}
       <div class="c-grid">
         <p v-if="!aTx.length" class="m-empty">No transaction matches that search.</p>
         <div v-for="b in aTx.slice(0,60)" :class="['m-card', isFail(b)?'alert':'']">
-          <div class="m-row"><span class="mono" style="color:var(--mut);">{{ b.id }} · {{ b.created }}</span><span :class="payTag(b.pay)[1]">{{ payTag(b.pay)[0] }}{{ b.pay==='free' ? '' : ' · ₹' + A.settings.sessionFee }}</span></div>
+          <div class="m-row"><span class="mono" style="color:var(--mut);">{{ b.id }} · {{ b.created }}</span><span :class="payTag(b.pay)[1]">{{ payTag(b.pay)[0] }}{{ b.pay==='free' ? '' : ' · ₹' + (b.amount || 0) }}</span></div>
           <div class="m-name">{{ b.student }} <span class="mono" style="font-weight:400;font-size:13px;">{{ b.phoneShown }}</span></div>
           <div class="m-meta mono" style="font-size:12px;"><template v-if="b.utr && b.utr!=='—'">UPI {{ b.utr }}<br></template>{{ [b.order, b.pid].filter(x => x && x !== '—').join(' · ') }}</div>
           <span v-if="b.phone" class="contact" style="margin:0;"><a class="cbtn" :href="'tel:+91'+b.phone">Call</a><a class="cbtn wa" :href="waLink(b)" target="_blank" rel="noopener">WhatsApp</a></span>
@@ -1132,16 +1226,16 @@ body.noscroll{overflow:hidden}
 
     <!-- PAYOUTS -->
     <template v-if="aTab==='payouts' && A.payouts">
-      <div class="note">Mentors are paid weekly at <b>₹{{ A.settings.basePrice }}</b> per session that the admin has verified with both the mentor and the student.<span v-if="me.owner"> Change the base price in Settings.</span></div>
+      <div class="note">Mentors are paid weekly: the session fee of each session the admin has verified with both the mentor and the student. Free research sessions are not paid out.<span v-if="me.owner"> Set each mentor's fees in Settings.</span></div>
       <div class="a-filters"><button v-for="(w,i) in A.payouts" type="button" :class="['pill', wkIdx===i?'on':'']" @click="wkIdx=i">{{ w.current ? 'This week (running)' : i===1 ? 'Last week' : w.label }}</button></div>
       <div v-if="A.payouts[wkIdx]" class="c-grid">
         <p v-if="!A.payouts[wkIdx].rows.length" class="m-empty">No completed sessions in {{ A.payouts[wkIdx].label }}.</p>
         <div v-for="r in A.payouts[wkIdx].rows" class="m-card" :data-pay="r.mentorId">
           <div class="m-row"><span class="m-name">{{ r.mentor }}</span><span v-if="r.paid" class="tag t-ok">Paid</span><span v-else-if="A.payouts[wkIdx].current" class="tag t-grey">Week running</span><span v-else-if="r.amount" class="tag t-wait">To pay</span><span v-else class="tag t-grey">Nothing verified</span></div>
           <div class="m-meta">{{ r.sessions }} completed · <b>{{ r.verified }} verified</b> · {{ r.pending }} to verify · {{ r.feedback }} with feedback</div>
-          <div class="m-row"><span class="disp" style="font-size:26px;font-weight:800;">₹{{ r.paid ? r.paid.amount : r.amount }}</span><span style="font-size:13px;color:var(--mut);">{{ r.verified }} × ₹{{ A.settings.basePrice }}</span></div>
+          <div class="m-row"><span class="disp" style="font-size:26px;font-weight:800;">₹{{ r.paid ? r.paid.amount : r.amount }}</span><span style="font-size:13px;color:var(--mut);">{{ r.verified }} verified session{{ r.verified===1?'':'s' }}</span></div>
           <div class="m-meta" style="font-size:13px;">Payout to: <span class="mono">{{ r.details }}</span></div>
-          <details class="more"><summary>Sessions</summary><div v-for="s in r.list" style="font-size:13px;padding:4px 0;border-top:1px solid #EEF3F7;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;"><span>{{ s.id }} · {{ s.student }} · {{ s.slotLabel }}</span><span><span class="tag" :class="s.verified?'t-ok':'t-wait'">{{ s.verified?'Verified':'To verify' }}</span> <span class="tag" :class="s.feedback?'t-info':'t-grey'">{{ s.feedback?'Feedback':'No feedback' }}</span></span></div></details>
+          <details class="more"><summary>Sessions</summary><div v-for="s in r.list" style="font-size:13px;padding:4px 0;border-top:1px solid #EEF3F7;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;"><span>{{ s.id }} · {{ s.student }} · {{ s.slotLabel }} · {{ s.amount ? '₹' + s.amount : 'Free' }}</span><span><span class="tag" :class="s.verified?'t-ok':'t-wait'">{{ s.verified?'Verified':'To verify' }}</span> <span class="tag" :class="s.feedback?'t-info':'t-grey'">{{ s.feedback?'Feedback':'No feedback' }}</span></span></div></details>
           <div v-if="r.paid" style="font-size:13px;color:#065F46;">Paid {{ r.paid.at }} · ref <span class="mono">{{ r.paid.ref }}</span></div>
           <div v-else-if="!A.payouts[wkIdx].current && r.amount" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
             <input v-model="payRef[r.mentorId]" placeholder="UTR / transaction ref" style="flex:1;min-width:150px;font:400 14px 'Nunito',sans-serif;border:1.5px solid var(--line2);border-radius:10px;padding:9px 10px;min-height:40px;" :data-t="'ref-'+r.mentorId">
@@ -1197,13 +1291,14 @@ body.noscroll{overflow:hidden}
     <!-- MENTORS (owner) -->
     <template v-if="aTab==='mentors' && A.mentorsFull">
       <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;">
-        <span class="note" style="flex:1 1 300px;">Only the owner can register mentors. New mentors appear on the website straight away and log in with their mobile number.</span>
+        <span class="note" style="flex:1 1 300px;">Only the owner can register mentors. New mentors appear on the website straight away and log in with their email.</span>
         <button type="button" class="btn" @click="openMentorForm()" data-t="add-mentor">+ Register a mentor</button>
       </div>
       <div class="c-grid">
         <div v-for="m in A.mentorsFull" :class="['m-card', m.active?'':'dim']" :data-mentor="m.id">
           <div class="m-row"><span class="m-name">{{ m.name }}</span><span class="tag" :class="m.active?'t-ok':'t-fail'">{{ m.active ? 'Active' : 'Paused' }}</span></div>
           <div class="m-meta">{{ pathName(m.cat) }} · {{ m.role }}<br><span class="mono">{{ m.phoneShown }}</span>{{ m.email ? ' · ' + m.email : '' }}</div>
+          <div class="m-meta" style="font-size:13px;"><b>Fees:</b> {{ m.fees.p10===0 && m.fees.p20===0 ? 'free' : '10 min ₹' + m.fees.p10 + ' · 20 min ₹' + m.fees.p20 }}</div>
           <div class="m-meta" style="font-size:13px;">{{ m.sessions }} completed sessions · payout {{ m.payout.method==='upi' ? 'UPI ' + m.payout.upi : m.payout.method==='bank' ? m.payout.bank + ' ••' + String(m.payout.acc).slice(-4) : 'not added' }}</div>
           <div v-if="m.perms.length" style="display:flex;gap:4px;flex-wrap:wrap;"><span v-for="p in m.perms" class="tag t-purple">{{ permName(p) }}</span></div>
           <div v-if="m.pausedWhy && !m.active" style="font-size:13px;color:#991B1B;">{{ m.pausedWhy }}</div>
@@ -1240,18 +1335,52 @@ body.noscroll{overflow:hidden}
 
     <!-- SETTINGS (owner) -->
     <template v-if="aTab==='settings' && me.owner">
-      <div class="card" style="padding:20px;display:flex;flex-direction:column;gap:14px;max-width:720px;">
-        <h2 class="disp" style="margin:0;font-size:22px;">Prices &amp; rules</h2>
+      <div class="card" style="padding:20px;display:flex;flex-direction:column;gap:14px;max-width:900px;" data-t="fees-card">
+        <div><h2 class="disp" style="margin:0;font-size:22px;">Session fees per mentor</h2>
+        <p style="margin:4px 0 0;font-size:14px;color:var(--soft);">Students choose a 10-minute or a 20-minute session and pay only the fee you set here. There is no platform or booking fee. Enter 0 to make a session free.</p></div>
+        <div style="overflow-x:auto;">
+          <table class="tbl" style="min-width:520px;">
+            <thead><tr><th>Mentor</th><th>Path</th><th>10-minute fee (₹)</th><th>20-minute fee (₹)</th></tr></thead>
+            <tbody>
+              <tr v-for="m in A.mentorsFull" :data-fee="m.id" style="vertical-align:middle;">
+                <td style="vertical-align:middle;"><b>{{ m.name }}</b><span v-if="!m.active" class="tag t-fail" style="margin-left:6px;">Paused</span></td>
+                <td>{{ pathName(m.cat) }}</td>
+                <td><input type="number" min="0" step="1" inputmode="numeric" v-model.number="feeEdit[m.id].p10" :aria-label="'10-minute fee for ' + m.name" style="width:110px;font:400 15px 'Nunito',sans-serif;border:1.5px solid var(--line2);border-radius:10px;padding:8px 10px;min-height:40px;" :data-t="'fee10-'+m.id"></td>
+                <td><input type="number" min="0" step="1" inputmode="numeric" v-model.number="feeEdit[m.id].p20" :aria-label="'20-minute fee for ' + m.name" style="width:110px;font:400 15px 'Nunito',sans-serif;border:1.5px solid var(--line2);border-radius:10px;padding:8px 10px;min-height:40px;" :data-t="'fee20-'+m.id"></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div><button type="button" class="btn" @click="saveFees" data-t="fees-save">Save fees</button></div>
+      </div>
+      <div class="card" style="padding:20px;display:flex;flex-direction:column;gap:14px;max-width:900px;">
+        <h2 class="disp" style="margin:0;font-size:22px;">Research fees, help group &amp; rules</h2>
         <div class="grid2 end">
-          <label class="fld">Mentor base price per verified session (₹)<input type="number" min="0" v-model.number="setf.basePrice" data-t="set-base"></label>
-          <label class="fld">Student booking fee (₹)<input type="number" min="0" v-model.number="setf.sessionFee"></label>
-          <label class="fld">Plagiarism &amp; AI check fee (₹)<input type="number" min="0" v-model.number="setf.checkFee"></label>
+          <label class="fld">Plagiarism &amp; AI check fee (₹)<input type="number" min="0" v-model.number="setf.checkFee" data-t="set-check"></label>
           <label class="fld">Check + removal help fee (₹)<input type="number" min="0" v-model.number="setf.removeFee"></label>
           <label class="fld">Decline limit per month<input type="number" min="1" max="20" v-model.number="setf.declineLimit"></label>
         </div>
+        <label class="fld">WhatsApp help group invite link<input type="url" v-model.trim="setf.waGroup" placeholder="https://chat.whatsapp.com/…" data-t="set-wa"><small>Shown on the website, the payment-failed screens and the footer, so students can ask for help. Leave empty to hide it.</small></label>
         <label style="display:flex;gap:10px;align-items:center;font-size:14px;"><input type="checkbox" v-model="setf.autoPause" style="width:18px;height:18px;accent-color:#0B6CAD;">Pause a mentor's access automatically when they cross the decline limit</label>
-        <div><button type="button" class="btn" @click="saveSettings">Save settings</button></div>
-        <div class="note">AI guide: <b>{{ aiOn ? 'connected to Google Gemini' : 'using built-in answers (no Gemini key on this copy)' }}</b> · Sessions: <b>Zoom link added by the mentor on each booking</b></div>
+        <div><button type="button" class="btn" @click="saveSettings" data-t="set-save">Save settings</button></div>
+        <div class="note">AI guide: <b>{{ aiOn ? 'Google Gemini, free tier' : 'built-in answers (no Gemini key on this copy)' }}</b> · Emails: <b>{{ A.mailToday || 0 }} sent today</b> (daily limit {{ A.mailCap }}) · Sessions: <b>Zoom link added by the mentor on each booking</b></div>
+      </div>
+    </template>
+
+    <!-- EMAILS -->
+    <template v-if="aTab==='mail' && A.mail">
+      <div class="note">Every email the site sends: confirmations, meeting links, reminders and login codes. <b>Demo:</b> emails are kept here instead of being delivered; at launch they go to each person's inbox. Reminders that are no longer needed (for example the mentor already replied) are cancelled automatically, and login codes are never shown here.</div>
+      <div class="a-filters">
+        <button v-for="f in [['all','All'],['sent','Sent'],['scheduled','Scheduled'],['student','To students'],['mentor','To mentors'],['cancelled','Cancelled']]" type="button" :class="['pill', mailFilter===f[0]?'on':'']" @click="mailFilter=f[0]" :data-mf="f[0]">{{ f[1] }}</button>
+        <input type="search" v-model="mailQ" placeholder="Search email, name or booking ID" aria-label="Search emails" style="flex:1 1 220px;min-width:0;font:400 14px 'Nunito',sans-serif;border:1.5px solid var(--line2);border-radius:999px;padding:9px 14px;min-height:40px;">
+      </div>
+      <div class="c-grid">
+        <p v-if="!mailList.length" class="m-empty">No emails match.</p>
+        <div v-for="x in mailList.slice(0,120)" :class="['m-card','click', x.status==='cancelled'||x.status==='skipped'?'dim':'']" @click="openMail(x)" :data-mail="x.kind">
+          <div class="m-row"><span class="tag" :class="x.status==='sent'?'t-ok':x.status==='scheduled'?'t-wait':'t-grey'">{{ x.status==='sent' ? 'Sent' : x.status==='scheduled' ? 'Scheduled' : x.status==='skipped' ? 'Skipped' : 'Cancelled' }} · {{ x.at }}</span><span class="tag" :class="x.role==='student'?'t-info':'t-purple'">{{ x.label }}</span></div>
+          <button type="button" class="m-name m-open" style="font-size:15px;" :aria-label="'Open email: ' + x.subject">{{ x.subject }}</button>
+          <div class="m-meta" style="font-size:13px;">To {{ x.toName }} &lt;{{ x.to }}&gt;<span v-if="x.bookingId"> · {{ x.bookingId }}</span><span v-if="x.why"><br>{{ x.why }}</span></div>
+        </div>
       </div>
     </template>
 
@@ -1305,6 +1434,14 @@ body.noscroll{overflow:hidden}
             </div>
           </template>
         </template>
+        <!-- email preview -->
+        <template v-if="modal.type==='mail' && mailCur">
+          <div class="mailcard">
+            <div class="mh"><b>To:</b> {{ mailCur.toName }} &lt;{{ mailCur.to }}&gt;<br><b>From:</b> Legiloom Academia (the sending address is set up at launch)<br><b>Subject:</b> {{ mailCur.subject }}<br><b>{{ mailCur.status==='scheduled' ? 'Scheduled for' : mailCur.status==='sent' ? 'Sent' : 'Was due' }}:</b> {{ mailCur.at }}<span v-if="mailCur.why"> · {{ mailCur.why }}</span></div>
+            <pre>{{ mailCur.body || '(the text is written when it is sent)' }}</pre>
+          </div>
+          <span v-if="mailCur.status==='scheduled'" style="font-size:13px;color:var(--mut);">This is a preview. It goes out at the scheduled time only if the booking still needs it.</span>
+        </template>
         <!-- mentor form -->
         <template v-if="modal.type==='mentor'">
           <div class="grid2">
@@ -1312,8 +1449,10 @@ body.noscroll{overflow:hidden}
             <label class="fld">Category *<select v-model="mf.cat" data-t="mf-cat"><option value="">Choose…</option><option v-for="p in A.paths" :value="p.id">{{ p.name }}</option></select></label>
             <label class="fld">Title / role<input type="text" v-model="mf.role" placeholder="e.g. Practising advocate, High Court"></label>
             <label class="fld">Experience<input type="text" v-model="mf.exp" placeholder="e.g. 6 yrs experience"></label>
-            <label class="fld">Mobile (used for login) *<input type="tel" v-model="mf.phone" inputmode="numeric" data-t="mf-phone"></label>
-            <label class="fld">Email<input type="email" v-model="mf.email"></label>
+            <label class="fld"><span>Email (used for login and notifications) <span class="req">*</span></span><input type="email" v-model="mf.email" data-t="mf-email"></label>
+            <label class="fld"><span>Mobile <span class="req">*</span></span><input type="tel" v-model="mf.phone" inputmode="numeric" data-t="mf-phone"></label>
+            <label class="fld"><span>10-minute session fee (₹) <span class="req">*</span></span><input type="number" min="0" step="1" v-model.number="mf.fees.p10" data-t="mf-p10"><small>0 = free</small></label>
+            <label class="fld"><span>20-minute session fee (₹) <span class="req">*</span></span><input type="number" min="0" step="1" v-model.number="mf.fees.p20" data-t="mf-p20"></label>
             <label class="fld">Languages<input type="text" v-model="mf.langs" placeholder="English · Hindi"></label>
           </div>
           <label class="fld">About (shown to students)<textarea v-model="mf.about" placeholder="What they help students with"></textarea></label>
@@ -1335,8 +1474,8 @@ body.noscroll{overflow:hidden}
           <div class="grid2">
             <label class="fld">Full name *<input type="text" v-model="tf.name" data-t="tf-name"></label>
             <label class="fld">Role / title<input type="text" v-model="tf.title" placeholder="e.g. Publications desk"></label>
-            <label class="fld">Mobile (used for login) *<input type="tel" v-model="tf.phone" inputmode="numeric" data-t="tf-phone"></label>
-            <label class="fld">Email<input type="email" v-model="tf.email"></label>
+            <label class="fld"><span>Email (used for login) <span class="req">*</span></span><input type="email" v-model="tf.email" data-t="tf-email"></label>
+            <label class="fld"><span>Mobile <span class="req">*</span></span><input type="tel" v-model="tf.phone" inputmode="numeric" data-t="tf-phone"></label>
           </div>
           <b>Access</b>
           <div class="perm-list"><label v-for="p in A.permList"><input type="checkbox" :value="p[0]" v-model="tf.perms">{{ p[1] }}</label></div>
@@ -1365,7 +1504,7 @@ body.noscroll{overflow:hidden}
 
 <script src="vue.global.prod.js"></script>
 <script type="module">
-import { createCore, PATHS, HOURS, slotLabel } from './core.mjs';
+import { createCore, PATHS, HOURS, slotLabel, validateForm, DEGREES, SEMS, LANGS, PTYPES, REPLY_HOURS } from './core.mjs';
 
 const BRAND = 'Legiloom Academia';
 const TAGLINE = 'Every aspiration deserves a direction';
@@ -1400,11 +1539,11 @@ async function api(method, path, body, token) {
     if (method === 'GET' && body) url += '?' + new URLSearchParams(body); else if (body) opts.body = JSON.stringify(body);
     let r, j;
     try { r = await fetch(url, opts); j = await r.json(); } catch (e) { throw new Error('Network problem. Check your connection and try again.'); }
-    if (!r.ok) { const er = new Error(j.error || 'Something went wrong'); er.status = r.status; throw er; }
+    if (!r.ok) { const er = new Error(j.error || 'Something went wrong'); er.status = r.status; er.fields = j.fields || null; throw er; }
     return j;
   }
   const r = await LOCAL.handle(method, path, body || {}, token, 'local');
-  if (r.status >= 400) { const er = new Error(r.data.error); er.status = r.status; throw er; }
+  if (r.status >= 400) { const er = new Error(r.data.error); er.status = r.status; er.fields = r.data.fields || null; throw er; }
   return r.data;
 }
 const ls = { get(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }, set(k, v) { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (e) {} } };
@@ -1425,14 +1564,30 @@ const ICONS = {
 };
 const PAY = { paid: ['Paid', 'tag t-ok'], failed: ['Failed', 'tag t-fail'], pending: ['Pending', 'tag t-wait'], manual: ['Verified manually', 'tag t-info'], refunded: ['Refunded', 'tag t-grey'], free: ['Free', 'tag t-purple'] };
 const STAT = { await: ['Awaiting mentor', 'tag t-wait'], confirmed: ['Confirmed', 'tag t-ok'], repick: ['Student re-picking slot', 'tag t-info'], none: ['Not booked', 'tag t-grey'], done: ['Completed', 'tag t-grey'], cancelled: ['Cancelled', 'tag t-grey'] };
-function blankForm() { return { name: '', phone: '', email: '', college: '', degree: 'BA LLB', sem: '7', lang: 'English', doubt: '', challenge: '' }; }
+function blankForm() { return { name: '', phone: '', email: '', college: '', degree: '', sem: '', lang: 'English', doubt: '', challenge: '' }; }
+// About us: replace the placeholders with the real names, roles, descriptions and photos (put photos in /public/team/).
+const ABOUT = {
+  text: 'Legiloom Academia connects law students and aspirants with practising lawyers, researchers and educators for one-on-one guidance. Students get honest advice on judiciary, litigation, CLAT, moots, internships and research, and help to write, check and publish their papers, so every aspiration has a clear direction.',
+  team: [
+    { name: 'Founder name', role: 'Founder', bio: 'Short description: background, experience and why they started Legiloom Academia.', photo: '' },
+    { name: 'Co-founder name', role: 'Co-founder', bio: 'Short description: background, experience and what they look after at Legiloom Academia.', photo: '' },
+    { name: 'Team member name', role: 'Head of Mentorship', bio: 'Short description: how they choose mentors and keep session quality high.', photo: '' },
+    { name: 'Team member name', role: 'Publications Desk', bio: 'Short description: how they review papers and plagiarism and AI-content reports.', photo: '' }
+  ]
+};
+const LEGAL = {
+  terms: [['Using Legiloom Academia', 'Who can use the website, and what students and mentors agree to when they book or offer a session.'], ['Bookings, fees and payments', 'How session fees are set per mentor, how payment works, and what happens when a payment fails.'], ['Cancellations, new times and refunds', 'What happens if a mentor cannot make a time, when a booking can be refunded, and how long refunds take.'], ['Sessions and conduct', 'Respectful behaviour, keeping contact details private, and what mentors can and cannot advise on.'], ['Research papers and reports', 'How submitted papers are handled, and that similarity and AI-content scores are indicators, not certificates.'], ['Liability and changes', 'The limits of Legiloom Academia\'s responsibility, and how these terms may be updated.']],
+  privacy: [['What we collect', 'Name, mobile number, email, college, degree, semester and the questions or papers a student shares.'], ['Why we use it', 'Only to run bookings and sessions, send confirmations and reminders by email, and give support.'], ['Who can see it', 'Mentors see what they need for the session; phone numbers and emails stay hidden from them. Payment details stay with the payment provider.'], ['How long we keep it', 'How long booking records, chats and papers are kept, and how a student can ask us to delete them.'], ['Your rights', 'How to access, correct or delete your data under the Digital Personal Data Protection Act, 2023, and whom to contact.']]
+};
 function blankRs() { return { open: false, name: '', phone: '', email: '', college: '', title: '', ptype: 'Journal article', service: 'check', notes: '', file: null, agree: false }; }
 
 const app = Vue.createApp({
   data() {
     return {
       brand: BRAND, tagline: TAGLINE, helpline: HELPLINE, mode: 'local', aiOn: false, screen: 'main', toast: '', failPay: false, isMobile: false,
-      paths: PATHS, mentors: [], fees: { session: 30, check: 149, remove: 499 }, showPaths: false, cat: 'research',
+      paths: PATHS, mentors: [], fees: { check: 149, remove: 499 }, showPaths: false, cat: 'research',
+      degrees: DEGREES, sems: SEMS, langs: LANGS, ptypes: PTYPES, replyHours: REPLY_HOURS, waGroup: '', waLabel: 'Join our WhatsApp help group',
+      dur: 0, fe: {}, feOn: false, rsFe: {}, othFe: {}, intFe: {}, rv: { count: 0, avg: 0, reviews: [] }, rvShow: 6, about: ABOUT, legal: LEGAL,
       query: '', aiErr: '', thinking: false, ai: null, interest: { price: '₹199', email: '', phone: '', note: '' }, interestSent: false, interestErr: '',
       chal: {}, chalAns: { rs: '', oth: '', int: '' }, hp: '',
       oth: { name: '', phone: '', email: '', note: '', price: '₹299' }, othSent: false, othErr: '',
@@ -1446,16 +1601,15 @@ const app = Vue.createApp({
       sel: null, days: [], dayIdx: 0, slot: null, agree: false, step: 'form', bookErr: '', last: null, paper: null,
       f: blankForm(), lastPhone: '',
       track: { id: '', phone: '', res: null, err: '', chat: '', fbRating: 0, fbText: '', fbHeld: 'yes' },
-      howSteps: [['Ask or pick a path', 'Type your doubt for the AI guide, or go straight to a career path.'], ['Book in two minutes', 'Research guidance is free. Other sessions are free with a small ₹30 booking fee that keeps spam away.'], ['Talk privately', 'Chat and video-call on Legiloom Academia. Neither you nor your mentor sees the other\'s number.'], ['Grow with feedback', 'Rate your session so we keep quality high.']],
-      reviews: [['★★★★★', 'I was switching between judiciary and litigation every week. One call and I had a plan for the next six months.', '4th year, Pune'], ['★★★★★', 'My research mentor helped me narrow my topic and pick the right journal. The plagiarism report came back in a day.', 'LLM, Mumbai'], ['★★★★', 'The AI guide pointed me to a CLAT mentor who fixed my mock-test strategy. Clear, practical advice.', 'CLAT aspirant, Nagpur']],
+      howSteps: [['Ask or pick a path', 'Type your doubt for the AI guide, or go straight to a career path.'], ['Book in two minutes', 'Choose a 10 or 20 minute session and pay only the mentor\'s fee shown. Research guidance is free.'], ['Talk privately', 'Chat and video-call on Legiloom Academia. Neither you nor your mentor sees the other\'s number.'], ['Grow with feedback', 'Rate your session so we keep quality high.']],
       maxMB: 4,
       // mentor
-      mtoken: ls.get('mb_mtoken'), mName: ls.get('mb_mname'), menuOpen: false, mPhone: '', mLinkDraft: {}, mSeen: (() => { try { return JSON.parse(ls.get('mb_seen') || '{}') || {}; } catch (e) { return {}; } })(), _polling: false, mCode: '', mOtpSent: false, mDemoCode: '', mErr: '', mAccounts: [],
+      mtoken: ls.get('mb_mtoken'), mName: ls.get('mb_mname'), menuOpen: false, mEmail: '', mSentTo: '', mFees: null, mLinkDraft: {}, mSeen: (() => { try { return JSON.parse(ls.get('mb_seen') || '{}') || {}; } catch (e) { return {}; } })(), _polling: false, mCode: '', mOtpSent: false, mDemoCode: '', mErr: '', mAccounts: [],
       mLoaded: false, mBookings: [], mAvail: [], mAltChoices: [], mSel: null, mDeclining: false, mPicked: [], mTab: 'req', mDeclines: null, mPerms: [], mChat: '', mReview: '',
       hours: HOURS, dows: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
       // admin
       atoken: ls.get('mb_atoken'), aMode: 'owner', aEmail: '', aPass: '', aErr: '', aHint: { show: false },
-      tPhone: '', tCode: '', tOtpSent: false, tDemoCode: '', tAccounts: [],
+      tEmail: '', tSentTo: '', tCode: '', tOtpSent: false, tDemoCode: '', tAccounts: [], feeEdit: {}, mailFilter: 'all', mailQ: '',
       A: {}, aLoaded: false, aTab: 'bookings', aFilter: 'all', aSel: null, reassignTo: 'm2', txQ: '', proof: '', verified: false, resetArmed: false, vMentor: false, vStudent: false,
       rsFilter: 'open', modal: null, rf: { assign: '', plag: null, ai: null, summary: '', report: null, proof: '' },
       mf: {}, tf: {}, permEdit: [], payRef: {}, wkIdx: 1, setf: {}
@@ -1463,6 +1617,7 @@ const app = Vue.createApp({
   },
   computed: {
     me() { return this.A.me || { perms: [], owner: false, name: '' }; },
+    durFee() { return this.sel && this.dur ? this.sel.fees['p' + this.dur] : null; },
     aTabs() {
       const me = this.me; const can = p => me.owner || (me.perms || []).includes(p); const t = [];
       if (can('bookings') && this.A.bookings) t.push(['bookings', 'Bookings']);
@@ -1472,6 +1627,7 @@ const app = Vue.createApp({
       if (can('payouts')) t.push(['payouts', 'Payouts']);
       if (can('requests')) t.push(['requests', 'Requests']);
       if (can('alerts')) t.push(['alerts', 'Alerts']);
+      if (this.A.mail) t.push(['mail', 'Emails']);
       if (me.owner) t.push(['mentors', 'Mentors'], ['team', 'Team & access'], ['settings', 'Settings']);
       return t;
     },
@@ -1498,7 +1654,14 @@ const app = Vue.createApp({
       const by = {}; (this.A.feedback || []).forEach(f => { (by[f.mentor] = by[f.mentor] || []).push(f.rating); });
       return Object.keys(by).map(k => ({ mentor: k, count: by[k].length, avg: (by[k].reduce((a, b) => a + b, 0) / by[k].length).toFixed(1) })).sort((a, b) => b.avg - a.avg);
     },
-    modalTitle() { const m = this.modal; if (!m) return ''; return m.type === 'research' ? 'Research submission' : m.type === 'mentor' ? (this.mf.id ? 'Edit mentor' : 'Register a mentor') : m.type === 'team' ? (this.tf.id ? 'Edit team member' : 'Add team member') : 'Extra access for ' + m.name; },
+    mailList() {
+      const q = this.mailQ.trim().toLowerCase(); const f = this.mailFilter;
+      return (this.A.mail || []).filter(x => f === 'all' ? true : f === 'student' || f === 'mentor' ? x.role === f : f === 'cancelled' ? (x.status === 'cancelled' || x.status === 'skipped') : x.status === f)
+        .filter(x => !q || (x.to + x.toName + x.subject + x.bookingId).toLowerCase().includes(q));
+    },
+    mailCur() { return this.modal && this.modal.type === 'mail' ? (this.A.mail || []).find(x => x.id === this.modal.id) : null; },
+    bkMails() { const c = this.aCur; return c ? (this.A.mail || []).filter(x => x.bookingId === c.id).sort((x, y) => x.ts - y.ts) : []; },
+    modalTitle() { const m = this.modal; if (!m) return ''; return m.type === 'mail' ? 'Email' : m.type === 'research' ? 'Research submission' : m.type === 'mentor' ? (this.mf.id ? 'Edit mentor' : 'Register a mentor') : m.type === 'team' ? (this.tf.id ? 'Edit team member' : 'Add team member') : 'Extra access for ' + m.name; },
     sheetOpen() { return (this.isMobile && this.screen === 'admin' && this.aTab === 'bookings' && !!this.aCur) || !!this.modal; }
   },
   watch: {
@@ -1507,6 +1670,11 @@ const app = Vue.createApp({
       if (!v && old && this._lastFocus && document.contains(this._lastFocus)) { const el = this._lastFocus; this.$nextTick(() => el.focus()); }
     },
     screen() { this.onScreen(); if (this.isMobile) this.aSel = null; this.modal = null; },
+    f: { deep: true, handler() { if (this.feOn) this.fe = validateForm('booking', Object.assign({ duration: this.dur }, this.f)); } },
+    dur() { if (this.feOn) this.fe = validateForm('booking', Object.assign({ duration: this.dur }, this.f)); },
+    rs: { deep: true, handler() { if (this._rsOn) this.rsFe = validateForm('research', this.rs); } },
+    oth: { deep: true, handler() { if (this._othOn) this.othFe = validateForm('other', this.oth); } },
+    interest: { deep: true, handler() { if (this._intOn) this.intFe = validateForm('interest', this.interest); } },
     aTab(t) { if (this.isMobile && t !== 'bookings') this.aSel = null; },
     sheetOpen(v) { try { document.body.classList.toggle('noscroll', v); } catch (e) {} },
     aCur(v) { if (v) { this.reassignTo = ((this.A.mentors || []).find(m => m.id !== v.mentorId && m.active) || {}).id || 'm1'; this.vMentor = !!(v.verify && v.verify.mentor); this.vStudent = !!(v.verify && v.verify.student); } },
@@ -1514,6 +1682,11 @@ const app = Vue.createApp({
   },
   methods: {
     flash(m) { this.toast = m; clearTimeout(this._t); this._t = setTimeout(() => { this.toast = ''; }, 3200); },
+    feeText(n) { return n === 0 ? 'Free' : '₹' + n; },
+    isFreeMentor(m) { return !!m.fees && m.fees.p10 === 0 && m.fees.p20 === 0; },
+    // Scrolls to the first field that has an error and puts the cursor in it.
+    focusFirstError(root) { this.$nextTick(() => { const el = document.querySelector((root || '') + ' .fld.bad, ' + (root || '') + ' .dur.bad'); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); const i = el.querySelector('input,select,textarea,button'); if (i) i.focus({ preventScroll: true }); } }); },
+    async loadReviews() { try { this.rv = await api('GET', '/api/reviews'); } catch (e) {} },
     icon(id) { return ICONS[id] || ICONS.other; },
     initials(n) { const p = n.replace(/^(Adv\.|CS|Dr\.)\s+/, '').split(' '); return (p[0][0] + (p[1] ? p[1][0] : '')).toUpperCase(); },
     hShort(h) { const hh = h % 12 === 0 ? 12 : h % 12; return hh + (h < 12 ? 'am' : 'pm'); },
@@ -1537,7 +1710,7 @@ const app = Vue.createApp({
       if (r.pay === 'failed' || r.pay === 'pending') return ['Payment not completed', 'tag t-fail'];
       return { await: ['Waiting for mentor to confirm', 'tag t-wait'], confirmed: ['Confirmed', 'tag t-ok'], repick: ['Pick a new slot', 'tag t-info'], done: ['Completed', 'tag t-grey'], cancelled: ['Cancelled and refunded', 'tag t-grey'], none: ['Not booked', 'tag t-grey'] }[r.status] || [r.status, 'tag t-grey'];
     },
-    route() { this.menuOpen = false; const h = location.hash; this.screen = h === '#/mentor' ? 'mentor' : h === '#/admin' ? 'admin' : 'main'; },
+    route() { this.menuOpen = false; const h = location.hash; this.screen = h === '#/mentor' ? 'mentor' : h === '#/admin' ? 'admin' : h === '#/terms' ? 'terms' : h === '#/privacy' ? 'privacy' : 'main'; },
     go(id) { this.$nextTick(() => { const el = document.getElementById(id); if (el) el.scrollIntoView({ behavior: 'smooth' }); }); },
     async onScreen() {
       if (this.screen !== 'main') window.scrollTo(0, 0);
@@ -1591,26 +1764,29 @@ const app = Vue.createApp({
       this.thinking = false;
     },
     async sendInterest() {
-      this.interestErr = '';
+      this.interestErr = ''; this._intOn = true; this.intFe = validateForm('interest', this.interest);
+      if (Object.keys(this.intFe).length) { this.interestErr = 'Please fix the highlighted fields.'; return; }
       try { const r = await api('POST', '/api/interest', Object.assign({ path: this.ai.category, chalId: this.chal.int && this.chal.int.id, chalAns: this.chalAns.int, website: this.hp }, this.interest)); this.interestSent = true; this.interest = { price: '₹199', email: '', phone: '', note: '' }; if (r.duplicate) this.flash('You had already asked for this. We have your request.'); }
-      catch (e) { this.interestErr = e.message; this.loadChal('int'); }
+      catch (e) { this.interestErr = e.message; if (e.fields) this.intFe = e.fields; this.loadChal('int'); }
     },
     async sendOther() {
-      this.othErr = '';
+      this.othErr = ''; this._othOn = true; this.othFe = validateForm('other', this.oth);
+      if (Object.keys(this.othFe).length) { this.othErr = 'Please fix the highlighted fields.'; this.focusFirstError('#other'); return; }
       if (!this.chal.oth) await this.loadChal('oth');
-      try { const r = await api('POST', '/api/interest', Object.assign({ path: 'other', chalId: this.chal.oth && this.chal.oth.id, chalAns: this.chalAns.oth, website: this.hp }, this.oth)); this.othSent = true; this.oth = { name: '', phone: '', email: '', note: '', price: '₹299' }; if (r.duplicate) this.flash('We already have a request from this number.'); }
-      catch (e) { this.othErr = e.message; this.loadChal('oth'); }
+      try { const r = await api('POST', '/api/interest', Object.assign({ path: 'other', chalId: this.chal.oth && this.chal.oth.id, chalAns: this.chalAns.oth, website: this.hp }, this.oth)); this._othOn = false; this.othFe = {}; this.othSent = true; this.oth = { name: '', phone: '', email: '', note: '', price: '₹299' }; if (r.duplicate) this.flash('We already have a request from this number.'); }
+      catch (e) { this.othErr = e.message; if (e.fields) this.othFe = e.fields; this.loadChal('oth'); }
     },
     async rsSubmit() {
-      this.rsErr = '';
+      this.rsErr = ''; this._rsOn = true; this.rsFe = validateForm('research', this.rs);
+      if (Object.keys(this.rsFe).length) { this.rsErr = 'Please fix the highlighted fields.'; this.focusFirstError('#rs-form'); return; }
       if (!this.rs.file) { this.rsErr = 'Attach your paper (PDF, DOC or DOCX).'; return; }
       this.rsStep = 'paying';
       try {
         const body = { name: this.rs.name, phone: this.rs.phone, email: this.rs.email, college: this.rs.college, title: this.rs.title, ptype: this.rs.ptype, service: this.rs.service, notes: this.rs.notes, agree: this.rs.agree, file: { name: this.rs.file.name, data: this.rs.file.data }, chalId: this.chal.rs && this.chal.rs.id, chalAns: this.chalAns.rs, website: this.hp, simulateFail: this.failPay };
         const [r] = await Promise.all([api('POST', '/api/research', body), new Promise(res => setTimeout(res, 1300))]);
         this.rsLast = r.submission; this.rsPhone = this.rs.phone; this.rsStep = r.submission.pay === 'failed' ? 'failed' : 'done';
-        const open = true; this.rs = blankRs(); this.rs.open = open;
-      } catch (e) { this.rsStep = 'form'; this.rsErr = e.message; this.loadChal('rs'); }
+        const open = true; this._rsOn = false; this.rs = blankRs(); this.rs.open = open; this.rsFe = {};
+      } catch (e) { this.rsStep = 'form'; this.rsErr = e.message; if (e.fields) this.rsFe = e.fields; this.loadChal('rs'); }
     },
     async rsLookup() {
       this.rst.err = ''; this.rst.res = null;
@@ -1622,22 +1798,20 @@ const app = Vue.createApp({
       catch (e) { this.flash(e.message); }
     },
     async rsReport() { try { const r = await api('POST', '/api/research/report', { id: this.rst.res.id, phone: this.rst.phone }); this.saveFile(r.file); } catch (e) { this.flash(e.message); } },
-    async pickMentor(m) { this.sel = m; this.step = 'form'; this.slot = null; this.dayIdx = 0; this.agree = false; this.bookErr = ''; this.days = []; this.paper = null; await this.loadSlots(true); },
+    async pickMentor(m) { this.sel = m; this.step = 'form'; this.slot = null; this.dayIdx = 0; this.agree = false; this.bookErr = ''; this.days = []; this.paper = null; this.dur = 0; this.fe = {}; this.feOn = false; await this.loadSlots(true); },
     async loadSlots(first) { try { const r = await api('GET', '/api/slots', { mentor: this.sel.id }); this.days = r.days; if (first) { const i = r.days.findIndex(d => d.slots.some(s => s.state === 'open')); this.dayIdx = i > 0 ? i : 0; } } catch (e) { this.bookErr = e.message; } },
     backToList() { this.sel = null; this.step = 'form'; this.slot = null; this.agree = false; this.bookErr = ''; this.paper = null; },
     async pay() {
-      this.bookErr = '';
-      if (!this.f.name.trim()) { this.bookErr = 'Enter your full name.'; return; }
-      if (!/^[6-9]\d{9}$/.test(this.f.phone.replace(/\D/g, '').slice(-10))) { this.bookErr = 'Enter a valid 10-digit Indian mobile number.'; return; }
-      if (this.f.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(this.f.email.trim())) { this.bookErr = 'That email address does not look right.'; return; }
+      this.bookErr = ''; this.feOn = true; this.fe = validateForm('booking', Object.assign({ duration: this.dur }, this.f));
+      if (Object.keys(this.fe).length) { this.bookErr = 'Please fix the highlighted fields (' + Object.keys(this.fe).length + ').'; this.focusFirstError('#book'); return; }
       this.step = 'paying';
       try {
-        const body = Object.assign({ mentorId: this.sel.id, slot: this.slot, agree: this.agree, simulateFail: this.failPay }, this.f);
+        const body = Object.assign({ mentorId: this.sel.id, slot: this.slot, agree: this.agree, simulateFail: this.failPay, duration: this.dur }, this.f);
         if (this.paper) body.paper = { name: this.paper.name, data: this.paper.data };
         const [r] = await Promise.all([api('POST', '/api/bookings', body), new Promise(res => setTimeout(res, 1300))]);
         this.last = r.booking; this.step = r.booking.pay === 'failed' ? 'failed' : 'done';
-        if (this.step === 'done') { this.lastPhone = this.f.phone; this.f = blankForm(); this.paper = null; this.loadSlots(); }
-      } catch (e) { this.step = 'form'; this.bookErr = e.message; if (e.status === 409) { this.slot = null; this.loadSlots(); } }
+        if (this.step === 'done') { this.lastPhone = this.f.phone; this.feOn = false; this.f = blankForm(); this.fe = {}; this.dur = 0; this.paper = null; this.loadSlots(); }
+      } catch (e) { this.step = 'form'; this.bookErr = e.message; if (e.fields) this.fe = e.fields; if (e.status === 409) { this.slot = null; this.loadSlots(); } }
     },
     async lookup(quiet) {
       if (!quiet) { this.track.err = ''; }
@@ -1686,7 +1860,7 @@ const app = Vue.createApp({
     },
     async mSaveLink() {
       const id = this.mCur.id, v = this.mLinkDraft[id] !== undefined ? this.mLinkDraft[id] : (this.mCur.link || '');
-      try { const r = await api('POST', '/api/mentor/bookings/' + id + '/link', { url: v }, this.mtoken); this.mCur.link = r.link; this.mLinkDraft[id] = undefined; this.flash(r.link ? 'Link saved. The student can now open it.' : 'Link removed.'); }
+      try { const r = await api('POST', '/api/mentor/bookings/' + id + '/link', { url: v }, this.mtoken); this.mCur.link = r.link; this.mLinkDraft[id] = undefined; this.flash(!r.link ? 'Link removed.' : r.emailed ? 'Link saved and emailed to the student.' : 'Link saved. The student can now open it.'); }
       catch (e) { this.flash(e.message); }
     },
     async joinRoom(who) {
@@ -1703,19 +1877,19 @@ const app = Vue.createApp({
     async loadAccounts() { try { const r = await api('GET', '/api/mentor/demo-accounts'); this.mAccounts = r.accounts; } catch (e) {} },
     async mSendOtp() {
       this.mErr = '';
-      try { const r = await api('POST', '/api/mentor/otp', { phone: this.mPhone }); this.mOtpSent = true; this.mDemoCode = r.demoCode || ''; this.mCode = ''; this.flash('Code sent on WhatsApp'); }
+      try { const r = await api('POST', '/api/mentor/otp', { email: this.mEmail.trim() }); this.mOtpSent = true; this.mDemoCode = r.demoCode || ''; this.mSentTo = r.to || ''; this.mCode = ''; this.flash('Code sent to ' + (r.to || 'your email')); }
       catch (e) { this.mErr = e.message; }
     },
     async mLogin() {
       this.mErr = '';
-      try { const r = await api('POST', '/api/mentor/login', { phone: this.mPhone, code: this.mCode }); this.mtoken = r.token; this.mName = r.name; ls.set('mb_mtoken', r.token); ls.set('mb_mname', r.name); this.mOtpSent = false; this.mDemoCode = ''; this.loadMentor(); }
+      try { const r = await api('POST', '/api/mentor/login', { email: this.mEmail.trim(), code: this.mCode }); this.mtoken = r.token; this.mName = r.name; ls.set('mb_mtoken', r.token); ls.set('mb_mname', r.name); this.mOtpSent = false; this.mDemoCode = ''; this.loadMentor(); }
       catch (e) { this.mErr = e.message; }
     },
     mLogout(msg) { this.mtoken = ''; this.mLoaded = false; ls.set('mb_mtoken', ''); this.mBookings = []; this.mSel = null; this.mPerms = []; this.mDeclines = null; if (typeof msg === 'string') this.mErr = msg; this.loadAccounts(); },
     async loadMentor(quiet) {
       try {
         const r = await api('GET', '/api/mentor/me', null, this.mtoken);
-        this.mName = r.name; this.mBookings = r.bookings; this.mAltChoices = r.altChoices; this.mDeclines = r.declines; this.mPerms = r.perms || []; this.mLoaded = true; this.mMarkSeen();
+        this.mName = r.name; this.mFees = r.fees || null; this.mBookings = r.bookings; this.mAltChoices = r.altChoices; this.mDeclines = r.declines; this.mPerms = r.perms || []; this.mLoaded = true; this.mMarkSeen();
         if (!quiet || !this._availDirty) this.mAvail = r.avail;
         if (!quiet) { const c = this.mCur; this.mReview = c ? c.review : ''; }
       } catch (e) { if (e.status === 401) this.mLogout('Your session ended or your access was paused. Please log in again or contact the admin.'); else if (!quiet) this.flash(e.message); }
@@ -1731,7 +1905,7 @@ const app = Vue.createApp({
         if (action === 'decline' && r.declines) {
           if (r.declines.paused) { this.mLogout('You declined more than ' + r.declines.limit + ' sessions this month, so your access has been paused. The admin has been informed.'); return; }
           this.flash(r.declines.level === 'final' ? 'Slots sent. Final warning: one more decline this month pauses your account.' : 'Slots sent to ' + b.student + '. Warning ' + r.declines.count + ' of ' + r.declines.limit + ' this month.');
-        } else this.flash({ accept: 'Accepted: ' + b.student + ' notified on WhatsApp', done: 'Marked held. The admin will verify it with you and the student.', undo: 'Back to awaiting reply' }[action] || 'Done');
+        } else this.flash({ accept: 'Accepted. ' + b.student + ' and you got a confirmation email. Now add the Zoom link.', done: 'Marked held. The admin will verify it with you and the student.', undo: 'Back to awaiting reply' }[action] || 'Done');
         this.mPicked = []; await this.loadMentor();
       } catch (e) { this.flash(e.message); }
     },
@@ -1751,8 +1925,8 @@ const app = Vue.createApp({
       catch (e) { this.aErr = e.message; }
     },
     async loadTeamAccounts() { try { const r = await api('GET', '/api/team/demo-accounts'); this.tAccounts = r.accounts; } catch (e) {} },
-    async tSendOtp() { this.aErr = ''; try { const r = await api('POST', '/api/team/otp', { phone: this.tPhone }); this.tOtpSent = true; this.tDemoCode = r.demoCode || ''; this.tCode = ''; } catch (e) { this.aErr = e.message; } },
-    async tLogin() { this.aErr = ''; try { const r = await api('POST', '/api/team/login', { phone: this.tPhone, code: this.tCode }); this.atoken = r.token; ls.set('mb_atoken', r.token); this.tOtpSent = false; this.tDemoCode = ''; this.loadAdmin(); } catch (e) { this.aErr = e.message; } },
+    async tSendOtp() { this.aErr = ''; try { const r = await api('POST', '/api/team/otp', { email: this.tEmail.trim() }); this.tOtpSent = true; this.tDemoCode = r.demoCode || ''; this.tSentTo = r.to || ''; this.tCode = ''; } catch (e) { this.aErr = e.message; } },
+    async tLogin() { this.aErr = ''; try { const r = await api('POST', '/api/team/login', { email: this.tEmail.trim(), code: this.tCode }); this.atoken = r.token; ls.set('mb_atoken', r.token); this.tOtpSent = false; this.tDemoCode = ''; this.loadAdmin(); } catch (e) { this.aErr = e.message; } },
     aLogout(msg) { this.atoken = ''; this.aLoaded = false; this.A = {}; this.modal = null; ls.set('mb_atoken', ''); if (typeof msg === 'string') this.aErr = msg; this.onScreen(); },
     async loadAdmin(quiet) {
       try {
@@ -1760,6 +1934,7 @@ const app = Vue.createApp({
         this.A = r; this.aLoaded = true;
         if (!this.aTabs.some(t => t[0] === this.aTab) && this.aTabs.length) this.aTab = this.aTabs[0][0];
         if (!quiet || !this._setDirty) this.setf = Object.assign({}, r.settings);
+        if (r.mentorsFull && (!quiet || !this._feeDirty)) { const fe = {}; r.mentorsFull.forEach(m => { fe[m.id] = { p10: m.fees.p10, p20: m.fees.p20 }; }); this.feeEdit = fe; }
       } catch (e) { if (e.status === 401 || e.status === 403) this.aLogout(e.status === 403 ? e.message : 'Your session ended or your access was changed. Please log in again.'); else if (!quiet) this.flash(e.message); }
     },
     openBk(b) {
@@ -1782,7 +1957,7 @@ const app = Vue.createApp({
       try { const r = await api('POST', '/api/admin/reset', {}, this.atoken); this.atoken = r.token; ls.set('mb_atoken', r.token); this.aSel = null; ls.set('mb_mtoken', ''); this.mtoken = ''; await this.loadAdmin(); this.flash('Demo data reset to the starting sample'); }
       catch (e) { this.flash(e.message); }
     },
-    async aLaunch(d) { try { await api('POST', '/api/admin/launch', { id: d.id }, this.atoken); await this.loadAdmin(); this.flash(d.name + ' is now open; students who asked will be notified on WhatsApp'); } catch (e) { this.flash(e.message); } },
+    async aLaunch(d) { try { await api('POST', '/api/admin/launch', { id: d.id }, this.atoken); await this.loadAdmin(); this.flash(d.name + ' is now open. Export the contacts to tell the students who asked.'); } catch (e) { this.flash(e.message); } },
     csv(rows, name) {
       const csv = rows.map(r => r.map(v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"').join(',')).join('\n');
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = name; document.body.appendChild(a); a.click(); a.remove();
@@ -1802,9 +1977,11 @@ const app = Vue.createApp({
       try { const res = await api('POST', '/api/admin/payouts', { mentorId: r.mentorId, week: w.week, ref: this.payRef[r.mentorId] || '' }, this.atoken); this.flash(res.msg); this.payRef[r.mentorId] = ''; await this.loadAdmin(); }
       catch (e) { this.flash(e.message); }
     },
+    openMail(x) { this.modal = { type: 'mail', id: x.id }; },
+    async saveFees() { try { const r = await api('PUT', '/api/admin/fees', { fees: this.feeEdit }, this.atoken); this._feeDirty = false; this.flash(r.msg); await this.loadAdmin(); this.refreshMentors(); } catch (e) { this.flash(e.message); } },
     openMentorForm(m) {
-      this.mf = m ? { id: m.id, name: m.name, cat: m.cat, role: m.role, exp: m.exp, phone: m.phone, email: m.email, langs: m.langs, about: m.about, payout: Object.assign({ method: '', upi: '', holder: '', bank: '', acc: '', ifsc: '' }, m.payout || {}) }
-        : { id: '', name: '', cat: '', role: '', exp: '', phone: '', email: '', langs: 'English · Hindi', about: '', payout: { method: 'upi', upi: '', holder: '', bank: '', acc: '', ifsc: '' } };
+      this.mf = m ? { id: m.id, name: m.name, cat: m.cat, role: m.role, exp: m.exp, phone: m.phone, email: m.email, langs: m.langs, about: m.about, fees: { p10: m.fees.p10, p20: m.fees.p20 }, payout: Object.assign({ method: '', upi: '', holder: '', bank: '', acc: '', ifsc: '' }, m.payout || {}) }
+        : { id: '', name: '', cat: '', role: '', exp: '', phone: '', email: '', langs: 'English · Hindi', about: '', fees: { p10: 199, p20: 349 }, payout: { method: 'upi', upi: '', holder: '', bank: '', acc: '', ifsc: '' } };
       this.modal = { type: 'mentor' };
     },
     async saveMentor() { try { const r = await api('POST', '/api/admin/mentors', this.mf, this.atoken); this.flash(r.msg); this.modal = null; await this.loadAdmin(); this.refreshMentors(); } catch (e) { this.flash(e.message); } },
@@ -1815,7 +1992,7 @@ const app = Vue.createApp({
     async saveTeam() { try { const r = await api('POST', '/api/admin/team', this.tf, this.atoken); this.flash(r.msg); this.modal = null; await this.loadAdmin(); } catch (e) { this.flash(e.message); } },
     async teamAct(id, action) { try { const r = await api('POST', '/api/admin/team/' + id + '/action', { action }, this.atoken); this.flash(r.msg); await this.loadAdmin(); } catch (e) { this.flash(e.message); } },
     async saveSettings() { try { await api('PUT', '/api/admin/settings', this.setf, this.atoken); this._setDirty = false; this.flash('Settings saved'); await this.loadAdmin(); this.refreshMentors(); } catch (e) { this.flash(e.message); } },
-    async refreshMentors() { try { const r = await api('GET', '/api/mentors'); this.mentors = r.mentors; this.paths = r.paths; this.fees = r.fees; } catch (e) {} }
+    async refreshMentors() { try { const r = await api('GET', '/api/mentors'); this.mentors = r.mentors; this.paths = r.paths; this.fees = r.fees; this.waGroup = r.waGroup || ''; if (this.sel) { const m = r.mentors.find(x => x.id === this.sel.id); if (m) this.sel = m; } } catch (e) {} }
   },
   async mounted() {
     try { const mq = window.matchMedia('(max-width: 760px)'); this.isMobile = mq.matches; (mq.addEventListener ? mq.addEventListener('change', e => { this.isMobile = e.matches; }) : mq.addListener(e => { this.isMobile = e.matches; })); } catch (e) {}
@@ -1823,6 +2000,7 @@ const app = Vue.createApp({
     await detect(); this.mode = MODE; this.aiOn = AI_ON; this.maxMB = MODE === 'live' ? 4 : 1;
     window.addEventListener('hashchange', this.route); this.route();
     await this.refreshMentors();
+    this.loadReviews();
     this.loadChal('oth');
     this.onScreen();
     setInterval(this.refresh, 15000);

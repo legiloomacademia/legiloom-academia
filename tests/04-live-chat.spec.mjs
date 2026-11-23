@@ -1,13 +1,13 @@
 // Live chat between a student and a mentor in two separate browser windows.
 import { test } from '@playwright/test';
-import { api, check as T, resetData, mentorToken, firstOpenSlot, watchErrors, onlyDesktop } from './helpers.mjs';
+import { api, check as T, resetData, mentorToken, firstOpenSlot, watchErrors, onlyDesktop, student } from './helpers.mjs';
 
 onlyDesktop(test);
 
 test('live chat: messages arrive without reload, unread badges, masking, Zoom button lifecycle', async ({ browser }) => {
   await resetData();
   const phone = '98' + String(Date.now()).slice(-8);
-  const bk = (await api('POST', '/api/bookings', { mentorId: 'm2', slot: await firstOpenSlot('m2'), agree: true, name: 'Live Chat Tester', phone, college: 'Test College', degree: 'BA LLB', sem: '5', lang: 'English', doubt: 'Testing live chat between student and mentor', email: 'live@example.com' })).data.booking;
+  const bk = (await api('POST', '/api/bookings', student({ mentorId: 'm2', slot: await firstOpenSlot('m2'), name: 'Live Chat Tester', phone, email: 'live.chat@gmail.com', doubt: 'Testing the live chat between the student and the mentor' }))).data.booking;
   T('booking created', bk && bk.id);
   const tok = await mentorToken('9876543211');
   await api('POST', '/api/mentor/bookings/' + bk.id + '/action', { action: 'accept' }, tok);

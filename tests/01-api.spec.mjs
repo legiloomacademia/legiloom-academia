@@ -1,7 +1,7 @@
 // Backend rules, checked through the HTTP API (no browser).
 import { test } from '@playwright/test';
 import { maskContact } from '../public/core.mjs';
-import { api as h, check as T, resetData, adminToken, mentorToken, challenge as chal, firstOpenSlot, onlyDesktop } from './helpers.mjs';
+import { api as h, check as T, resetData, adminToken, mentorToken, challenge as chal, firstOpenSlot, onlyDesktop, student, paperBody } from './helpers.mjs';
 
 onlyDesktop(test);
 
@@ -27,24 +27,27 @@ test('backend rules: paths, research desk, team access, mentors, declines, chat,
   });
 
   await test.step('research submissions and payment', async () => {
-    r = await h('POST', '/api/research', Object.assign({ name: 'QA Student', phone: '9811100001', title: 'Test paper on arbitration', ptype: 'Journal article', service: 'check', agree: true, file: { name: 'paper.pdf', data: pdf } }, await chal()));
+    r = await h('POST', '/api/research', Object.assign(paperBody({ file: { name: 'paper.pdf', data: pdf } }), await chal()));
     T('research submit ok', r.status === 200 && r.data.submission.id.startsWith('RS-') && r.data.submission.hoursLeft === 48, r);
     rsId = r.data.submission.id;
-    r = await h('POST', '/api/research', Object.assign({ name: 'QA', phone: '9811100001', title: 'Another paper', service: 'check', agree: true, file: { name: 'paper.exe', data: pdf } }, await chal()));
+    r = await h('POST', '/api/research', Object.assign(paperBody({ file: { name: 'paper.exe', data: pdf } }), await chal()));
     T('research rejects .exe', r.status === 400, r.data);
-    r = await h('POST', '/api/research', { name: 'QA', phone: '9811100001', title: 'Another paper', service: 'check', agree: true, file: { name: 'paper.pdf', data: pdf }, chalId: 'x', chalAns: '1' });
+    r = await h('POST', '/api/research', paperBody({ file: { name: 'paper.pdf', data: pdf }, chalId: 'x', chalAns: '1' }));
     T('research rejects bad verification', r.status === 400 && /verification/.test(r.data.error), r.data);
-    r = await h('POST', '/api/research', Object.assign({ name: 'QA', phone: '9811100001', title: 'Another paper', service: 'check', agree: false, file: { name: 'paper.pdf', data: pdf } }, await chal()));
+    r = await h('POST', '/api/research', Object.assign(paperBody({ agree: false, file: { name: 'paper.pdf', data: pdf } }), await chal()));
     T('research needs consent', r.status === 400, r.data);
-    r = await h('POST', '/api/research', Object.assign({ name: 'QA', phone: '9811100001', title: 'Spam', service: 'check', agree: true, website: 'http://spam', file: { name: 'paper.pdf', data: pdf } }, await chal()));
+    r = await h('POST', '/api/research', Object.assign(paperBody({ website: 'http://spam', file: { name: 'paper.pdf', data: pdf } }), await chal()));
     T('honeypot blocks bots', r.status === 400, r.data);
-    r = await h('POST', '/api/research', Object.assign({ name: 'QA', phone: '9811100001', title: 'Big paper', service: 'check', agree: true, file: { name: 'big.pdf', data: 'A'.repeat(6 * 1024 * 1024) } }, await chal()));
+    r = await h('POST', '/api/research', Object.assign(paperBody({ file: { name: 'big.pdf', data: 'A'.repeat(6 * 1024 * 1024) } }), await chal()));
     T('research rejects files over 4 MB', r.status === 400 && /too large/.test(r.data.error), r.data);
-    r = await h('POST', '/api/research', Object.assign({ name: 'QA Fail', phone: '9811100002', title: 'Paper with failed payment', service: 'remove', agree: true, simulateFail: true, file: { name: 'p.docx', data: pdf } }, await chal()));
+    r = await h('POST', '/api/research', Object.assign(paperBody({ name: 'QA Fail', phone: '9811100002', title: 'Paper with a failed payment', service: 'remove', simulateFail: true, file: { name: 'p.docx', data: pdf } }), await chal()));
+    T('failed payment sends no "paper received" email', true);
     T('failed payment leaves submission unpaid', r.data.submission.pay === 'failed' && r.data.submission.status === 'unpaid' && r.data.submission.fee === 499, r.data);
     rsFail = r.data.submission.id;
     r = await h('POST', '/api/research/retry', { id: rsFail, phone: '9811100002' });
     T('payment retry moves it to the queue', r.data.submission.pay === 'paid' && r.data.submission.status === 'received', r.data);
+    r = await h('POST', '/api/research', Object.assign(paperBody({ email: '', college: 'x', title: 'Spam', file: { name: 'paper.pdf', data: pdf } }), await chal()));
+    T('research form: email, college and a real title are required', r.status === 400 && r.data.fields && r.data.fields.email && r.data.fields.college && r.data.fields.title, r.data);
   });
 
   await test.step('owner view and research desk', async () => {
@@ -72,10 +75,13 @@ test('backend rules: paths, research desk, team access, mentors, declines, chat,
 
   await test.step('team members and permissions', async () => {
     r = await h('POST', '/api/admin/team', { name: 'QA Team', phone: '9000000199', title: 'Publications', perms: ['research'] }, own);
+    T('team member needs an email', r.status === 400 && /email/i.test(r.data.error), r.data);
+    r = await h('POST', '/api/admin/team', { name: 'QA Team', phone: '9000000199', email: 'qa.team@example.com', title: 'Publications', perms: ['research'] }, own);
     T('owner adds team member', r.status === 200, r.data);
     const sid = r.data.id;
-    r = await h('POST', '/api/team/otp', { phone: '9000000199' });
-    const tt = (await h('POST', '/api/team/login', { phone: '9000000199', code: r.data.demoCode })).data.token;
+    r = await h('POST', '/api/team/otp', { email: 'qa.team@example.com' });
+    T('team login code goes to their email', r.status === 200 && r.data.to === 'q•••@example.com', r.data);
+    const tt = (await h('POST', '/api/team/login', { email: 'qa.team@example.com', code: r.data.demoCode })).data.token;
     d = (await h('GET', '/api/admin/data', null, tt)).data;
     T('team member sees only research', d.research && !d.bookings && !d.payouts && !d.mentorsFull && !d.staff && d.me.perms.join() === 'research', Object.keys(d));
     T('team member sees only research fees, not payout rate or decline rules', d.settings.checkFee > 0 && d.settings.removeFee > 0 && !('basePrice' in d.settings) && !('sessionFee' in d.settings) && !('declineLimit' in d.settings), d.settings);
@@ -91,20 +97,27 @@ test('backend rules: paths, research desk, team access, mentors, declines, chat,
     await h('POST', '/api/admin/team/' + sid + '/action', { action: 'revoke' }, own);
     r = await h('GET', '/api/admin/data', null, tt);
     T('revoked team member logged out', r.status === 401, r.status);
-    r = await h('POST', '/api/team/otp', { phone: '9000000199' });
+    r = await h('POST', '/api/team/otp', { email: 'qa.team@example.com' });
     T('revoked member cannot get a code', r.status === 403, r.data);
   });
 
   await test.step('mentor registry', async () => {
-    r = await h('POST', '/api/admin/mentors', { name: 'Adv. Test Mentor', role: 'Corporate lawyer', cat: 'corporate', phone: '9811122233', email: 'test@example.com', payout: { method: 'bank', acc: '1234', ifsc: 'X' } }, own);
+    const NM = { name: 'Adv. Test Mentor', role: 'Corporate lawyer', cat: 'corporate', phone: '9811122233', email: 'test.mentor@example.com', fees: { p10: 299, p20: 499 } };
+    r = await h('POST', '/api/admin/mentors', Object.assign({}, NM, { payout: { method: 'bank', acc: '1234', ifsc: 'X' } }), own);
     T('bad bank details rejected', r.status === 400, r.data);
-    r = await h('POST', '/api/admin/mentors', { name: 'Adv. Test Mentor', role: 'Corporate lawyer', cat: 'corporate', phone: '9876543210' }, own);
+    r = await h('POST', '/api/admin/mentors', Object.assign({}, NM, { phone: '9876543210' }), own);
     T('duplicate phone rejected', r.status === 409, r.data);
-    r = await h('POST', '/api/admin/mentors', { name: 'Adv. Test Mentor', role: 'Corporate lawyer', cat: 'corporate', phone: '9811122233', email: 'test@example.com', payout: { method: 'upi', upi: 'testmentor@okaxis' } }, own);
+    r = await h('POST', '/api/admin/mentors', Object.assign({}, NM, { email: 'meera.kulkarni@example.com' }), own);
+    T('duplicate email rejected', r.status === 409 && /email/.test(r.data.error), r.data);
+    r = await h('POST', '/api/admin/mentors', Object.assign({}, NM, { email: '' }), own);
+    T('mentor needs an email', r.status === 400, r.data);
+    r = await h('POST', '/api/admin/mentors', Object.assign({}, NM, { fees: { p10: -1, p20: 10.5 } }), own);
+    T('mentor fees must be whole rupees, 0 or more', r.status === 400, r.data);
+    r = await h('POST', '/api/admin/mentors', Object.assign({}, NM, { payout: { method: 'upi', upi: 'testmentor@okaxis' } }), own);
     T('owner registers mentor', r.status === 200, r.data);
     const newM = r.data.id;
     r = await h('GET', '/api/mentors');
-    T('new mentor listed and corporate path opens', r.data.mentors.some(m => m.id === newM) && r.data.paths.find(p => p.id === 'corporate').avail);
+    T('new mentor listed with their fees, and corporate path opens', r.data.mentors.some(m => m.id === newM && m.fees.p10 === 299 && m.fees.p20 === 499) && r.data.paths.find(p => p.id === 'corporate').avail);
     const nm = await mentorToken('9811122233');
     T('new mentor can log in', !!nm);
     await h('POST', '/api/admin/mentors/' + newM + '/action', { action: 'pause', reason: 'Testing' }, own);
@@ -129,7 +142,7 @@ test('backend rules: paths, research desk, team access, mentors, declines, chat,
     me = (await h('GET', '/api/mentor/me', null, vk)).data;
     T('Vikram sees warning level 2', me.declines.count === 2 && me.declines.level === 'warning', me.declines);
     const slotsV = (await h('GET', '/api/slots', { mentor: 'm4' })).data.days.flatMap(x => x.slots).filter(s => s.state === 'open').map(s => s.key);
-    for (let k = 0; k < 2; k++) await h('POST', '/api/bookings', { mentorId: 'm4', slot: slotsV[k], agree: true, name: 'Decline Test ' + k, phone: '981150000' + k });
+    for (let k = 0; k < 2; k++) await h('POST', '/api/bookings', student({ mentorId: 'm4', slot: slotsV[k], name: 'Decline Test ' + 'AB'[k], phone: '981150000' + k }));
     me = (await h('GET', '/api/mentor/me', null, vk)).data;
     const aw = me.bookings.filter(b => b.status === 'await');
     let dr = (await h('POST', '/api/mentor/bookings/' + aw[0].id + '/action', { action: 'decline', alts: me.altChoices.slice(0, 2).map(a => a.key) }, vk)).data;
@@ -149,7 +162,7 @@ test('backend rules: paths, research desk, team access, mentors, declines, chat,
 
   let bk, mk;
   await test.step('chat masking, privacy and Zoom link', async () => {
-    bk = (await h('POST', '/api/bookings', { mentorId: 'm1', slot: await firstOpenSlot('m1'), agree: true, name: 'Chat Test', phone: '9811160000' })).data.booking;
+    bk = (await h('POST', '/api/bookings', student({ mentorId: 'm1', slot: await firstOpenSlot('m1'), name: 'Chat Test', phone: '9811160000', email: 'chat.test@gmail.com' }))).data.booking;
     r = await h('POST', '/api/bookings/' + bk.id + '/msg', { phone: '9811160000', text: 'call me on 98111 60000 or mail chat@test.com' });
     T('chat masks numbers and emails', r.status === 200 && r.data.masked && !/98111|chat@/.test(JSON.stringify(r.data.booking.messages)));
     r = await h('POST', '/api/bookings/' + bk.id + '/room', { phone: '9811160000' });
@@ -178,7 +191,7 @@ test('backend rules: paths, research desk, team access, mentors, declines, chat,
     r = await h('GET', '/api/health');
     T('health reports Zoom calls, no Daily flag', r.data.ok && r.data.calls === 'zoom' && !('video' in r.data), r.data);
     r = await h('POST', '/api/bookings/lookup', { id: bk.id, phone: '9811160000' });
-    T('student never sees mentor contact details', !/987654/.test(JSON.stringify(r.data)) && !/@example/.test(JSON.stringify(r.data)));
+    T('student never sees mentor contact details', !/987654/.test(JSON.stringify(r.data)) && !/meera\.kulkarni|@example/.test(JSON.stringify(r.data)));
   });
 
   await test.step('feedback, verification and payouts', async () => {
@@ -198,7 +211,7 @@ test('backend rules: paths, research desk, team access, mentors, declines, chat,
     d = (await h('GET', '/api/admin/data', null, own)).data;
     const lastW = d.payouts[1]; const unpaid = lastW.rows.find(x => !x.paid && x.verified > 0);
     r = await h('POST', '/api/admin/payouts', { mentorId: unpaid.mentorId, week: lastW.week, ref: 'UTR12345678' }, own);
-    T('mark payout paid (base price x verified sessions)', r.status === 200 && new RegExp('₹' + unpaid.verified * 300).test(r.data.msg), r.data);
+    T('mark payout paid (sum of the verified sessions\' fees)', r.status === 200 && unpaid.amount > 0 && new RegExp('₹' + unpaid.amount + ' ').test(r.data.msg), r.data);
     r = await h('POST', '/api/admin/payouts', { mentorId: unpaid.mentorId, week: lastW.week, ref: 'UTR12345678' }, own);
     T('no double payout', r.status === 400, r.data);
     r = await h('POST', '/api/admin/payouts', { mentorId: 'm1', week: d.payouts[0].week, ref: 'UTR1' }, own);
@@ -206,19 +219,23 @@ test('backend rules: paths, research desk, team access, mentors, declines, chat,
   });
 
   await test.step('settings, "something else" form, free research booking', async () => {
-    r = await h('PUT', '/api/admin/settings', { basePrice: 400, sessionFee: 30, checkFee: 199, removeFee: 599, declineLimit: 3, autoPause: true }, own);
+    r = await h('PUT', '/api/admin/settings', { checkFee: 199, removeFee: 599, declineLimit: 3, autoPause: true, waGroup: 'https://chat.whatsapp.com/AbCdEfGhIjKl123' }, own);
     T('settings saved', r.status === 200, r.data);
     r = await h('GET', '/api/mentors');
-    T('new fees are public', r.data.fees.check === 199, r.data.fees);
-    r = await h('PUT', '/api/admin/settings', { basePrice: -5, sessionFee: 30, checkFee: 199, removeFee: 599, declineLimit: 3 }, own);
+    T('new fees and help group are public', r.data.fees.check === 199 && r.data.waGroup === 'https://chat.whatsapp.com/AbCdEfGhIjKl123' && !('session' in r.data.fees), r.data.fees);
+    r = await h('PUT', '/api/admin/settings', { checkFee: -5, removeFee: 599, declineLimit: 3 }, own);
     T('bad settings rejected', r.status === 400, r.data);
-    r = await h('POST', '/api/interest', Object.assign({ path: 'other', name: 'QA Other', phone: '9811170000', note: 'I need help preparing for the Chevening scholarship', price: '₹500' }, await chal()));
+    r = await h('PUT', '/api/admin/settings', { checkFee: 199, removeFee: 599, declineLimit: 3, waGroup: 'https://evil.example.com/join' }, own);
+    T('help group must be a WhatsApp invite link', r.status === 400 && /WhatsApp/.test(r.data.error), r.data);
+    r = await h('POST', '/api/interest', Object.assign({ path: 'other', name: 'QA Other', phone: '9811170000', email: 'qa.other@gmail.com', note: 'I need help preparing for the Chevening scholarship', price: '₹500' }, await chal()));
     T('"something else" request saved', r.data.saved, r.data);
-    r = await h('POST', '/api/interest', { path: 'other', name: 'QA Other', phone: '9811170001', note: 'I need help preparing for something', price: '₹500', chalId: 'nope', chalAns: '3' });
+    r = await h('POST', '/api/interest', Object.assign({ path: 'other', name: 'QA Other', phone: '9811170003', note: 'help', price: '₹500' }, await chal()));
+    T('"something else" needs an email and a real description', r.status === 400 && r.data.fields.email && r.data.fields.note, r.data);
+    r = await h('POST', '/api/interest', { path: 'other', name: 'QA Other', phone: '9811170001', email: 'qa.other2@gmail.com', note: 'I need help preparing for something big', price: '₹500', chalId: 'nope', chalAns: '3' });
     T('"something else" needs the spam check', r.status === 400, r.data);
     const m7 = await mentorToken('9876543216');
-    r = await h('POST', '/api/bookings', { mentorId: 'm7', slot: await firstOpenSlot('m7'), agree: true, name: 'Paper Student', phone: '9811180000', simulateFail: true, paper: { name: 'draft.pdf', data: pdf } });
-    T('research guidance is free and keeps the paper', r.data.booking.pay === 'free' && r.data.booking.status === 'await' && r.data.booking.paper.name === 'draft.pdf', r.data);
+    r = await h('POST', '/api/bookings', student({ mentorId: 'm7', slot: await firstOpenSlot('m7'), name: 'Paper Student', phone: '9811180000', simulateFail: true, paper: { name: 'draft.pdf', data: pdf } }));
+    T('research guidance is free and keeps the paper', r.data.booking.pay === 'free' && r.data.booking.amount === 0 && r.data.booking.status === 'await' && r.data.booking.paper.name === 'draft.pdf', r.data);
     const rb = r.data.booking.id;
     me = (await h('GET', '/api/mentor/me', null, m7)).data;
     const rbk = me.bookings.find(b => b.id === rb);

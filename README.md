@@ -4,9 +4,10 @@
 
 A working demo of the student–mentor booking platform. Everything runs on free plans.
 
-- **Student site**: career paths (Research & Publication first and free, Judiciary, Litigation, CS, CLAT, Moot Court, ADR, Internships, "Something else"), a detailed AI guide (Gemini), mentor booking with the 24-hour rule, free research sessions with paper upload, a **plagiarism & AI-content check** (upload, consent, simulated Razorpay payment, 48-hour result, tracking and report download), private **live chat** (new messages appear within ~3 seconds, phone/email masking) and a **Zoom link** the mentor adds to each booking, so phone numbers are never shared, and session feedback.
-- **Mentor portal** (`/#/mentor`): one-time-code login, accept or offer other slots, decline warnings (1, 2, final, then auto-pause), live chat with unread badges, a Zoom link box with privacy tips, paper download and review, "mark session held", weekly availability, and a Team console when the admin grants extra access.
-- **Admin console** (`/#/admin`): owner login (email + password) and team login (one-time code). Role-based tabs: Bookings (with session verification for payouts), Transactions, Research desk, Feedback, Payouts (weekly, base price × verified sessions), Requests, Alerts, and owner-only Mentors (register, pause, restore, extra access), Team & access (grant/revoke per section) and Settings.
+- **Student site**: career paths (Research & Publication first and free, Judiciary, Litigation, CS, CLAT, Moot Court, ADR, Internships, "Something else"), a detailed AI guide (Gemini), mentor booking with 10-minute and 20-minute sessions priced per mentor (no platform fee) and full form validation, free research sessions with paper upload, a **plagiarism & AI-content check** (upload, consent, simulated Razorpay payment, 48-hour result, tracking and report download), private **live chat** (new messages appear within ~3 seconds, phone/email masking) and a **Zoom link** the mentor adds to each booking, so phone numbers are never shared, session feedback, a WhatsApp help group link, an About section, Terms and Privacy pages, and real student reviews.
+- **Mentor portal** (`/#/mentor`): login with a one-time code sent by email, accept or offer other slots, decline warnings (1, 2, final, then auto-pause), live chat with unread badges, a Zoom link box with privacy tips, paper download and review, "mark session held", weekly availability, and a Team console when the admin grants extra access.
+- **Admin console** (`/#/admin`): owner login (email + password, works on several devices at once) and team login (one-time code by email). Role-based tabs: Bookings (with session verification for payouts), Transactions, Research desk, Feedback, Payouts (weekly, the fees of verified sessions), Requests, Alerts, Emails (every email sent or scheduled), and owner-only Mentors (register, fees, pause, restore, extra access), Team & access (grant/revoke per section) and Settings (fees per mentor, research fees, WhatsApp help group, decline rules).
+- **Emails**: students get "payment received" (mentor replies within 12 hours), the meeting link when the mentor adds it, and a reminder 2 hours before. Mentors get "new request", up to 2 reply reminders while a request waits, "booking confirmed" and "session today". Reminders that are no longer needed are cancelled, and reminders stop first when the daily email limit (`MAIL_DAILY_CAP`, default 280) is close.
 
 All data lives in one Cloudflare D1 database, so every phone and laptop sees the same bookings.
 
@@ -14,9 +15,11 @@ All data lives in one Cloudflare D1 database, so every phone and laptop sees the
 
 | Feature | In this demo | At launch |
 |---|---|---|
-| ₹30 payment | Simulated (tick "Fail payment" in the bottom bar to show a failure) | Razorpay checkout + webhook |
-| Mentor login code | Shown on screen | Sent on WhatsApp |
-| WhatsApp / email notifications | Shown as messages on screen | WhatsApp Cloud API + Brevo |
+| Session payment (mentor fee) | Simulated (tick "Fail payment" in the bottom bar to show a failure) | Razorpay checkout + webhook |
+| Mentor and team login code | Shown on screen and recorded in the admin's Emails tab | Sent by email only |
+| Email notifications | Recorded in the admin's Emails tab, not delivered | Delivered through an email provider (for example Brevo or Resend, free tier) |
+| About us team cards | Placeholders | Real names, roles, descriptions and photos |
+| Terms and Privacy pages | Placeholder outline | Final text from Legiloom Academia |
 | Admin login | Email + password | Email one-time code (see below) |
 
 ## Deploy (about 15 minutes, all free)
@@ -48,8 +51,9 @@ Every push to GitHub redeploys automatically.
 ## Logins in the demo
 
 - **Admin:** `/#/admin`, using `ADMIN_EMAIL` and `ADMIN_PASSWORD`. If you set no password, the demo uses `admin@demo.in` / `Demo@2026` and shows that hint on the login page.
-- **Mentor:** `/#/mentor`. Pick a mentor from the list, then tap "Send code". The code appears on screen. Sample mentor numbers are +91 98765 43210 to +91 98765 43221.
-- **Team member:** `/#/admin`, "Team member" tab. Sample numbers: +91 90000 00101 (Rahul, bookings/feedback/requests) and +91 90000 00102 (Sneha, research desk/feedback).
+- **Mentor:** `/#/mentor`. Pick a mentor from the list (or type their email), then tap "Email me a code". In the demo the code also appears on screen.
+- **Team member:** `/#/admin`, "Team member" tab. Sample emails: rahul.verma@example.com (bookings/feedback/requests) and sneha.pillai@example.com (research desk/feedback).
+- Optional `SITE_URL` sets the address used in email links (default `https://mentor-demo.pages.dev`).
 - Sessions run on Zoom: the mentor creates a meeting (ideally from a Legiloom Academia Zoom account) and pastes the link on the confirmed booking. Only `zoom.us` links are accepted. No video API key is needed.
 - Optional `MAX_FILE_MB` sets the upload limit (default 4 MB).
 
@@ -89,6 +93,7 @@ Playwright starts a local server by itself (`wrangler pages dev` with a local da
 | `10-branding` | Legiloom Academia name, tagline and logo on every screen; the logo files load; the old name never appears |
 | `11-live-check-fixes` | Phone menu, 44px tap targets, demo bar, FREE badge contrast, BNS/BNSS/BSA in the AI guide |
 | `12-showcase` | The demo-guide examples (BK-2001 to BK-2004, RS-2001, RS-2002) show their features, the actions work, and a reset restores them |
+| `13-new-requirements` | Hero layout, per-mentor 10/20-minute fees, validation, email notifications and email login, WhatsApp help group, About, Terms/Privacy, real reviews, two admin devices |
 
 Useful options: `npm run test:desktop`, `npm run test:phone`, `npx playwright test tests/04-live-chat.spec.mjs`, `npx playwright test --ui`. A failed check is listed by name in the report, with a screenshot and a trace.
 
