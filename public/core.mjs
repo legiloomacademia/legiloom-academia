@@ -1216,7 +1216,7 @@ export function geminiClient(apiKey, model) {
   }
   // Free-tier limits and busy periods are per model, so on "not found", "bad request", "too many requests"
   // or "overloaded" (500/502/503) try the next free model, within about 20 seconds in total.
-  const models = [...new Set([model, 'gemini-flash-lite-latest', 'gemini-2.5-flash-lite', 'gemini-flash-latest'])];
+  const models = [...new Set([model, 'gemini-flash-lite-latest', 'gemini-flash-latest'])];
   const fn = async function (q) {
     let r = { status: 0 }; const start = Date.now(); const tries = [];
     for (const m of models) {
