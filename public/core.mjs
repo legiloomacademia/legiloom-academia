@@ -333,6 +333,7 @@ function seedAll(now) {
 }
 
 // ---------- the core ----------
+const MAIL_TICK = { at: 0 };   // shared by every request handled in the same server instance
 export function createCore(opts) {
   const store = opts.store;            // { all, get, put, putMany, add, del, clear } async; add = insert only if absent, returns true/false
   const env = opts.env || {};
@@ -467,9 +468,8 @@ export function createCore(opts) {
     if (event === 'refund') await sendMail('student_refund', student, c);
   }
   // Sends scheduled emails that have fallen due (checked at most every 20 seconds per server instance).
-  let lastTick = 0;
   async function processMail() {
-    const t = now(); if (t - lastTick < 20000) return; lastTick = t;
+    const t = now(); if (t - MAIL_TICK.at < 20000) return; MAIL_TICK.at = t;
     const due = (await store.all('mail')).filter(x => x.status === 'scheduled' && x.at <= t);
     for (const x of due) {
       const c = x.bookingId ? await mailCtx(x.bookingId) : null;
@@ -724,7 +724,8 @@ export function createCore(opts) {
       if (ai) { try { const r = await ai(q); if (r && PATHS.some(x => x.id === r.category) && r.summary) { cat = r.category; res = { summary: clean(r.summary, 1500), steps: (Array.isArray(r.steps) ? r.steps : []).map(s => clean(s, 300)).filter(Boolean).slice(0, 6), mentor: clean(r.mentor, 500) }; source = 'gemini'; } } catch (e) { /* fall back */ } }
       if (!cat) { cat = classify(q); res = SUGG[cat]; }
       const p = (await pathsLive()).find(x => x.id === cat);
-      return ok({ category: cat, name: p.name, avail: p.avail, other: !!p.other, free: !!p.free, summary: res.summary, steps: res.steps, mentor: res.mentor, answer: res.summary, source });
+      // aiStatus: HTTP status of the last Gemini try when the built-in answer was used (429 = free-tier limit), for troubleshooting
+      return ok({ category: cat, name: p.name, avail: p.avail, other: !!p.other, free: !!p.free, summary: res.summary, steps: res.steps, mentor: res.mentor, answer: res.summary, source, aiStatus: source === 'demo' && ai && ai.last ? ai.last.status : undefined });
     }
 
     if (p0 === 'interest' && method === 'POST') {
@@ -1213,9 +1214,16 @@ export function geminiClient(apiKey, model) {
       return { data: JSON.parse(mm[0]) };
     } catch (e) { return { status: 599 }; } finally { clearTimeout(t); }
   }
-  return async function (q) {
-    let r = await ask(model, q);
-    if (!r.data && (r.status === 404 || r.status === 400) && model !== 'gemini-flash-lite-latest') r = await ask('gemini-flash-lite-latest', q);
+  // Free-tier limits are per model, so on "not found", "bad request" or "too many requests" try the next free model.
+  const models = [...new Set([model, 'gemini-flash-lite-latest', 'gemini-2.5-flash-lite', 'gemini-flash-latest'])];
+  const fn = async function (q) {
+    let r = { status: 0 };
+    for (const m of models) {
+      r = await ask(m, q); fn.last = { model: m, status: r.data ? 200 : r.status, at: Date.now() };
+      if (r.data || ![400, 404, 429].includes(r.status)) break;
+    }
     return r.data || null;
   };
+  fn.last = null;
+  return fn;
 }
