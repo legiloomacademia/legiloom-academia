@@ -42,7 +42,7 @@ test('no accessibility violations on any screen', async ({ page, isMobile }) => 
 
   await page.goto('/#/mentor'); await page.waitForSelector('button.row'); await scan('mentor list');
   await page.locator('button.row').first().click(); await scan('mentor booking detail');
-  await page.locator('button.row', { hasText: 'A11y Chat Student' }).first().click(); await page.waitForSelector('#m-detail .msg.me'); await scan('mentor chat with a long history');
+  await page.locator('button.row', { hasText: 'Ally Chat Student' }).first().click(); await page.waitForSelector('#m-detail .msg.me'); await scan('mentor chat with a long history');
   await page.locator('button[aria-pressed]', { hasText: 'My availability' }).click(); await scan('mentor availability');
 
   // Inactive entries look different on the Mentors and Team tabs, so include a paused mentor and a revoked team member.

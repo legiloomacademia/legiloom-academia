@@ -1346,8 +1346,8 @@ body.noscroll{overflow:hidden}
               <tr v-for="m in A.mentorsFull" :data-fee="m.id" style="vertical-align:middle;">
                 <td style="vertical-align:middle;"><b>{{ m.name }}</b><span v-if="!m.active" class="tag t-fail" style="margin-left:6px;">Paused</span></td>
                 <td>{{ pathName(m.cat) }}</td>
-                <td><input type="number" min="0" step="1" inputmode="numeric" v-model.number="feeEdit[m.id].p10" :aria-label="'10-minute fee for ' + m.name" style="width:110px;font:400 15px 'Nunito',sans-serif;border:1.5px solid var(--line2);border-radius:10px;padding:8px 10px;min-height:40px;" :data-t="'fee10-'+m.id"></td>
-                <td><input type="number" min="0" step="1" inputmode="numeric" v-model.number="feeEdit[m.id].p20" :aria-label="'20-minute fee for ' + m.name" style="width:110px;font:400 15px 'Nunito',sans-serif;border:1.5px solid var(--line2);border-radius:10px;padding:8px 10px;min-height:40px;" :data-t="'fee20-'+m.id"></td>
+                <td><input type="number" min="0" step="1" inputmode="numeric" v-model.number="feeEdit[m.id].p10" @input="markFeeDirty" :aria-label="'10-minute fee for ' + m.name" style="width:110px;font:400 15px 'Nunito',sans-serif;border:1.5px solid var(--line2);border-radius:10px;padding:8px 10px;min-height:40px;" :data-t="'fee10-'+m.id"></td>
+                <td><input type="number" min="0" step="1" inputmode="numeric" v-model.number="feeEdit[m.id].p20" @input="markFeeDirty" :aria-label="'20-minute fee for ' + m.name" style="width:110px;font:400 15px 'Nunito',sans-serif;border:1.5px solid var(--line2);border-radius:10px;padding:8px 10px;min-height:40px;" :data-t="'fee20-'+m.id"></td>
               </tr>
             </tbody>
           </table>
@@ -3156,7 +3156,7 @@ const app = Vue.createApp({
         this.A = r; this.aLoaded = true;
         if (!this.aTabs.some(t => t[0] === this.aTab) && this.aTabs.length) this.aTab = this.aTabs[0][0];
         if (!quiet || !this._setDirty) this.setf = Object.assign({}, r.settings);
-        if (r.mentorsFull && (!quiet || !this._feeDirty)) { const fe = {}; r.mentorsFull.forEach(m => { fe[m.id] = { p10: m.fees.p10, p20: m.fees.p20 }; }); this.feeEdit = fe; }
+        if (r.mentorsFull && !this._feeDirty) { const fe = {}; r.mentorsFull.forEach(m => { fe[m.id] = { p10: m.fees.p10, p20: m.fees.p20 }; }); this.feeEdit = fe; }
       } catch (e) { if (e.status === 401 || e.status === 403) this.aLogout(e.status === 403 ? e.message : 'Your session ended or your access was changed. Please log in again.'); else if (!quiet) this.flash(e.message); }
     },
     openBk(b) {
@@ -3200,6 +3200,7 @@ const app = Vue.createApp({
       catch (e) { this.flash(e.message); }
     },
     openMail(x) { this.modal = { type: 'mail', id: x.id }; },
+    markFeeDirty() { this._feeDirty = true; },
     async saveFees() { try { const r = await api('PUT', '/api/admin/fees', { fees: this.feeEdit }, this.atoken); this._feeDirty = false; this.flash(r.msg); await this.loadAdmin(); this.refreshMentors(); } catch (e) { this.flash(e.message); } },
     openMentorForm(m) {
       this.mf = m ? { id: m.id, name: m.name, cat: m.cat, role: m.role, exp: m.exp, phone: m.phone, email: m.email, langs: m.langs, about: m.about, fees: { p10: m.fees.p10, p20: m.fees.p20 }, payout: Object.assign({ method: '', upi: '', holder: '', bank: '', acc: '', ifsc: '' }, m.payout || {}) }
