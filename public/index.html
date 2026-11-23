@@ -49,7 +49,7 @@ button:disabled,input:disabled,select:disabled{cursor:not-allowed}a:hover{color:
 .mentor-btn:hover .fig{transform:scale(1.03)}.mentor-btn:focus-visible{outline:3px solid var(--acc);outline-offset:6px;border-radius:24px}
 .fig{transition:transform .25s ease}
 /* hero mentor card: photo + feature chips; intro plays once on load */
-.hero-card{position:relative;width:100%;aspect-ratio:400/420;border-radius:28px;overflow:hidden;background:linear-gradient(160deg,#FFFFFF 0%,#EAF6FE 45%,#DFF1FC 100%);border:1.5px solid #BFE3F8;box-shadow:0 18px 40px -24px rgba(11,108,173,.45);text-align:left}
+.hero-card{position:relative;isolation:isolate;width:100%;aspect-ratio:400/420;border-radius:28px;overflow:hidden;background:linear-gradient(160deg,#FFFFFF 0%,#EAF6FE 45%,#DFF1FC 100%);border:1.5px solid #BFE3F8;box-shadow:0 18px 40px -24px rgba(11,108,173,.45);text-align:left}
 .hero-card::before{content:"";position:absolute;right:-14%;bottom:-18%;width:88%;aspect-ratio:1;border-radius:50%;background:#D5ECFB}
 .hc-photo{position:absolute;right:0;bottom:0;width:86%;height:auto;display:block;-webkit-mask-image:linear-gradient(to left,#000 72%,transparent 100%),linear-gradient(to bottom,transparent 0%,#000 16%);-webkit-mask-composite:source-in;mask-image:linear-gradient(to left,#000 72%,transparent 100%),linear-gradient(to bottom,transparent 0%,#000 16%);mask-composite:intersect}
 .hc-bubble{position:absolute;left:5%;top:5%;z-index:2;display:flex;flex-direction:column;gap:2px;background:#FFFFFF;border:1.5px solid #BFE3F8;border-radius:18px;padding:10px 14px;box-shadow:0 8px 20px -14px rgba(14,42,63,.4)}
@@ -295,7 +295,7 @@ body.noscroll{overflow:hidden}
 <!-- ===================== STUDENT SITE ===================== -->
 <div v-if="screen==='main'">
 <a class="skip" href="#main">Skip to main content</a>
-<header style="position:relative;z-index:2;background:#FFFFFF;border-bottom:1px solid #E6F3FC;">
+<header style="position:relative;z-index:40;background:#FFFFFF;border-bottom:1px solid #E6F3FC;">
   <div class="wrap" style="padding-top:14px;padding-bottom:14px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
     <a href="#top" class="brand-link" style="display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink);">
       <img src="/logo.png" width="43" height="40" alt="" class="brand-logo">
