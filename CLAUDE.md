@@ -8,9 +8,10 @@ Mentor booking site for law students. Cloudflare Pages Functions, D1, Gemini, on
 ## Standing rules
 
 - Never run tests, seeds or resets against a live site. Never write to a production D1 with `--remote`.
-- Branches and pull requests only. Never push directly to `main` or `release`. `main` deploys to staging, `release` deploys to production.
+- Branches and pull requests only. Never push directly to `main` or `release`. The Pages projects are not connected to Git: pushing or merging deploys nothing. GitHub Actions will deploy later (`main` to staging, `release` to production).
 - The owner sets secrets with `wrangler`. Never write a secret in code, chat or logs. Never run `wrangler secret` or a deploy.
 - Never touch the `mentor-demo` project.
+- `DEMO_MODE` is on only when it is exactly `true`; missing or unknown means off. It is for staging and local. Never set it on the `legiloom` project.
 - Warn the owner before any destructive command.
 - Keep the Legiloom branding. "NyayPath" never comes back.
 - One module per change. A failing test first. One spec with `--reporter=line` while building; the full suite before a pull request.
@@ -40,7 +41,7 @@ The full table is "Skills and plugins by stage" in the design. superpowers drive
 | Design a change | `superpowers:brainstorming`, `superpowers:writing-plans`, then gstack `/plan-eng-review` |
 | Isolate | `superpowers:using-git-worktrees` |
 | Build | `superpowers:test-driven-development`, `superpowers:subagent-driven-development`, `superpowers:dispatching-parallel-agents` |
-| UI and copy | `frontend-design`, `design-taste-frontend`, then the `antislop` set; gstack `/design-review` on staging |
+| UI and copy | `design-taste-frontend`, then the `antislop` set; gstack `/design-review` on staging |
 | Bug | `superpowers:systematic-debugging` |
 | Review | `superpowers:requesting-code-review`, then gstack `/review`, then `ponytail-review`; `superpowers:receiving-code-review` |
 | Security | `claude-security` at the scheduled scans; gstack `/cso` between them |
@@ -49,10 +50,4 @@ The full table is "Skills and plugins by stage" in the design. superpowers drive
 | Maintain | `ponytail-audit`, `ponytail-debt`, `superpowers:writing-skills` |
 | Always on | gstack `/careful`, `/freeze`, `/guard` |
 
-Not used: gstack `/ship` and `/land-and-deploy` (they push to the main branch), and the Vercel plugin.
-
-## gstack
-
-Use the `/browse` skill from gstack for all web browsing. Never use `mcp__claude-in-chrome__*` tools.
-
-This replaces the design's line that `/browse` is not used (owner's decision, 25 Nov).
+Not used: gstack `/ship` and `/land-and-deploy` (they push to the main branch), gstack `/browse`, and the Vercel plugin.

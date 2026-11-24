@@ -1,6 +1,6 @@
 # Phase 1: Safe Defaults, Module Split, Slots and Sessions Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans (inline), as the Execution table says for each task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Make the demo code safe to run as a real site, split `public/core.mjs` into one module per concern with no behaviour change, then add the slot table, hashed login codes, HttpOnly sessions, owner checks and the legal pages.
 
@@ -15,6 +15,7 @@
 - Branches and pull requests only. Never push to `main` or `release`. One task = one branch = one pull request, ideally under 300 lines. Exception (D2): Tasks 7 to 17 ship as four pull requests, 7+8, 9+10, 11 to 15 and 16+17, with one commit per task.
 - Never run tests, seeds or resets against a live site. Never use `--remote`, `wrangler secret` or any deploy command. Never touch `mentor-demo`.
 - Secrets are set by the owner. Never in code, chat or logs.
+- `DEMO_MODE`: exactly `true` is on, anything else is off. Never set it on `legiloom`, in a workflow file or in code outside local test and dev commands.
 - Keep the Legiloom branding. "NyayPath" never comes back.
 - A failing test first. One spec with `--reporter=line` while building; the full suite before the pull request.
 - One error shape: `{error, fields}`. API changes are additive, except Task 22, which removes a field only after Task 21 has shipped its replacement.
@@ -26,9 +27,11 @@
 
 - The browser-only demo is removed. A failed health check shows an error page (Task 6). This narrows the design's `store.mjs` to D1 only.
 - The owner keeps a password in Phase 1. It has no default outside demo mode (Task 3). Cloudflare Access follows in Phase 2.
-- gstack `/browse` is used for all browsing. The design's "not used" line is superseded.
+- gstack `/browse` is not used and web browsing is not routed through gstack, as the design says.
 - Client documents go in `docs/client/`. Tasks 25 to 27 are blocked until they are there.
-- Proposal, not yet confirmed: one switch, `DEMO_MODE=true`, for staging and local only. It gates sample data, the reset button, the default admin login and hint, on-screen codes and simulated payments. Unset means off, so production is safe when nothing is configured.
+- Approved: one switch, `DEMO_MODE`, for staging and local only. It gates sample data, the reset button, the default admin login and hint, on-screen codes and simulated payments. **Only the exact value `true` turns it on; missing or unknown means off. It is never set on the `legiloom` project.** Task 3 proves production refuses reset, sample data and visible codes.
+- The Pages projects are not connected to Git. Pushing a branch or merging deploys nothing, so there are no preview deployments to turn off. Deploys will come from GitHub Actions later; no task here builds that. Every "on staging" step below waits until staging has been deployed, and is reported as not done until then.
+- UI work uses `design-taste-frontend` and the `antislop` set. `frontend-design` is not used.
 
 ## Review Focus
 
@@ -64,10 +67,18 @@
 
 `superpowers:using-git-worktrees` (start), `superpowers:test-driven-development`, `ponytail` (always on), then `superpowers:requesting-code-review` → gstack `/review` → `ponytail:ponytail-review`, then a `claude-security` diff scan, then `superpowers:verification-before-completion`, then `superpowers:finishing-a-development-branch` choosing "open a pull request". Between scheduled full scans, gstack `/cso` is the cheaper check. gstack `/careful` and `/guard` stay on. A failing test that is not understood goes to `superpowers:systematic-debugging`. Each task lists only what it adds.
 
+## Execution
+
+| How | Tasks |
+| --- | --- |
+| `superpowers:subagent-driven-development` (owner's decision) | Auth and sessions: 3, 12, 20, 21, 22, 23, 24. Slots: 14, 18, 19. Payments: 4 |
+| Inline in the session (owner's decision) | Copy and text: 25, 26, 27 |
+| `superpowers:subagent-driven-development` (the design's section 7 default; the owner named no other) | 1, 2, 5 to 11, 13, 15, 16, 17 |
+| Own session | 0 and 28 |
+
 ## Owner actions (not for an agent)
 
-- [ ] **Before the first push to `main` after this plan:** in the staging project set `ADMIN_EMAIL` and `ADMIN_PASSWORD`. The current code otherwise accepts the published default.
-- [ ] Turn off preview deployments in both Pages projects, so branches do not build in the client's account.
+- [ ] **Before staging is first deployed:** in the staging project set `ADMIN_EMAIL` and `ADMIN_PASSWORD`. The current code otherwise accepts the published default.
 - [ ] Protect `main` and `release` on GitHub. Both are unprotected today, and private repositories may need a paid plan for this.
 - [ ] After Task 2 merges: set `DEMO_MODE=true` on `legiloom-staging` only. Never on `legiloom`.
 - [ ] After Task 20 merges: set `SESSION_PEPPER` on both projects.
@@ -143,6 +154,29 @@ test('reset is refused without demo mode', async () => {
 **Skills:** base set; `antislop:antislop-ui` for the hidden bar
 
 - [ ] **Step 1: Write the failing tests** with `env: {}`: `POST /api/admin/login` with `admin@demo.in` / `Demo@2026` → 503 and `error: 'Admin login is not set up yet.'`; `GET /api/admin/hint` → `{ show: false }` with no `email` or `password` key; `GET /api/mentor/demo-accounts` → `{ show: false, accounts: [] }`; an OTP request for a stored mentor has `demoCode === undefined`; login with `ADMIN_EMAIL` and `ADMIN_PASSWORD` set → 200. With `DEMO_MODE: 'true'`, all five behave as today. Page test: with `/api/health` routed to `{ ok: true, db: true, demo: false }`, `.demo-bar` is absent.
+- [ ] **Step 1b: Write the production proof test**, one run per `DEMO_MODE` value below, at core level with a production-like environment:
+
+```js
+for (const v of [undefined, '', 'false', 'TRUE', 'True', '1', 'yes', 'on', ' true', 'true ', 'production']) {
+  test(`production refuses demo behaviour: DEMO_MODE=${JSON.stringify(v)}`, async () => {
+    const env = { DEMO_MODE: v, DEMO_SHOW_OTP: 'true', ADMIN_EMAIL: 'owner@example.com', ADMIN_PASSWORD: 'test-only', SESSION_PEPPER: 'test-only' };
+    const store = memoryStore(); const core = createCore({ store, env });
+    const call = (m, path, body, t = '') => core.handle(m, path, body || {}, t, '1.1.1.1');
+    expect((await call('GET', '/api/mentors')).data.mentors).toEqual([]);          // no sample data
+    expect(store.count('mentor') + store.count('booking')).toBe(0);
+    await store.put('mentor', 'm1', { id: 'm1', name: 'Asha Rao', email: 'asha@example.com', phone: '9811100001', cat: 'litigation', active: true });
+    const t = (await call('POST', '/api/admin/login', { email: env.ADMIN_EMAIL, password: env.ADMIN_PASSWORD })).data.token;
+    expect((await call('POST', '/api/admin/reset', {}, t)).status).toBe(403);       // no reset, even for the owner
+    expect(store.count('mentor')).toBe(1);
+    const otp = await call('POST', '/api/mentor/otp', { email: 'asha@example.com' });
+    expect(otp.status).toBe(200); expect(otp.data.demoCode).toBeUndefined();         // no visible code
+    expect((await call('GET', '/api/admin/hint')).data).toEqual({ show: false });
+    expect((await call('GET', '/api/mentor/demo-accounts')).data.accounts).toEqual([]);
+  });
+}
+```
+
+  Task 22 removes `data.token`; it updates this test to read the cookie and must not weaken it.
 - [ ] **Step 2:** Run. Expected: FAIL.
 - [ ] **Step 3:** Outside demo mode both admin variables are required (503 if either is missing) and `SHOW_OTP` is false. `DEMO_SHOW_OTP=false` still hides codes in demo mode.
 - [ ] **Step 4:** In the page, `v-if` the `.demo-bar` and the reset button on `health.demo`.
@@ -172,7 +206,7 @@ test('reset is refused without demo mode', async () => {
 
 **Files:** Modify: `public/index.html:1507-1548,2001,2017`, `README.md`. Delete: `standalone.html` (kept at tag `v0.9-demo`). Create: `tests/15-unavailable.spec.mjs`
 
-**Skills:** `frontend-design` and `design-taste-frontend` first, then `antislop:antislop`, `-ui`, `-human`, `-layoutmobile`, `-copywriting`; gstack `/design-review` on staging after merge
+**Skills:** `design-taste-frontend` first, then `antislop:antislop`, `-ui`, `-human`, `-layoutmobile`, `-copywriting`; gstack `/design-review` on staging after merge
 
 - [ ] **Step 1: Write the failing test:** with `page.route('**/api/health', r => r.abort())`, the page shows heading `We'll be right back` and a `Try again` button, `localStorage` has no `mbdemo:v3` key, and no booking form is present. A second case returns 503 from the route: same result. A third un-routes and clicks `Try again`: the mentor list appears.
 - [ ] **Step 2:** Run. Expected: FAIL (the demo loads).
@@ -185,7 +219,7 @@ test('reset is refused without demo mode', async () => {
 
 **Rules for Tasks 7 to 17.** Move code verbatim; rename nothing; fix nothing. A bug found goes to a new task. Existing specs change only their import paths. Each task's failing test is a module spec in `tests/20-modules.spec.mjs` importing the new file. Before each commit the full suite must match Task 1's counts plus the new tests. Each of the four pull requests gets one `superpowers:requesting-code-review`; `/cso` and the audit run once, in Task 17.
 
-**Skills added:** `superpowers:subagent-driven-development` for night runs. Not parallel: each task edits `core.mjs`.
+**Not parallel:** each task edits `core.mjs`.
 
 ### Task 7: `config.mjs` and `time.mjs`
 
@@ -384,7 +418,7 @@ Decline still offers new times. The design's automatic refund depends on the cli
 
 **Files:** Modify: `public/index.html` (`ABOUT`), add photos under `public/team/`. Test: `tests/25-legal-about.spec.mjs`
 
-**Skills:** `frontend-design`, `design-taste-frontend`, then the `antislop` set including `-copywriting` and `-human`; `pdf` or `docx` to read the sources; gstack `/design-review` on staging. Model: Haiku for copy.
+**Skills:** `design-taste-frontend`, then the `antislop` set including `-copywriting` and `-human`; `pdf` or `docx` to read the sources; gstack `/design-review` on staging. Model: Haiku for copy.
 
 - [ ] **Step 1:** Failing test: the About section contains no `Founder name`, `Team member name` or `Short description`, every team image has alt text, and axe reports no violations. **Step 2:** Run, FAIL. **Step 3:** Use the client's words exactly; a missing item is left out and listed for the owner, never invented. **Step 4:** Specs 25, 06, 07, 10. Commit `feat: About text from the client`.
 
@@ -500,7 +534,7 @@ Performance (scale unknown until the client gives visitor numbers)
 
 ### Reality rows
 
-REALITY: premise-table pass 6 premises probed or read, unverified=2 (GitHub plan supports branch protection; Pages preview builds are on) public/core.mjs:617
+REALITY: premise-table pass 6 premises probed or read, unverified=1 (GitHub plan supports branch protection; the Pages preview premise was false, owner 25 Nov) public/core.mjs:617
 REALITY: already-done pass no commits on origin/main since 24 Nov 2026-11-24 public/core.mjs:1
 REALITY: surface-check pass `wrangler pages dev --binding` listed in its help package.json:7
 REALITY: binding-decisions pass no earlier branch decisions docs/superpowers/plans/2026-11-25-phase-1-split-and-harden.md:24
@@ -543,7 +577,7 @@ Lane A: Tasks 1 to 24 in order (shared core, sequential). Lane B: Tasks 25 and 2
 
 ### Completion summary
 
-Scope accepted as-is. Reality rows 7/7, 2 unverified premises. Architecture 3, code quality 3, test gaps 5, performance 3. Critical gaps 0. Unresolved in this review: 1 (`DEMO_MODE`). TODOS.md: no items. Outside voice: unavailable (Codex not installed; native subagent not started, because the owner did not ask for subagents). Lake Score 1/1. The QA test-plan file was not written: it lives outside the `/guard` boundary; the same content is in the diagram above.
+Scope accepted as-is. Reality rows 7/7, 1 unverified premise. Architecture 3, code quality 3, test gaps 5, performance 3. Critical gaps 0. Unresolved in this review: 0 (`DEMO_MODE` approved by the owner after the review). TODOS.md: no items. Outside voice: unavailable (Codex not installed; native subagent not started, because the owner did not ask for subagents). Lake Score 1/1. The QA test-plan file was not written: it lives outside the `/guard` boundary; the same content is in the diagram above.
 
 ## Suppressed findings
 
@@ -560,7 +594,6 @@ None.
 | DX Review | `/plan-devex-review` | Developer experience gaps | 0 | not run | none |
 
 - **OUTSIDE COVERAGE:** Codex, plan review: unavailable, not installed. No native fallback was run.
-- **VERDICT:** ISSUES OPEN. Every finding is accepted into a task, corrected, or deferred with a reason. The owner has not yet approved the plan.
+- **VERDICT:** ISSUES OPEN. Every finding is accepted into a task, corrected, or deferred with a reason. The owner approved the plan on 25 Nov.
 
-**UNRESOLVED DECISIONS:**
-- One `DEMO_MODE` switch for staging and local (Tasks 2 to 4) is a proposal. The owner confirms it by approving the plan.
+NO UNRESOLVED DECISIONS
