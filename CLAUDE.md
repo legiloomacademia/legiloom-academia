@@ -8,7 +8,7 @@ Mentor booking site for law students. Cloudflare Pages Functions, D1, Gemini, on
 ## Standing rules
 
 - Never run tests, seeds or resets against a live site. Never write to a production D1 with `--remote`.
-- Branches and pull requests only. Never push directly to `main` or `release`. The Pages projects are not connected to Git: pushing or merging deploys nothing. GitHub Actions will deploy later (`main` to staging, `release` to production).
+- Branches and pull requests only. Never push directly to `main` or `release`. The Pages projects are not connected to Git. Once plan Task 5A is merged, GitHub Actions deploys `legiloom-staging` on every push to `main`. No workflow deploys to `legiloom` in Phase 1; production deploys are manual, later.
 - The owner sets secrets with `wrangler`. Never write a secret in code, chat or logs. Never run `wrangler secret` or a deploy.
 - Never touch the `mentor-demo` project.
 - `DEMO_MODE` is on only when it is exactly `true`; missing or unknown means off. It is for staging and local. Never set it on the `legiloom` project.

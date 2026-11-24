@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - Branches and pull requests only. Never push to `main` or `release`. One task = one branch = one pull request, ideally under 300 lines. Exception (D2): Tasks 7 to 17 ship as four pull requests, 7+8, 9+10, 11 to 15 and 16+17, with one commit per task.
-- Never run tests, seeds or resets against a live site. Never use `--remote`, `wrangler secret` or any deploy command. Never touch `mentor-demo`.
+- Never run tests, seeds or resets against a live site. Never use `--remote`, `wrangler secret` or any deploy command; the one deploy command in this plan sits in the Task 5A workflow, and only GitHub runs it. Never touch `mentor-demo`.
 - Secrets are set by the owner. Never in code, chat or logs.
 - `DEMO_MODE`: exactly `true` is on, anything else is off. Never set it on `legiloom`, in a workflow file or in code outside local test and dev commands.
 - Keep the Legiloom branding. "NyayPath" never comes back.
@@ -30,7 +30,7 @@
 - gstack `/browse` is not used and web browsing is not routed through gstack, as the design says.
 - Client documents go in `docs/client/`. Tasks 25 to 27 are blocked until they are there.
 - Approved: one switch, `DEMO_MODE`, for staging and local only. It gates sample data, the reset button, the default admin login and hint, on-screen codes and simulated payments. **Only the exact value `true` turns it on; missing or unknown means off. It is never set on the `legiloom` project.** Task 3 proves production refuses reset, sample data and visible codes.
-- The Pages projects are not connected to Git. Pushing a branch or merging deploys nothing, so there are no preview deployments to turn off. Deploys will come from GitHub Actions later; no task here builds that. Every "on staging" step below waits until staging has been deployed, and is reported as not done until then.
+- The Pages projects are not connected to Git. Cloudflare deploys nothing on a push or merge, so there are no preview deployments to turn off. From Task 5A on, GitHub Actions deploys `legiloom-staging` when `main` is pushed. No workflow deploys to `legiloom` in Phase 1; production deploys are a separate, manual task later. Every "on staging" step below is reported as not done until staging has been deployed.
 - UI work uses `design-taste-frontend` and the `antislop` set. `frontend-design` is not used.
 
 ## Review Focus
@@ -46,6 +46,7 @@
 | File | Owns | Task |
 | --- | --- | --- |
 | `.github/workflows/test.yml` | tests on every pull request | 1 |
+| `.github/workflows/deploy-staging.yml` | API tests, then the staging deploy, on push to `main` | 5A |
 | `public/config.mjs` | constants, setting defaults, `demoMode(env)` | 7 |
 | `public/time.mjs` | IST time and slot-key helpers (added: five modules need them) | 7 |
 | `public/validate.mjs` | `validateForm`, email, name and phone checks | 8 |
@@ -73,14 +74,21 @@
 | --- | --- |
 | `superpowers:subagent-driven-development` (owner's decision) | Auth and sessions: 3, 12, 20, 21, 22, 23, 24. Slots: 14, 18, 19. Payments: 4 |
 | Inline in the session (owner's decision) | Copy and text: 25, 26, 27 |
-| `superpowers:subagent-driven-development` (the design's section 7 default; the owner named no other) | 1, 2, 5 to 11, 13, 15, 16, 17 |
+| `superpowers:subagent-driven-development` (the design's section 7 default; the owner named no other) | 1, 2, 5, 5A, 6 to 11, 13, 15, 16, 17 |
 | Own session | 0 and 28 |
 
 ## Owner actions (not for an agent)
 
-- [ ] **Before staging is first deployed:** in the staging project set `ADMIN_EMAIL` and `ADMIN_PASSWORD`. The current code otherwise accepts the published default.
-- [ ] Protect `main` and `release` on GitHub. Both are unprotected today, and private repositories may need a paid plan for this.
-- [ ] After Task 2 merges: set `DEMO_MODE=true` on `legiloom-staging` only. Never on `legiloom`.
+**Before the first staging deploy (before merging Task 5A):**
+
+- [ ] GitHub, Actions secrets: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+- [ ] Cloudflare API token permissions: **Account: Cloudflare Pages Edit, D1 Edit only**, limited to the client's account. These permissions cover the whole account, so the same token can also reach `legiloom` and `legiloom-prod`; keep it in GitHub secrets only. Task 5A itself uses only Pages Edit.
+- [ ] `legiloom-staging`, Production environment variables: `ADMIN_EMAIL`, `ADMIN_PASSWORD` (as a secret), `GEMINI_MODEL`, `DEMO_MODE=true`. Never set `DEMO_MODE` on `legiloom`. Without `GEMINI_API_KEY` (a secret) the AI guide uses its built-in answers.
+- [ ] Check that the production branch of `legiloom-staging` is `main`.
+
+**Other setup:**
+
+- [ ] Protect `main` and `release` on GitHub. Both are unprotected today, and private repositories may need a paid plan for this. A push to `main` deploys staging once Task 5A is merged.
 - [ ] After Task 20 merges: set `SESSION_PEPPER` on both projects.
 - [ ] Set `SITE_URL` on both projects. Turn on Dependabot and secret scanning. Create the Sentry project. Turn on Workers Paid before 1 Dec.
 - [ ] Put the client's documents in `docs/client/`.
@@ -201,6 +209,48 @@ for (const v of [undefined, '', 'false', 'TRUE', 'True', '1', 'yes', 'on', ' tru
 - [ ] **Step 2:** Run. Expected: FAIL on the seeded mails if the default leaks.
 - [ ] **Step 3:** `[[path]].js` passes `{ ...env, SITE_URL: env.SITE_URL || url.origin }`; core drops its `mentor-demo` default and uses an empty string when unset.
 - [ ] **Step 4:** Run specs 14, 13. Expected: PASS. Commit `fix: take the site address from the environment`.
+
+### Task 5A: Deploy staging from GitHub Actions
+
+Added by the owner on 25 Nov, after the engineering review, so that review does not cover it.
+
+**Files:** Create: `.github/workflows/deploy-staging.yml`, `tests/16-workflows.spec.mjs`. Modify: `README.md` (deploy section)
+
+**Interfaces:** Consumes the repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` (owner setup). Produces the staging site that the later "on staging" steps use.
+
+**Skills:** base set, plus gstack `/cso` (the token can reach production, see Owner actions)
+
+- [ ] **Step 1: Write the failing test** (`onlyDesktop(test)`, no browser)
+
+```js
+const dir = '.github/workflows';
+const files = fs.readdirSync(dir).map(f => fs.readFileSync(dir + '/' + f, 'utf8'));
+const all = files.join('\n');
+test('the only deploy goes to staging', () => {
+  expect(all.match(/pages deploy/g)).toHaveLength(1);
+  expect([...all.matchAll(/--project-name[= ]+(\S+)/g)].map(m => m[1])).toEqual(['legiloom-staging']);
+  expect(all).not.toMatch(/wrangler (d1|secret|pages secret)|mentor-demo|DEMO_MODE/);
+});
+test('staging deploys only from a push to main, after the tests', () => {
+  const y = fs.readFileSync(dir + '/deploy-staging.yml', 'utf8');
+  expect(y).toMatch(/^on:\n  push:\n    branches: \[main\]\n/m);
+  expect(y).not.toMatch(/pull_request|workflow_dispatch|schedule:|release/);
+  expect(y).toMatch(/needs: test/);
+});
+test('the Cloudflare secrets reach the deploy step only', () => {
+  for (const n of ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID'])
+    expect(all.match(new RegExp('secrets\\.' + n, 'g'))).toHaveLength(1);
+});
+```
+
+- [ ] **Step 2:** Run spec 16. Expected: FAIL, `deploy-staging.yml` does not exist.
+- [ ] **Step 3:** Write the workflow. `permissions: contents: read`; `concurrency: { group: deploy-staging, cancel-in-progress: false }`; `ubuntu-latest`, Node 22, every action pinned to a commit SHA.
+  - Job `test`: `npm ci`, `npx playwright install --with-deps chromium`, then `npx playwright test tests/01-api tests/02-zoom-link tests/08-reset-race tests/09-reset-race-core tests/14-safe-defaults tests/16-workflows --project=desktop --reporter=line`. No secrets. These run on the runner's own local server and database, never against staging.
+  - Job `deploy`, `needs: test`: checkout, `npm ci`, then one step from the repository root, so `functions/` is included: `npx wrangler pages deploy public --project-name legiloom-staging --branch main`. Both secrets are set in that step's `env` only. `--branch main` makes it a Production-environment deployment of the staging project, which is where the `DB` binding and the variables are.
+- [ ] **Step 4:** Run spec 16. Expected: PASS. An agent never runs the deploy command itself; only GitHub does. Update the README. Commit `ci: deploy staging on push to main`.
+- [ ] **Step 5 (owner):** merge only after every "Before the first staging deploy" item below is ticked. The merge is the first deploy. Then open `/api/health` on the staging address. Expected: `ok: true`, `db: true`, `demo: true`. `db: false` means the project's production branch is not `main`, so the binding was not used.
+
+No workflow deploys to `legiloom` in Phase 1. Production deploys are a separate, manual task later.
 
 ### Task 6: Replace the browser-only demo with an error page
 
@@ -446,7 +496,7 @@ Decline still offers new times. The design's automatic refund depends on the cli
 
 ## Order and cut line
 
-Task 0 runs alongside. Tasks 1 to 6 in order, then 7 to 17 in order, then 18 → 19 → 20 → 21 → 22 → 23 → 24. Tasks 25 to 27 can run any time after 13 in parallel (`superpowers:dispatching-parallel-agents`; different files except 25 and 26). If 1 Dec is at risk, move 23 and 27 to Phase 2. Never cut 2, 3, 4, 18, 20, 22 or 24.
+Task 0 runs alongside. Tasks 1 to 5, 5A and 6 in order, then 7 to 17 in order, then 18 → 19 → 20 → 21 → 22 → 23 → 24. Tasks 25 to 27 can run any time after 13 in parallel (`superpowers:dispatching-parallel-agents`; different files except 25 and 26). If 1 Dec is at risk, move 23 and 27 to Phase 2. Never cut 2, 3, 4, 18, 20, 22 or 24.
 
 ## Not in this plan
 
