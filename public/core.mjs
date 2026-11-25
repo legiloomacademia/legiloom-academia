@@ -346,6 +346,8 @@ export function createCore(opts) {
   const ADMIN_EMAIL = (env.ADMIN_EMAIL || (DEMO ? 'admin@demo.in' : '')).toLowerCase();
   const ADMIN_PASSWORD = env.ADMIN_PASSWORD || (DEMO ? 'Demo@2026' : '');
   const SHOW_OTP = DEMO && String(env.DEMO_SHOW_OTP || 'true') !== 'false';
+  // There is no payment gateway yet, so only demo mode may pretend a payment happened.
+  const NO_PAY = 'Payments are not open yet. Please check back soon.';
   const MAX_FILE = Math.round((Number(env.MAX_FILE_MB) || 4) * 1024 * 1024);
   const CHUNK = 400000;
 
@@ -754,6 +756,7 @@ export function createCore(opts) {
       if (!body.agree) return err(400, 'Please accept the privacy note and terms.');
       const duration = Number(body.duration); const amount = mentorFees(m)['p' + duration];
       const free = amount === 0;
+      if (!free && !DEMO) return err(503, NO_PAY);
       let paper = null;
       if (free && body.paper && body.paper.data) { const c = checkFile(body.paper, 'paper'); if (c.error) return err(400, c.error); paper = c.file; }
       if (!(await isOpen(m.id, body.slot))) return err(409, 'That slot was just taken or is less than 24 hours away. Please pick another.');
@@ -819,6 +822,7 @@ export function createCore(opts) {
       if (!['check', 'remove'].includes(body.service)) return err(400, 'Choose a service.');
       if (!body.agree) return err(400, 'Please read and accept the disclaimer and agreement.');
       const c = checkFile(body.file, 'research paper'); if (c.error) return err(400, c.error);
+      if (!DEMO) return err(503, NO_PAY);
       if (!(await limit('rs:' + phone, 10, DAY))) return err(429, 'Too many submissions from this number today.');
       const bad = await checkChallenge(body); if (bad) return err(400, bad);
       const sets = await settings(); const fee = body.service === 'remove' ? sets.removeFee : sets.checkFee;
@@ -836,7 +840,7 @@ export function createCore(opts) {
       const r = await store.get('research', clean(body.id, 20).toUpperCase()); const phone = normPhone(body.phone);
       if (!r || r.reserved || !phone || r.phone !== phone) return err(404, 'No submission found for that ID and mobile number.');
       if (p1 === 'lookup') return ok({ submission: researchStudentView(r) });
-      if (p1 === 'retry') { if (r.pay !== 'failed') return err(400, 'This submission is already paid.'); if (body.simulateFail) return err(402, 'Payment failed again. Please try another UPI app or card.'); r.pay = 'paid'; r.status = 'received'; r.createdAt = now(); r.dueAt = now() + 2 * DAY; await store.put('research', r.id, r); await audit(r.name, r.id + ' payment completed'); await sendMail('research_paid', { email: r.email, name: r.name, role: 'student' }, { r, wa: (await settings()).waGroup }); return ok({ submission: researchStudentView(r) }); }
+      if (p1 === 'retry') { if (r.pay !== 'failed') return err(400, 'This submission is already paid.'); if (!DEMO) return err(503, NO_PAY); if (body.simulateFail) return err(402, 'Payment failed again. Please try another UPI app or card.'); r.pay = 'paid'; r.status = 'received'; r.createdAt = now(); r.dueAt = now() + 2 * DAY; await store.put('research', r.id, r); await audit(r.name, r.id + ' payment completed'); await sendMail('research_paid', { email: r.email, name: r.name, role: 'student' }, { r, wa: (await settings()).waGroup }); return ok({ submission: researchStudentView(r) }); }
       if (!r.result || !r.result.report) return err(404, 'The report is not ready yet.');
       const f = await loadFile(r.result.report.id); if (!f) return err(404, 'Report file missing.');
       return ok({ file: { name: f.name, mime: f.mime, data: f.data } });
