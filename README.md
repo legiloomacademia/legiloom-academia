@@ -40,6 +40,7 @@ Never share these passwords or keys with anyone. You paste them into Cloudflare 
    - `ADMIN_EMAIL`: the admin's email
    - `ADMIN_PASSWORD`: a strong password (type: Secret)
    - optional `GEMINI_MODEL`: defaults to `gemini-3.1-flash-lite`, with automatic fallback to `gemini-flash-lite-latest`
+   - optional `DEMO_MODE`: set to exactly `true` for sample data and the admin reset (staging and local only; leave it unset on the live site)
    - optional `DEMO_SHOW_OTP`: set to `false` to stop showing mentor login codes on screen
 6. **Redeploy.** Go to *Deployments → … → Retry deployment*, so the new settings take effect.
 7. Open `https://<your-project>.pages.dev`. The bottom bar should say **Live**. If it says **Demo**, the database binding from step 4 is missing.

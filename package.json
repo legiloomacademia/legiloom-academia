@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "Mentor booking demo on Cloudflare Pages + D1 + Gemini",
   "scripts": {
-    "dev": "wrangler pages dev public --d1=DB",
+    "dev": "wrangler pages dev public --d1=DB --binding DEMO_MODE=true",
     "test": "playwright test",
     "test:desktop": "playwright test --project=desktop",
     "test:phone": "playwright test --project=phone",

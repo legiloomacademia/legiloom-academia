@@ -333,6 +333,8 @@ function seedAll(now) {
 }
 
 // ---------- the core ----------
+// Sample data and reset exist only when DEMO_MODE is exactly 'true'; missing or unknown means off.
+export const demoMode = env => !!env && env.DEMO_MODE === 'true';
 const MAIL_TICK = { at: 0 };   // shared by every request handled in the same server instance
 export function createCore(opts) {
   const store = opts.store;            // { all, get, put, putMany, add, del, clear } async; add = insert only if absent, returns true/false
@@ -571,6 +573,7 @@ export function createCore(opts) {
     return o;
   }
   async function ensureSeed() {
+    if (!demoMode(env)) return;
     const m = await store.get('meta', 'seed');
     if (m && (m.v || 1) >= SEED_VERSION) return;
     if (!seeding) seeding = seed().finally(() => { seeding = null; });
@@ -1088,7 +1091,7 @@ export function createCore(opts) {
 
       // ----- owner-only: mentors, team, settings, reset -----
       if (['mentors', 'team', 'settings', 'reset'].includes(p1) && !a.owner) return err(403, 'Only the owner admin can do this.');
-      if (p1 === 'reset' && method === 'POST') { if (!seeding) seeding = seed().finally(() => { seeding = null; }); await seeding; const tok = await newSession('owner', ADMIN_EMAIL, 12); await audit('admin', 'demo data reset'); return ok({ token: tok }); }
+      if (p1 === 'reset' && method === 'POST') { if (!demoMode(env)) return err(403, 'Reset is only available on the demo site.'); if (!seeding) seeding = seed().finally(() => { seeding = null; }); await seeding; const tok = await newSession('owner', ADMIN_EMAIL, 12); await audit('admin', 'demo data reset'); return ok({ token: tok }); }
       if (p1 === 'settings' && method === 'PUT') {
         const v = { checkFee: num(body.checkFee, 0, 100000), removeFee: num(body.removeFee, 0, 100000), declineLimit: num(body.declineLimit, 1, 20) };
         for (const k in v) if (v[k] === null || v[k] !== Math.round(v[k])) return err(400, 'Check the value for ' + ({ checkFee: 'plagiarism check fee', removeFee: 'removal help fee', declineLimit: 'decline limit' })[k] + ' (whole numbers only).');
