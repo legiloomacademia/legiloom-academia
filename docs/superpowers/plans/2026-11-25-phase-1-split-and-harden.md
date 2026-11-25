@@ -103,8 +103,8 @@
 
 **Skills:** `claude-security` full scan, own session, at night. Report only.
 
-- [ ] **Step 1:** Run the full scan at commit `3f7fc11` and save the verified findings, each with file, line and severity.
-- [ ] **Step 2:** For every high finding, name the task here that fixes it, or add a task. Show the owner. Nothing is fixed in this task.
+- [x] **Step 1:** Run the full scan and save the verified findings, each with file, line and severity. Done 25 Nov at commit `487d9df` (`3f7fc11` plus documents only), medium effort: 27 findings (3 critical, 2 high, 11 medium, 11 low), all `verified`. Report: `docs/security/2026-11-25-baseline.md`.
+- [x] **Step 2:** Name the task that fixes each finding, or add a task. See "Baseline finding map" below. Nothing is fixed in this task. The additions it proposes (Task 20 and Task 24 test rows, Task 24A) need the owner's approval.
 
 ### Task 1: Tests on every pull request
 
@@ -419,6 +419,7 @@ Decline still offers new times. The design's automatic refund depends on the cli
 **Skills:** base set, `claude-security` diff scan
 
 - [ ] **Step 1: Write the failing tests:** the stored row contains no 6-digit code anywhere in its JSON; right code → 200, the same code again → 400; after 10 minutes → 400; **20 wrong codes in parallel** → at most 5 answer `Wrong code`, the rest 429, and the right code then gives 429; 6th code request for one email in 15 minutes → 429; 21st from one IP with different emails → 429 (limit `OTP_IP_LIMIT`, default 20); without `SESSION_PEPPER` outside demo mode → 503 `Login is not set up yet.`
+- [ ] **Step 1b: Baseline-map tests (F7, F15, F18, F26; proposed, owner to approve):** five fresh codes for one email, with 5 wrong guesses on each, accept at most 25 wrong guesses in 15 minutes, then 429; 20 parallel wrong owner passwords on `POST /api/admin/login` → at most 8 answer 401, the rest 429, and the right password then gives 429 (the owner limiter must count with insert-only rows, not `limit()`'s read-then-write); an OTP request for an unregistered, a paused and an active mentor gives the same status and body shape, with no code outside demo mode (this changes spec 13's "unknown email" case, so the owner decides).
 - [ ] **Step 2:** Run, FAIL.
 - [ ] **Step 3:** Guesses are counted with insert-only rows, which are atomic: `store.add('otptry', nonce + ':' + n)` for n = 1 to 5, first success is the attempt, none left is `locked`. Single use: `store.add('otpused', nonce)` must be true. In demo mode a missing pepper falls back to `'demo-pepper'`.
 - [ ] **Step 4:** Run specs 22, 01, 03, 13. Expected: PASS. Commit `feat: hashed single-use login codes`.
@@ -462,7 +463,17 @@ Decline still offers new times. The design's automatic refund depends on the cli
 
 - [ ] **Step 1: Write the failing tests** as one table with a row per route in `functions/lib/routes/`, each with the wrong actor: student routes (`pick, msgs, msg, room, feedback, lookup`, research `lookup, report, retry`) with another phone → 404; mentor routes (`msgs, msg, review, link, room, action, files`) as another mentor → 404; every admin route with no session → 401, as a mentor without access → 403, as staff without that permission → 403; a file with no owner record → 404 for non-owners. The pull request lists `grep -n "method ===" functions/lib/routes/` next to the table rows, so a reviewer can see none is missing.
 - [ ] **Step 2: Write the failing limit tests:** the 11th wrong phone for one booking ID within an hour from one IP → 429; 31st wrong lookup from one IP across IDs → 429; while one IP is blocked, the right phone from another IP → 200; right lookups are never counted.
+- [ ] **Step 2b: Baseline-map tests (F8, F10, F22, F27):** `PUT /api/admin/fees` as staff with any permission, and as a mentor with any granted section → 403, as owner → 200 (the fees row is owner-only, as the gate at the top of the admin routes lists it); `GET /api/admin/data` as `payouts`-only staff returns no `link`, `doubt`, `challenge` or `review` on any booking; the outbox as `bookings`-only staff returns no `research_*` rows and no `login_code` rows, and as `research`-only staff returns only research rows.
 - [ ] **Step 3:** Run, FAIL. **Step 4:** Fix in the route that fails; `ctx.limit` counts every call, so add `ctx.overLimit(key, max, windowMs)`, which only reads. Check `overLimit` for `lookfail:<ip>:<id>` (10 an hour) and `lookfail:<ip>` (30 an hour) before reading the booking; call `limit` on both only after a wrong phone. **Step 5:** Full suite. Commit `feat: owner checks on every route and lookup limits`.
+
+### Task 24A: Low-severity hardening from the baseline scan (proposed, owner to approve)
+
+**Files:** Modify: `public/index.html` (`csv`), `functions/lib/ai.mjs`, `functions/lib/routes/research.mjs` and `routes/student.mjs` (audit actor), `functions/lib/auth.mjs` (`audit`). Create: `tests/26-low-hardening.spec.mjs`
+
+**Skills:** base set. Cut before Task 23 if 1 Dec is at risk; none of these is on the never-cut list.
+
+- [ ] **Step 1: Write the failing tests:** (F17) an interest note `=HYPERLINK("http://x","y")` comes out of the CSV export as `'=HYPERLINK(...)`, and likewise for a cell starting `+`, `-` or `@`; (F23) when the Gemini call fails with a body containing `key=AIza...` or a project id, `POST /api/guide` returns a fixed `aiStatus` and never the upstream text; (F25) a student who submits the name `admin` or `system` is recorded in the audit log as `student: admin`, and the console shows it that way, so no student entry can match a staff or mentor name.
+- [ ] **Step 2:** Run, FAIL. **Step 3:** Implement. **Step 4:** Full suite. Commit `fix: csv formulas, upstream error text, audit actor names`.
 
 ### Task 25: About page — blocked on `docs/client/`
 
@@ -494,9 +505,37 @@ Decline still offers new times. The design's automatic refund depends on the cli
 
 - [ ] **Step 1:** Full suite, both projects: all pass. **Step 2:** Full scan: no open high finding. **Step 3:** `/qa` on staging: booking, mentor accept, admin. **Step 4:** Correct the design's skill table to what the ponytail skills really do. **Step 5:** Show the owner the evidence. Phase 2 starts only on their word.
 
+## Baseline finding map
+
+Source: `docs/security/2026-11-25-baseline.md` (27 findings, commit `487d9df`, medium effort, verified by a three-lens panel; found by reading, nothing was run). "Test" is the check that proves the finding closed. Where a task already writes it, the task's step is named; where this plan adds it, it is marked **new**. Findings that share a root cause share a row.
+
+| Finding | Severity | Fixed by | Test requirement |
+| --- | --- | --- | --- |
+| F1, F2, F3: login code returned to the caller | Critical | Task 3 (not returned outside demo mode), Task 20 (hashed) | Task 3 step 1b, for every `DEMO_MODE` value including `DEMO_SHOW_OTP: 'true'`: `demoCode` is undefined. Task 20 step 1: the stored row holds no 6-digit code. Staging runs in demo mode and still shows codes, by design. |
+| F4, F5: hardcoded owner password | High | Task 3 | Task 3 step 1: `admin@demo.in` / `Demo@2026` with `env: {}` → 503; with both variables set → 200. **New:** after Task 10, `GET /core.mjs` on the local server does not contain `Demo@2026` (Task 10 already tests that the core source is not served; add this string). Until Task 10, the literal stays readable in `public/core.mjs`. |
+| F6, F14: `/api/admin/hint` shows the owner email and password | Medium | Task 3 | Task 3 step 1 and 1b: `{ show: false }` with no `email` or `password` key for every non-`true` `DEMO_MODE`. |
+| F7: login codes can be brute-forced; the counter resets per code | Medium | Task 20 | Task 20 step 1: 20 parallel wrong codes → at most 5 `Wrong code`. **New** (step 1b): across five fresh codes for one email, at most 25 wrong guesses in 15 minutes, then 429. |
+| F8, F10: any staff or mentor can change every mentor's fees | Medium | Task 24 | Task 24 step 1 (every admin route with the wrong actor). **New** (step 2b): the fees route has its own row: staff and mentor → 403, owner → 200. |
+| F9, F11, F12: student access is a sequential ID plus a phone number | Medium | Task 24 (lookup limits) | Task 24 step 2: 11th wrong phone per ID → 429, 31st wrong lookup per IP → 429, real student from another IP → 200. **Residual, owner decision:** this plan adds no student session or unguessable ID, so someone who knows a phone number and uses many IPs can still guess IDs. Proposed for Phase 2: an additive random access code on each booking and research ID. |
+| F13: demo-accounts lists contact details | Medium | Task 3 | Task 3 step 1: `{ show: false, accounts: [] }` outside demo mode. |
+| F15, F26: the rate limiter is a read-then-write, so parallel requests pass | Medium, Low | **Gap.** Task 20 counts OTP guesses atomically but not the owner login or the OTP request quota. Proposed: Task 20 | **New** (Task 20 step 1b): 20 parallel wrong owner passwords → at most 8 answer 401, the rest 429; the same for 6 parallel OTP requests for one email → at most 5 accepted. |
+| F16: the browser decides "paid" | Medium | Task 4 now; Razorpay signature check in Phase 2 | Task 4 step 1: paid booking and research submission → 503 with nothing stored, `simulateFail` ignored outside demo mode. Phase 2 adds the signature test. |
+| F17: CSV formula injection in the admin export | Low | **Gap.** Proposed: Task 24A | **New** (Task 24A step 1): cells starting `=`, `+`, `-` or `@` are prefixed with `'`. |
+| F18: the OTP request reveals which emails and phones are registered | Low | **Gap.** Proposed: Task 20 | **New** (Task 20 step 1b): unregistered, paused and active accounts get the same status and body shape. Changes spec 13's "unknown email" case, so the owner decides. |
+| F19: anyone can use up a person's OTP quota and lock them out | Low | Deferred to Phase 2 (engineering review finding 3, already accepted) | Phase 2 test: requests from one IP cannot use up another person's per-email quota; the real person still gets a code. |
+| F20: mentor logout leaves the admin token in the browser and valid | Low | Task 21 (server-side logout), Task 22 (cookies only) | Task 21: after logout the old cookie gets 401. Task 22: no token in `localStorage`; logging out of the team console leaves the portal working; a leftover `mb_atoken` is removed on load. |
+| F21: a mentor can undo their own pause by racing a stale write | Low | **Gap.** Proposed: Phase 2, with F24 (needs a version check on writes) | Phase 2 test: an availability write that overlaps an admin pause or permission change cannot restore `active` or `perms`. |
+| F22: payouts-only staff see every booking's Zoom link and private question | Low | **Gap in Task 24's scope** (it checks routes, not fields). Proposed: Task 24 | **New** (Task 24 step 2b): `payouts`-only staff get no `link`, `doubt`, `challenge` or `review`. |
+| F23: raw Gemini error text returned to anonymous callers | Low | **Gap.** Proposed: Task 24A | **New** (Task 24A step 1): upstream failure → fixed `aiStatus`, no upstream text. |
+| F24: a student can undo a refund by racing the room route | Low | **Gap.** Proposed: Phase 2, with F21. Task 18's `saveBooked` guards new bookings only. | Phase 2 test: a room request overlapping an admin refund leaves the booking refunded. |
+| F25: students choose the audit-log actor name | Low | **Gap.** Proposed: Task 24A | **New** (Task 24A step 1): a student named `admin` is logged as `student: admin`. |
+| F27: `bookings`-only staff read research and login mails through the outbox | Low | **Gap in Task 24's scope.** Proposed: Task 24 | **New** (Task 24 step 2b): outbox rows are filtered by permission; no `login_code` rows for non-owners. |
+
+Findings no existing task covered: F15, F26, F17, F18, F21, F22, F23, F24, F25, F27. F19 was already deferred. The proposals above put F15, F26 and F18 in Task 20, F22 and F27 in Task 24, F17, F23 and F25 in the new Task 24A, and F21 and F24 in Phase 2. None is high or critical. **Owner:** approve or move each.
+
 ## Order and cut line
 
-Task 0 runs alongside. Tasks 1 to 5, 5A and 6 in order, then 7 to 17 in order, then 18 → 19 → 20 → 21 → 22 → 23 → 24. Tasks 25 to 27 can run any time after 13 in parallel (`superpowers:dispatching-parallel-agents`; different files except 25 and 26). If 1 Dec is at risk, move 23 and 27 to Phase 2. Never cut 2, 3, 4, 18, 20, 22 or 24.
+Task 0 runs alongside. Tasks 1 to 5, 5A and 6 in order, then 7 to 17 in order, then 18 → 19 → 20 → 21 → 22 → 23 → 24 → 24A. Tasks 25 to 27 can run any time after 13 in parallel (`superpowers:dispatching-parallel-agents`; different files except 25 and 26). If 1 Dec is at risk, move 23 and 27 to Phase 2. Never cut 2, 3, 4, 18, 20, 22 or 24.
 
 ## Not in this plan
 
