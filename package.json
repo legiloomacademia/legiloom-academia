@@ -1,10 +1,9 @@
 {
-  "name": "mentor-demo",
+  "name": "legiloom-academia",
   "version": "1.0.0",
   "description": "Mentor booking demo on Cloudflare Pages + D1 + Gemini",
   "scripts": {
     "dev": "wrangler pages dev public --d1=DB",
-    "deploy": "wrangler pages deploy public --project-name mentor-demo",
     "test": "playwright test",
     "test:desktop": "playwright test --project=desktop",
     "test:phone": "playwright test --project=phone",
