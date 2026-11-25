@@ -71,6 +71,9 @@ test.describe('phone', () => {
       check('demo bar items are at least 44px tall', bar.items.every(h => h >= 44), bar);
       check('demo bar text is at least 12px', bar.fonts.every(f => f >= 12), bar);
       check('demo bar stays on one line', bar.h <= 60, bar);
+      // Linux Chromium sets text a few px wider than macOS, so one line here needs real spare room, not 4px.
+      const slack = await page.evaluate(() => { const b = document.querySelector('.demo-bar'), s = getComputedStyle(b), k = [...b.children]; return Math.round(b.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) - parseFloat(s.columnGap || 0) * (k.length - 1) - k.reduce((w, e) => { const m = getComputedStyle(e); return w + e.getBoundingClientRect().width + parseFloat(m.marginLeft) + parseFloat(m.marginRight); }, 0)); });
+      check('demo bar has at least 16px spare width on one line', slack >= 16, { slack });
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight)); await page.waitForTimeout(300);
       const covered = await page.evaluate(() => { const b = document.querySelector('.demo-bar').getBoundingClientRect(); return [...document.querySelectorAll('footer .wrap > *')].filter(e => { const r = e.getBoundingClientRect(); return r.bottom > b.top && r.right > b.left && r.left < b.right; }).length; });
       check('demo bar does not cover the footer at the bottom of the page', covered === 0, covered);
