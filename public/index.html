@@ -1028,7 +1028,7 @@ body.noscroll{overflow:hidden}
       <h1 class="disp" style="margin:0;font-size:28px;font-weight:800;">Admin login</h1>
       <div class="seg" role="group" aria-label="Log in as"><button type="button" :aria-pressed="aMode==='owner'" :class="aMode==='owner'?'on':''" @click="aMode='owner';aErr=''">Owner</button><button type="button" :aria-pressed="aMode==='team'" :class="aMode==='team'?'on':''" @click="aMode='team';aErr='';loadTeamAccounts()" data-t="team-tab">Team member</button></div>
       <template v-if="aMode==='owner'">
-        <!-- TODO before launch: remove this demo login hint (and the demo credentials behind it). -->
+        <!-- Demo login hint: the server returns it only when DEMO_MODE is exactly 'true'. -->
         <div v-if="aHint.show" class="hint">Demo login: <b class="mono">{{ aHint.email }}</b> / <b class="mono">{{ aHint.password }}</b><br>The owner login works on two or more devices at the same time (for example the founder and co-founder).</div>
         <label class="fld">Email<input type="email" v-model="aEmail" autocomplete="username"></label>
         <label class="fld">Password<input type="password" v-model="aPass" autocomplete="current-password" @keyup.enter="aLogin"></label>
