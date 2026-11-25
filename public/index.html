@@ -1017,7 +1017,7 @@ body.noscroll{overflow:hidden}
       <span style="display:flex;align-items:center;gap:8px;min-width:0;"><img src="/logo-light.png" width="32" height="30" alt="" class="brand-logo"><span class="disp a-brand"><span class="hide-sm">{{ brand }} · </span>{{ me.owner ? 'Admin' : 'Team console' }}</span></span>
       <div v-if="atoken" class="a-head-actions">
         <span class="hide-sm" style="font-size:13px;color:#CFE2EF;">{{ me.name }}{{ me.owner ? ' (owner)' : me.kind==='mentor' ? ' (mentor)' : ' (team)' }}</span>
-        <button v-if="me.owner" type="button" class="hbtn" @click="aReset">{{ resetArmed ? 'Tap again to reset' : (isMobile ? 'Reset data' : 'Reset demo data') }}</button>
+        <button v-if="me.owner && demo" type="button" class="hbtn" @click="aReset">{{ resetArmed ? 'Tap again to reset' : (isMobile ? 'Reset data' : 'Reset demo data') }}</button>
         <button type="button" class="hbtn" @click="aLogout">Log out</button>
       </div>
     </div>
@@ -1028,7 +1028,7 @@ body.noscroll{overflow:hidden}
       <h1 class="disp" style="margin:0;font-size:28px;font-weight:800;">Admin login</h1>
       <div class="seg" role="group" aria-label="Log in as"><button type="button" :aria-pressed="aMode==='owner'" :class="aMode==='owner'?'on':''" @click="aMode='owner';aErr=''">Owner</button><button type="button" :aria-pressed="aMode==='team'" :class="aMode==='team'?'on':''" @click="aMode='team';aErr='';loadTeamAccounts()" data-t="team-tab">Team member</button></div>
       <template v-if="aMode==='owner'">
-        <!-- TODO before launch: remove this demo login hint (and the demo credentials behind it). -->
+        <!-- Demo login hint: the server returns it only when DEMO_MODE is exactly 'true'. -->
         <div v-if="aHint.show" class="hint">Demo login: <b class="mono">{{ aHint.email }}</b> / <b class="mono">{{ aHint.password }}</b><br>The owner login works on two or more devices at the same time (for example the founder and co-founder).</div>
         <label class="fld">Email<input type="email" v-model="aEmail" autocomplete="username"></label>
         <label class="fld">Password<input type="password" v-model="aPass" autocomplete="current-password" @keyup.enter="aLogin"></label>
@@ -1493,7 +1493,7 @@ body.noscroll{overflow:hidden}
   </div>
 </div>
 
-<nav class="demo-bar" aria-label="Demo screens">
+<nav v-if="demo" class="demo-bar" aria-label="Demo screens">
   <a href="#top" :class="screen==='main'?'on':''">Student site</a>
   <a href="#/mentor" :class="screen==='mentor'?'on':''">Mentor</a>
   <a href="#/admin" :class="screen==='admin'?'on':''">Admin</a>
@@ -1511,7 +1511,7 @@ const TAGLINE = 'Every aspiration deserves a direction';
 const HELPLINE = '+91 90000 12345 (test number)';
 
 // ---------- API: live server when deployed, in-browser core otherwise ----------
-let MODE = 'local', LOCAL = null, LSTORE = null, AI_ON = false;
+let MODE = 'local', LOCAL = null, LSTORE = null, AI_ON = false, DEMO = false;
 function localStore() {
   const KEY = 'mbdemo:v3'; let mem = {};
   const load = () => { try { mem = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { mem = mem || {}; } };
@@ -1528,7 +1528,7 @@ async function detect() {
   try {
     const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 4000);
     const r = await fetch('/api/health', { signal: ctl.signal, cache: 'no-store' }); clearTimeout(t);
-    const j = await r.json(); if (j.ok && j.db) { MODE = 'live'; AI_ON = !!j.ai; return; }
+    const j = await r.json(); if (j.ok && j.db) { MODE = 'live'; AI_ON = !!j.ai; DEMO = j.demo === true; return; }
   } catch (e) {}
   MODE = 'local'; LSTORE = localStore(); LOCAL = createCore({ store: LSTORE, env: { MAX_FILE_MB: 1 }, ai: null });
 }
@@ -1584,7 +1584,7 @@ function blankRs() { return { open: false, name: '', phone: '', email: '', colle
 const app = Vue.createApp({
   data() {
     return {
-      brand: BRAND, tagline: TAGLINE, helpline: HELPLINE, mode: 'local', aiOn: false, screen: 'main', toast: '', failPay: false, isMobile: false,
+      brand: BRAND, tagline: TAGLINE, helpline: HELPLINE, mode: 'local', demo: false, aiOn: false, screen: 'main', toast: '', failPay: false, isMobile: false,
       paths: PATHS, mentors: [], fees: { check: 149, remove: 499 }, showPaths: false, cat: 'research',
       degrees: DEGREES, sems: SEMS, langs: LANGS, ptypes: PTYPES, replyHours: REPLY_HOURS, waGroup: '', waLabel: 'Join our WhatsApp help group',
       dur: 0, fe: {}, feOn: false, rsFe: {}, othFe: {}, intFe: {}, rv: { count: 0, avg: 0, reviews: [] }, rvShow: 6, about: ABOUT, legal: LEGAL,
@@ -1998,7 +1998,7 @@ const app = Vue.createApp({
   async mounted() {
     try { const mq = window.matchMedia('(max-width: 760px)'); this.isMobile = mq.matches; (mq.addEventListener ? mq.addEventListener('change', e => { this.isMobile = e.matches; }) : mq.addListener(e => { this.isMobile = e.matches; })); } catch (e) {}
     window.addEventListener('popstate', () => { if (this.aSel && this.isMobile) this.aSel = null; });
-    await detect(); this.mode = MODE; this.aiOn = AI_ON; this.maxMB = MODE === 'live' ? 4 : 1;
+    await detect(); this.mode = MODE; this.demo = DEMO; this.aiOn = AI_ON; this.maxMB = MODE === 'live' ? 4 : 1;
     window.addEventListener('hashchange', this.route); this.route();
     await this.refreshMentors();
     this.loadReviews();
