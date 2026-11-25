@@ -1,6 +1,6 @@
 // Safe defaults: without DEMO_MODE=true the core never writes sample data and never resets.
 import { test, expect } from '@playwright/test';
-import { createCore } from '../public/core.mjs';
+import { createCore, HOURS, DEGREES, SEMS, LANGS, PTYPES } from '../public/core.mjs';
 import { onlyDesktop } from './helpers.mjs';
 import { memoryStore } from './memory-store.mjs';
 
@@ -90,6 +90,47 @@ for (const v of [undefined, '', 'false', 'TRUE', 'True', '1', 'yes', 'on', ' tru
     expect((await call('GET', '/api/mentor/demo-accounts')).data.accounts).toEqual([]);
   });
 }
+
+// ---- no unpaid "paid" bookings ----
+const NO_PAY = { status: 503, data: { error: 'Payments are not open yet. Please check back soon.' } };
+const avail = [0, 1, 2, 3, 4, 5, 6].flatMap(d => HOURS.map(h => d + '-' + h));
+const student = { name: 'Ananya Verma', phone: '9800000001', email: 'ananya@example.com', college: 'ILS Law College, Pune', agree: true };
+async function booking(call, mentorId) {
+  const days = (await call('GET', '/api/slots', { mentor: mentorId })).data.days;
+  const slot = days.flatMap(d => d.slots).find(s => s.state === 'open').key;
+  return { ...student, mentorId, slot, duration: 20, degree: DEGREES[0], sem: SEMS[0], lang: LANGS[0], doubt: 'How should I prepare for my first court internship?' };
+}
+
+for (const simulateFail of [false, true]) {
+  test(`without demo mode a paid booking is refused and nothing is stored: simulateFail=${simulateFail}`, async () => {
+    const { store, call } = mk({}); await store.put('mentor', 'm1', { ...asha, avail });
+    expect(await call('POST', '/api/bookings', { ...(await booking(call, 'm1')), simulateFail })).toEqual(NO_PAY);
+    for (const t of ['booking', 'lock', 'meta', 'rate']) expect(store.count(t), t).toBe(0);
+  });
+}
+test('without demo mode a free booking still works', async () => {
+  const { store, call } = mk({}); await store.put('mentor', 'm7', { ...asha, id: 'm7', cat: 'research', avail });
+  const r = await call('POST', '/api/bookings', await booking(call, 'm7'));
+  expect(r.status).toBe(200); expect(r.data.booking.pay).toBe('free');
+  expect(store.count('booking')).toBe(1); expect(store.count('lock')).toBe(1);
+});
+test('without demo mode a research submission is refused and nothing is stored', async () => {
+  const { store, call } = mk({});
+  const c = (await call('GET', '/api/challenge')).data; const [a, b] = c.q.match(/\d+/g).map(Number);
+  const body = { ...student, title: 'Consent notices under the DPDP Act', ptype: PTYPES[0], service: 'check', file: { name: 'paper.pdf', data: 'A'.repeat(200) }, chalId: c.id, chalAns: String(a + b) };
+  for (const simulateFail of [false, true]) expect(await call('POST', '/api/research', { ...body, simulateFail })).toEqual(NO_PAY);
+  for (const t of ['research', 'file', 'chunk', 'meta']) expect(store.count(t), t).toBe(0);
+  expect(store.count('chal')).toBe(1);   // refused before the challenge is used up
+  expect(store.count('rate')).toBe(1);   // the one row is the challenge request: refusals must not use the daily limit
+});
+test('without demo mode a failed research payment cannot be retried', async () => {
+  const { store, call } = mk({});
+  const rec = { id: 'RS-1001', name: student.name, phone: student.phone, email: student.email, title: 'Consent notices', pay: 'failed', status: 'unpaid', createdAt: 1, dueAt: 2 };
+  await store.put('research', rec.id, rec);
+  for (const simulateFail of [false, true]) expect(await call('POST', '/api/research/retry', { id: rec.id, phone: rec.phone, simulateFail })).toEqual(NO_PAY);
+  expect(await store.get('research', rec.id)).toEqual(rec);
+  expect((await call('POST', '/api/research/retry', { id: rec.id, phone: '9800000002' })).status).toBe(404);
+});
 
 // The page shows the demo bar only when /api/health says demo.
 test('page: demo bar shows when health says demo', async ({ page }) => {
