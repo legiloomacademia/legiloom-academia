@@ -121,6 +121,7 @@ test('without demo mode a research submission is refused and nothing is stored',
   for (const simulateFail of [false, true]) expect(await call('POST', '/api/research', { ...body, simulateFail })).toEqual(NO_PAY);
   for (const t of ['research', 'file', 'chunk', 'meta']) expect(store.count(t), t).toBe(0);
   expect(store.count('chal')).toBe(1);   // refused before the challenge is used up
+  expect(store.count('rate')).toBe(1);   // the one row is the challenge request: refusals must not use the daily limit
 });
 test('without demo mode a failed research payment cannot be retried', async () => {
   const { store, call } = mk({});
