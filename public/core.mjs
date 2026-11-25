@@ -341,9 +341,11 @@ export function createCore(opts) {
   const env = opts.env || {};
   const ai = opts.ai || null;          // async (q) => { category, summary, steps, mentor } | null
   const now = () => Date.now();
-  const ADMIN_EMAIL = (env.ADMIN_EMAIL || 'admin@demo.in').toLowerCase();
-  const ADMIN_PASSWORD = env.ADMIN_PASSWORD || 'Demo@2026';
-  const SHOW_OTP = String(env.DEMO_SHOW_OTP || 'true') !== 'false';
+  const DEMO = demoMode(env);
+  // Outside demo mode there is no default owner login and no visible code.
+  const ADMIN_EMAIL = (env.ADMIN_EMAIL || (DEMO ? 'admin@demo.in' : '')).toLowerCase();
+  const ADMIN_PASSWORD = env.ADMIN_PASSWORD || (DEMO ? 'Demo@2026' : '');
+  const SHOW_OTP = DEMO && String(env.DEMO_SHOW_OTP || 'true') !== 'false';
   const MAX_FILE = Math.round((Number(env.MAX_FILE_MB) || 4) * 1024 * 1024);
   const CHUNK = 400000;
 
@@ -690,7 +692,7 @@ export function createCore(opts) {
     const seg = path.replace(/^\/api\/?/, '').split('/').filter(Boolean);
     const p0 = seg[0], p1 = seg[1], p2 = seg[2], p3 = seg[3];
 
-    if (p0 === 'health') return ok({ ok: true, db: true, ai: !!ai, calls: 'zoom', mail: 'outbox' });
+    if (p0 === 'health') return ok({ ok: true, db: true, ai: !!ai, calls: 'zoom', mail: 'outbox', demo: DEMO });
 
     // ================= public =================
     if (p0 === 'mentors' && method === 'GET') {
@@ -945,12 +947,13 @@ export function createCore(opts) {
 
     // ================= admin console (owner, team, or mentors with granted access) =================
     if (p0 === 'admin' && p1 === 'login' && method === 'POST') {
+      if (!ADMIN_EMAIL || !ADMIN_PASSWORD) return err(503, 'Admin login is not set up yet.');
       if (!(await limit('alogin:' + (ip || 'x'), 8, 900000))) return err(429, 'Too many attempts. Wait 15 minutes.');
       if (String(body.email || '').trim().toLowerCase() !== ADMIN_EMAIL || String(body.password || '') !== ADMIN_PASSWORD) return err(401, 'Wrong email or password.');
       await audit('admin', 'logged in');
       return ok({ token: await newSession('owner', ADMIN_EMAIL, 12) });
     }
-    if (p0 === 'admin' && p1 === 'hint' && method === 'GET') return ok({ show: SHOW_OTP && !env.ADMIN_PASSWORD, email: ADMIN_EMAIL, password: !env.ADMIN_PASSWORD ? ADMIN_PASSWORD : undefined });
+    if (p0 === 'admin' && p1 === 'hint' && method === 'GET') return SHOW_OTP && !env.ADMIN_PASSWORD ? ok({ show: true, email: ADMIN_EMAIL, password: ADMIN_PASSWORD }) : ok({ show: false });
     if (p0 === 'admin') {
       const a = await actor(token); if (!a) return err(401, 'Please log in again.');
       if (!a.owner && a.perms.length === 0) return err(403, 'You do not have access to the admin console.');
