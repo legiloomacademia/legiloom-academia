@@ -39,7 +39,7 @@
 2. Two students booking one slot in the same instant: one 200, one 409, and the loser leaves no booking row (Task 18).
 3. Wrong login codes fired in parallel must not get more than 5 guesses (Task 20).
 4. A mentor with extra access opens the admin console, then logs out of one of the two: the other must still work (Task 22).
-5. A booking ID guessed with many phone numbers must be cut off, while the real student can still open theirs from another network (Task 24).
+5. A booking ID tried with many wrong tokens or phone numbers must be refused, and the real student with the link opens theirs from any network (Tasks 23A and 24).
 
 ## File Structure
 
@@ -56,7 +56,7 @@
 | `functions/lib/core.mjs` | builds `ctx`, dispatches to routes | 10, 17 |
 | `functions/lib/ai.mjs` | Gemini client, built-in answers | 10 |
 | `functions/lib/seed.mjs` | sample data, demo mode only | 11 |
-| `functions/lib/auth.mjs` | rate limits, codes, sessions, roles | 12, 20 to 23 |
+| `functions/lib/auth.mjs` | rate limits, codes, sessions, roles, student access tokens | 12, 20 to 23A |
 | `functions/lib/mail.mjs` | templates, outbox, cap, reminders | 13 |
 | `functions/lib/slots.mjs` | availability and slot claims | 14, 18, 19 |
 | `functions/lib/bookings.mjs` | booking queries, fees, views | 15 |
@@ -103,8 +103,8 @@
 
 **Skills:** `claude-security` full scan, own session, at night. Report only.
 
-- [ ] **Step 1:** Run the full scan at commit `3f7fc11` and save the verified findings, each with file, line and severity.
-- [ ] **Step 2:** For every high finding, name the task here that fixes it, or add a task. Show the owner. Nothing is fixed in this task.
+- [x] **Step 1:** Run the full scan and save the verified findings, each with file, line and severity. Done 25 Nov at commit `487d9df` (`3f7fc11` plus documents only), medium effort: 27 findings (3 critical, 2 high, 11 medium, 11 low), all `verified`. Report: `docs/security/2026-11-25-baseline.md`.
+- [x] **Step 2:** Name the task that fixes each finding, or add a task. See "Baseline finding map" below. Nothing is fixed in this task. The owner approved its additions on 25 Nov: Task 20 and Task 24 test rows, Task 24A (cuttable), and Task 23A.
 
 ### Task 1: Tests on every pull request
 
@@ -412,13 +412,18 @@ Decline still offers new times. The design's automatic refund depends on the cli
 
 ### Task 20: Hashed, single-use login codes
 
-**Files:** Modify: `functions/lib/auth.mjs`, `functions/lib/routes/login.mjs`, `playwright.config.mjs` (bindings `SESSION_PEPPER`, `OTP_IP_LIMIT=1000`). Create: `tests/22-login-codes.spec.mjs`
+**Files:** Modify: `functions/lib/auth.mjs`, `functions/lib/routes/login.mjs`, `public/index.html` (login screens show the reply `message`), `tests/13-new-requirements.spec.mjs` (the unknown-email case), `playwright.config.mjs` (bindings `SESSION_PEPPER`, `OTP_IP_LIMIT=1000`). Create: `tests/22-login-codes.spec.mjs`
 
 **Interfaces — Produces:** `issueCode(okey) → Promise<string>`; `checkCode(okey, code) → Promise<'ok' | 'expired' | 'locked' | 'wrong'>`. The stored row is `{ nonce, hash, exp }`, `hash = HMAC-SHA-256(SESSION_PEPPER, okey + ':' + nonce + ':' + code)` in hex via `crypto.subtle`.
 
 **Skills:** base set, `claude-security` diff scan
 
 - [ ] **Step 1: Write the failing tests:** the stored row contains no 6-digit code anywhere in its JSON; right code → 200, the same code again → 400; after 10 minutes → 400; **20 wrong codes in parallel** → at most 5 answer `Wrong code`, the rest 429, and the right code then gives 429; 6th code request for one email in 15 minutes → 429; 21st from one IP with different emails → 429 (limit `OTP_IP_LIMIT`, default 20); without `SESSION_PEPPER` outside demo mode → 503 `Login is not set up yet.`
+- [ ] **Step 1b: Baseline-map tests (F7, F15, F18, F26; approved by the owner, 25 Nov):**
+  - Five fresh codes for one email, with 5 wrong guesses on each, accept at most 25 wrong guesses in 15 minutes, then 429.
+  - 20 parallel wrong owner passwords on `POST /api/admin/login` → at most 8 answer 401, the rest 429, and the right password then gives 429. The owner limiter and the OTP request quota count with insert-only rows, not `limit()`'s read-then-write; 6 parallel OTP requests for one email → at most 5 accepted.
+  - Uniform OTP request (F18): for an unregistered, a paused and an active account, `POST /api/mentor/otp` and `/api/team/otp` return the same status 200 and the same body `{ sent: true, message: "If this email is registered, we've sent a code." }` (for a phone number: `"If this phone number is registered, we've sent a code."`). No `to` field, no `demoCode` outside demo mode, and the 429 quota applies to the submitted value whether or not it is registered. In demo mode an active account still gets `demoCode`; that is the only difference.
+  - Spec 13's "unknown email" case now expects that 200 and message, and a login with the unknown email still fails with the generic wrong-code reply. The login screens show `message` instead of the masked address. Timing differences between the registered and unregistered paths are not covered.
 - [ ] **Step 2:** Run, FAIL.
 - [ ] **Step 3:** Guesses are counted with insert-only rows, which are atomic: `store.add('otptry', nonce + ':' + n)` for n = 1 to 5, first success is the attempt, none left is `locked`. Single use: `store.add('otpused', nonce)` must be true. In demo mode a missing pepper falls back to `'demo-pepper'`.
 - [ ] **Step 4:** Run specs 22, 01, 03, 13. Expected: PASS. Commit `feat: hashed single-use login codes`.
@@ -454,15 +459,57 @@ Decline still offers new times. The design's automatic refund depends on the cli
 - [ ] **Step 1: Write the failing test:** three owner logins → first 401, second and third 200; team and mentor sessions are not capped; the audit log has `oldest admin session closed (2-device limit)`.
 - [ ] **Step 2:** Run, FAIL. **Step 3:** Session rows gain `at`; on an owner login delete the oldest unexpired owner rows beyond 2. **Step 4:** Full suite. Commit `feat: two admin devices`.
 
+### Task 23A: Student access tokens (F9, F11, F12; owner decision, 25 Nov)
+
+Added after the engineering review, so that review does not cover it. It replaces "booking ID plus phone number" as the proof of identity for students.
+
+**Files:** Modify: `functions/lib/auth.mjs` (`newAccessToken`, `checkAccessToken`), `functions/lib/routes/student.mjs`, `routes/research.mjs`, `routes/admin.mjs` (re-issue), `functions/lib/mail.mjs` (`compose`, outbox mask), `functions/lib/seed.mjs` (demo bookings get known tokens; `SEED_VERSION` up by 1), `public/index.html` (track screen), `tests/helpers.mjs` and the specs that look up a booking by phone (01, 03, 04, 12, 13). Create: `tests/27-access-tokens.spec.mjs`
+
+**Interfaces — Produces:**
+- `newAccessToken() → Promise<{ token, hash }>`: 16 random bytes from `crypto.getRandomValues` (128 bits), `token` as base64url (22 characters), `hash = HMAC-SHA-256(SESSION_PEPPER, 'access:' + token)` in hex. Demo mode with no pepper uses the `'demo-pepper'` fallback from Task 20.
+- `checkAccessToken(doc, token) → Promise<boolean>`: false when `doc.tokHash` is missing or `token` is not a string; otherwise hashes `token` and compares the two equal-length hashes in constant time (`crypto.subtle.verify` on the HMAC, or a byte-wise XOR with no early exit). No `===` or `startsWith` on a hash anywhere.
+- Booking and research documents gain `tokHash` (additive). `POST /api/bookings` and `POST /api/research` replies gain `accessToken`, shown once. Only the hash is stored, so a token cannot be read back.
+- The link is `SITE_URL + '/#track?id=<ID>&t=<token>'`. The token is in the fragment, which the browser never sends to a server, so it is not in request lines, access logs or `Referer`. The page sends it as `token` in the JSON body (or the `X-Access-Token` header on a GET), never in a URL path or query.
+- Student routes `lookup, pick, msgs, msg, room, feedback` and research `lookup, report, retry` require `token`. A phone number alone is not accepted. The ID-plus-phone lookup is removed, not kept: with it, F9, F11 and F12 would stay open.
+- `POST /api/admin/bookings/:id/access-link` and `/api/admin/research/:id/access-link` (permission `bookings` or `research`): issue a new token, which replaces the old one and is returned once. This is how a student who lost the link is helped until real email exists in Phase 2.
+
+**Skills:** base set, `antislop:antislop-copywriting` for the track screen's wording, `claude-security` diff scan, gstack `/cso`
+
+- [ ] **Step 1: Write the failing tests** (core level unless marked):
+  - A new booking and a new research submission reply with `accessToken` of at least 22 base64url characters; the stored document has a 64-character hex `tokHash`; `JSON.stringify` of every stored row contains neither the raw token nor `accessToken`.
+  - **Wrong token → 404:** each of the 12 routes above with a wrong token, with no token, and with a token of the wrong type (number, array, object) → 404 with the same body as an ID that does not exist, and nothing changes in the store.
+  - **Another booking's token → 404:** a booking A token on booking B's ID, for every route, and for a research ID with a booking token and the reverse → 404.
+  - **The right token works:** every route succeeds with it; a phone number plus the right ID and no token → 404 (the old lookup is gone).
+  - **Constant time:** `checkAccessToken` returns false for a missing `tokHash`, for a hash of a different length and for a one-character difference at the first and at the last position; `grep -n "tokHash" functions/lib/` lists only `auth.mjs` and the two places that write it, shown in the pull request.
+  - **Never in logs:** run one booking → pick → message → feedback flow and one research flow with `console.log`, `info`, `warn` and `error` spied; no argument contains the token. The audit log, the mail outbox bodies (the link is stored as `…&t=••••••`, the real link goes only to the sender) and every error reply contain no token. Page test: no request URL, request header named `Referer`, or `console` message in the browser contains the token.
+  - **Views:** `adminView`, `mentorView`, `studentView` and the CSV export never contain `tokHash`.
+  - **Re-issue:** staff with `bookings` get a new token and the old one then gives 404; staff without it → 403; the audit entry names the booking and not the token.
+  - **Page (desktop and phone):** opening the confirmation link shows the booking; the address bar keeps the fragment, nothing is written to `localStorage` or `sessionStorage`, and a visit with no token shows "Open the link from your confirmation. Lost it? Contact us." and no phone field.
+- [ ] **Step 2:** Run spec 27. Expected: FAIL.
+- [ ] **Step 3:** Implement. Update the helpers and the specs that looked up by phone to use the token from the booking reply; `signIn` and the admin helpers are unchanged.
+- [ ] **Step 4:** Full suite, both projects. Expected: PASS. Commit `feat: student access tokens replace booking ID and phone`.
+
+Until real email exists (Phase 2), the booking confirmation screen is the only place a student sees the link, with a "Copy link" button, and it stays in the outbox only in masked form. Task 24's student rows and limits now run on tokens.
+
 ### Task 24: Owner checks and lookup limits
 
-**Files:** Modify: the route files that fail. Create: `tests/24-owner-checks.spec.mjs`
+**Files:** Modify: the route files that fail, `public/index.html` (`csv`, F17). Create: `tests/24-owner-checks.spec.mjs`
 
 **Skills:** base set, gstack `/cso`, `claude-security` diff scan
 
-- [ ] **Step 1: Write the failing tests** as one table with a row per route in `functions/lib/routes/`, each with the wrong actor: student routes (`pick, msgs, msg, room, feedback, lookup`, research `lookup, report, retry`) with another phone → 404; mentor routes (`msgs, msg, review, link, room, action, files`) as another mentor → 404; every admin route with no session → 401, as a mentor without access → 403, as staff without that permission → 403; a file with no owner record → 404 for non-owners. The pull request lists `grep -n "method ===" functions/lib/routes/` next to the table rows, so a reviewer can see none is missing.
-- [ ] **Step 2: Write the failing limit tests:** the 11th wrong phone for one booking ID within an hour from one IP → 429; 31st wrong lookup from one IP across IDs → 429; while one IP is blocked, the right phone from another IP → 200; right lookups are never counted.
-- [ ] **Step 3:** Run, FAIL. **Step 4:** Fix in the route that fails; `ctx.limit` counts every call, so add `ctx.overLimit(key, max, windowMs)`, which only reads. Check `overLimit` for `lookfail:<ip>:<id>` (10 an hour) and `lookfail:<ip>` (30 an hour) before reading the booking; call `limit` on both only after a wrong phone. **Step 5:** Full suite. Commit `feat: owner checks on every route and lookup limits`.
+- [ ] **Step 1: Write the failing tests** as one table with a row per route in `functions/lib/routes/`, each with the wrong actor: student routes (`pick, msgs, msg, room, feedback, lookup`, research `lookup, report, retry`) with no token, a wrong token, or another booking's token → 404 (Task 23A defines the token; a phone number alone is never enough); mentor routes (`msgs, msg, review, link, room, action, files`) as another mentor → 404; every admin route with no session → 401, as a mentor without access → 403, as staff without that permission → 403; a file with no owner record → 404 for non-owners. The pull request lists `grep -n "method ===" functions/lib/routes/` next to the table rows, so a reviewer can see none is missing.
+- [ ] **Step 2: Write the failing limit tests:** the 11th wrong token for one booking ID within an hour from one IP → 429; 31st wrong lookup from one IP across IDs → 429; while one IP is blocked, the right token from another IP → 200; right lookups are never counted. The 429 and the 404 for a missing booking, a wrong token and a missing token carry the same body.
+- [ ] **Step 2b: Baseline-map tests (F8, F10, F17, F22, F27; approved by the owner, 25 Nov):** (F17, stays in Phase 1 even if Task 24A is cut) an interest note or price `=HYPERLINK("http://x","y")` comes out of the admin CSV export as `'=HYPERLINK(...)`, and likewise for a cell starting `+`, `-` or `@`, or a tab or carriage return; `PUT /api/admin/fees` as staff with any permission, and as a mentor with any granted section → 403, as owner → 200 (the fees row is owner-only, as the gate at the top of the admin routes lists it); `GET /api/admin/data` as `payouts`-only staff returns no `link`, `doubt`, `challenge` or `review` on any booking; the outbox as `bookings`-only staff returns no `research_*` rows and no `login_code` rows, and as `research`-only staff returns only research rows.
+- [ ] **Step 3:** Run, FAIL. **Step 4:** Fix in the route that fails; `ctx.limit` counts every call, so add `ctx.overLimit(key, max, windowMs)`, which only reads. Check `overLimit` for `lookfail:<ip>:<id>` (10 an hour) and `lookfail:<ip>` (30 an hour) before reading the booking; call `limit` on both only after a wrong token. **Step 5:** Full suite. Commit `feat: owner checks on every route and lookup limits`.
+
+### Task 24A: Low-severity hardening from the baseline scan (approved by the owner, 25 Nov; cuttable)
+
+**Files:** Modify: `functions/lib/ai.mjs`, `functions/lib/routes/research.mjs` and `routes/student.mjs` (audit actor), `functions/lib/auth.mjs` (`audit`). Create: `tests/26-low-hardening.spec.mjs`
+
+**Skills:** base set. Cut before Task 23 if 1 Dec is at risk. F17 is not here: it is in Task 24 and stays in Phase 1.
+
+- [ ] **Step 1: Write the failing tests:** (F23) when the Gemini call fails with a body containing `key=AIza...` or a project id, `POST /api/guide` returns a fixed `aiStatus` and never the upstream text; (F25) a student who submits the name `admin` or `system` is recorded in the audit log as `student: admin`, and the console shows it that way, so no student entry can match a staff or mentor name.
+- [ ] **Step 2:** Run, FAIL. **Step 3:** Implement. **Step 4:** Full suite. Commit `fix: upstream error text and audit actor names`.
 
 ### Task 25: About page — blocked on `docs/client/`
 
@@ -494,9 +541,37 @@ Decline still offers new times. The design's automatic refund depends on the cli
 
 - [ ] **Step 1:** Full suite, both projects: all pass. **Step 2:** Full scan: no open high finding. **Step 3:** `/qa` on staging: booking, mentor accept, admin. **Step 4:** Correct the design's skill table to what the ponytail skills really do. **Step 5:** Show the owner the evidence. Phase 2 starts only on their word.
 
+## Baseline finding map
+
+Source: `docs/security/2026-11-25-baseline.md` (27 findings, commit `487d9df`, medium effort, verified by a three-lens panel; found by reading, nothing was run). "Test" is the check that proves the finding closed. Where a task already writes it, the task's step is named; where this plan adds it, it is marked **new**. Findings that share a root cause share a row.
+
+| Finding | Severity | Fixed by | Test requirement |
+| --- | --- | --- | --- |
+| F1, F2, F3: login code returned to the caller | Critical | Task 3 (not returned outside demo mode), Task 20 (hashed) | Task 3 step 1b, for every `DEMO_MODE` value including `DEMO_SHOW_OTP: 'true'`: `demoCode` is undefined. Task 20 step 1: the stored row holds no 6-digit code. Staging runs in demo mode and still shows codes, by design. |
+| F4, F5: hardcoded owner password | High | Task 3 | Task 3 step 1: `admin@demo.in` / `Demo@2026` with `env: {}` → 503; with both variables set → 200. **New:** after Task 10, `GET /core.mjs` on the local server does not contain `Demo@2026` (Task 10 already tests that the core source is not served; add this string). Until Task 10, the literal stays readable in `public/core.mjs`. |
+| F6, F14: `/api/admin/hint` shows the owner email and password | Medium | Task 3 | Task 3 step 1 and 1b: `{ show: false }` with no `email` or `password` key for every non-`true` `DEMO_MODE`. |
+| F7: login codes can be brute-forced; the counter resets per code | Medium | Task 20 | Task 20 step 1: 20 parallel wrong codes → at most 5 `Wrong code`. **New** (step 1b): across five fresh codes for one email, at most 25 wrong guesses in 15 minutes, then 429. |
+| F8, F10: any staff or mentor can change every mentor's fees | Medium | Task 24 | Task 24 step 1 (every admin route with the wrong actor). **New** (step 2b): the fees route has its own row: staff and mentor → 403, owner → 200. |
+| F9, F11, F12: student access is a sequential ID plus a phone number | Medium | **Task 23A** (owner decision, 25 Nov: Phase 1), plus Task 24 limits | Task 23A step 1: wrong token → 404, another booking's token → 404, phone alone → 404, token at least 128 bits, only the hash stored, constant-time compare, token never in logs, audit log, outbox or request URLs. Task 24 step 2: 11th wrong token per ID → 429, 31st per IP → 429, real student from another IP → 200. |
+| F13: demo-accounts lists contact details | Medium | Task 3 | Task 3 step 1: `{ show: false, accounts: [] }` outside demo mode. |
+| F15, F26: the rate limiter is a read-then-write, so parallel requests pass | Medium, Low | Task 20 (approved, 25 Nov). It counted OTP guesses atomically but not the owner login or the OTP request quota. | **New** (Task 20 step 1b): 20 parallel wrong owner passwords → at most 8 answer 401, the rest 429; 6 parallel OTP requests for one email → at most 5 accepted. |
+| F16: the browser decides "paid" | Medium | Task 4 now; Razorpay signature check in Phase 2 | Task 4 step 1: paid booking and research submission → 503 with nothing stored, `simulateFail` ignored outside demo mode. Phase 2 adds the signature test. |
+| F17: CSV formula injection in the admin export | Low | Task 24 (approved, 25 Nov; stays in Phase 1 even if Task 24A is cut) | **New** (Task 24 step 2b): cells starting `=`, `+`, `-`, `@`, tab or carriage return are prefixed with `'`. |
+| F18: the OTP request reveals which emails and phones are registered | Low | Task 20 (approved, 25 Nov) | **New** (Task 20 step 1b): unregistered, paused and active accounts get the same 200 and `If this email is registered, we've sent a code.`; spec 13's "unknown email" case is updated to match. |
+| F19: anyone can use up a person's OTP quota and lock them out | Low | Deferred to Phase 2 (engineering review finding 3, already accepted) | Phase 2 test: requests from one IP cannot use up another person's per-email quota; the real person still gets a code. |
+| F20: mentor logout leaves the admin token in the browser and valid | Low | Task 21 (server-side logout), Task 22 (cookies only) | Task 21: after logout the old cookie gets 401. Task 22: no token in `localStorage`; logging out of the team console leaves the portal working; a leftover `mb_atoken` is removed on load. |
+| F21: a mentor can undo their own pause by racing a stale write | Low | Phase 2, with F24 (approved, 25 Nov; needs a version check on writes) | Phase 2 test: an availability write that overlaps an admin pause or permission change cannot restore `active` or `perms`. |
+| F22: payouts-only staff see every booking's Zoom link and private question | Low | Task 24 (approved, 25 Nov; it checked routes, not fields) | **New** (Task 24 step 2b): `payouts`-only staff get no `link`, `doubt`, `challenge` or `review`. |
+| F23: raw Gemini error text returned to anonymous callers | Low | Task 24A (approved, cuttable) | **New** (Task 24A step 1): upstream failure → fixed `aiStatus`, no upstream text. |
+| F24: a student can undo a refund by racing the room route | Low | Phase 2, with F21 (approved, 25 Nov). Task 18's `saveBooked` guards new bookings only. | Phase 2 test: a room request overlapping an admin refund leaves the booking refunded. |
+| F25: students choose the audit-log actor name | Low | Task 24A (approved, cuttable) | **New** (Task 24A step 1): a student named `admin` is logged as `student: admin`. |
+| F27: `bookings`-only staff read research and login mails through the outbox | Low | Task 24 (approved, 25 Nov) | **New** (Task 24 step 2b): outbox rows are filtered by permission; no `login_code` rows for non-owners. |
+
+Findings no task covered at first: F15, F26, F17, F18, F21, F22, F23, F24, F25, F27, and F9, F11, F12 as more than limits. Owner decisions, 25 Nov: F15, F26, F18 in Task 20; F22, F27 and F17 in Task 24 (F17 stays in Phase 1); F23 and F25 in Task 24A, which can be cut; F21 and F24 in Phase 2; F9, F11, F12 in the new Task 23A. F19 was already deferred to Phase 2. None is high or critical.
+
 ## Order and cut line
 
-Task 0 runs alongside. Tasks 1 to 5, 5A and 6 in order, then 7 to 17 in order, then 18 → 19 → 20 → 21 → 22 → 23 → 24. Tasks 25 to 27 can run any time after 13 in parallel (`superpowers:dispatching-parallel-agents`; different files except 25 and 26). If 1 Dec is at risk, move 23 and 27 to Phase 2. Never cut 2, 3, 4, 18, 20, 22 or 24.
+Task 0 runs alongside. Tasks 1 to 5, 5A and 6 in order, then 7 to 17 in order, then 18 → 19 → 20 → 21 → 22 → 23 → 23A → 24 → 24A. Tasks 25 to 27 can run any time after 13 in parallel (`superpowers:dispatching-parallel-agents`; different files except 25 and 26). If 1 Dec is at risk, move 23 and 27 to Phase 2. Never cut 2, 3, 4, 18, 20, 22, 23A or 24 (Task 24 includes F17). Task 24A can be cut; F21 and F24 are Phase 2.
 
 ## Not in this plan
 
