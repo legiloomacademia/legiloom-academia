@@ -51,7 +51,7 @@ export async function onRequest({ request, env }) {
     if (origin && new URL(origin).host !== url.host) return new Response(JSON.stringify({ error: 'Cross-site request blocked' }), { status: 403, headers: HEADERS });
   }
   const store = d1Store(env.DB); await store.init();
-  const core = createCore({ store, env, ai: geminiClient(env.GEMINI_API_KEY, env.GEMINI_MODEL) });
+  const core = createCore({ store, env: { ...env, SITE_URL: env.SITE_URL || url.origin }, ai: geminiClient(env.GEMINI_API_KEY, env.GEMINI_MODEL) });
   let body = {};
   if (request.method === 'GET') url.searchParams.forEach((v, k) => { body[k] = v; });
   else { try { body = await request.json(); } catch (e) { body = {}; } }

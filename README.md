@@ -32,7 +32,7 @@ The owner sets this up once, before the first staging deploy. Never share or com
 - Cloudflare API token permissions: **Account: Cloudflare Pages Edit, D1 Edit only**, limited to the client's account. These cover the whole account, so the token can also reach `legiloom` and `legiloom-prod`; keep it in GitHub secrets only. This deploy (Task 5A) uses only Pages Edit.
 - Create the D1 database `legiloom-staging` and bind it as `DB` in the `legiloom-staging` project's Production environment.
 - `legiloom-staging`, Production environment variables: `ADMIN_EMAIL`, `ADMIN_PASSWORD` (as a secret), `GEMINI_MODEL`, `DEMO_MODE=true`. Never set `DEMO_MODE` on `legiloom`.
-- Also there: `SITE_URL` (the staging address). It takes effect for email links; until it is set, links use the old default, `https://mentor-demo.pages.dev`.
+- Also there: `SITE_URL` (the staging address). It takes effect for email links; until it is set, links use the address of the request.
 - Optional on `legiloom-staging`: `GEMINI_API_KEY` (a secret; without it the AI guide uses its built-in answers) and `DEMO_SHOW_OTP` (`false` stops showing mentor login codes on screen).
 - The production branch of `legiloom-staging` is `main`.
 
@@ -43,7 +43,7 @@ After a deploy, open `/api/health` on the staging address. Expected: `ok`, `db` 
 - **Admin:** `/#/admin`, using `ADMIN_EMAIL` and `ADMIN_PASSWORD`. If you set no password, the demo uses `admin@demo.in` / `Demo@2026` and shows that hint on the login page.
 - **Mentor:** `/#/mentor`. Pick a mentor from the list (or type their email), then tap "Email me a code". In the demo the code also appears on screen.
 - **Team member:** `/#/admin`, "Team member" tab. Sample emails: rahul.verma@example.com (bookings/feedback/requests) and sneha.pillai@example.com (research desk/feedback).
-- Optional `SITE_URL` sets the address used in email links (default `https://mentor-demo.pages.dev`).
+- Optional `SITE_URL` sets the address used in email links (if unset, links use the address of the request).
 - Sessions run on Zoom: the mentor creates a meeting (ideally from a Legiloom Academia Zoom account) and pastes the link on the confirmed booking. Only `zoom.us` links are accepted. No video API key is needed.
 - Optional `MAX_FILE_MB` sets the upload limit (default 4 MB).
 

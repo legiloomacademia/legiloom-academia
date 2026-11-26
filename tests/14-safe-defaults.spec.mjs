@@ -1,7 +1,7 @@
 // Safe defaults: without DEMO_MODE=true the core never writes sample data and never resets.
 import { test, expect } from '@playwright/test';
 import { createCore, HOURS, DEGREES, SEMS, LANGS, PTYPES } from '../public/core.mjs';
-import { onlyDesktop } from './helpers.mjs';
+import { onlyDesktop, BASE, api, resetData, firstOpenSlot, student as apiStudent } from './helpers.mjs';
 import { memoryStore } from './memory-store.mjs';
 
 onlyDesktop(test);
@@ -130,6 +130,25 @@ test('without demo mode a failed research payment cannot be retried', async () =
   for (const simulateFail of [false, true]) expect(await call('POST', '/api/research/retry', { id: rec.id, phone: rec.phone, simulateFail })).toEqual(NO_PAY);
   expect(await store.get('research', rec.id)).toEqual(rec);
   expect((await call('POST', '/api/research/retry', { id: rec.id, phone: '9800000002' })).status).toBe(404);
+});
+
+// ---- email links point at the right site ----
+for (const SITE_URL of ['https://example.test', undefined]) {
+  test(`email links follow SITE_URL=${SITE_URL}, never an old default`, async () => {
+    const { store, call } = mk({ DEMO_MODE: 'true', SITE_URL });
+    const id = (await call('GET', '/api/mentors')).data.mentors[0].id;   // seeds the sample mails
+    const b = (await call('POST', '/api/bookings', await booking(call, id))).data.booking;
+    const mail = await store.all('mail');
+    expect(mail.find(m => m.bookingId === b.id && m.kind === 'student_paid').body).toContain((SITE_URL || '') + '/#track');
+    expect(mail.filter(m => String(m.body).includes('mentor-demo'))).toEqual([]);
+  });
+}
+test('server: without SITE_URL email links use the address of the request', async () => {
+  const own = await resetData();
+  const b = (await api('POST', '/api/bookings', apiStudent({ mentorId: 'm1', slot: await firstOpenSlot('m1') }))).data.booking;
+  const mail = (await api('GET', '/api/admin/data', null, own)).data.mail;
+  expect(mail.find(m => m.bookingId === b.id && m.kind === 'student_paid').body).toContain(BASE + '/#track');
+  expect(mail.filter(m => String(m.body).includes('mentor-demo'))).toEqual([]);
 });
 
 // The page shows the demo bar only when /api/health says demo.
