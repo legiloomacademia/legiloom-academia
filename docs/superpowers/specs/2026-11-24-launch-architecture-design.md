@@ -145,12 +145,13 @@ One rule drives the layout: each concern lives in one module, and modules talk o
 | `slots.mjs` (new) | slot table with a unique key per mentor and slot, so double booking is impossible | payments |
 | `bookings.mjs` | booking states, fees, amounts, durations | email text |
 | `payments.mjs` (new) | Razorpay order, signature check, webhook dedupe by event ID, refunds | UI |
-| `mail.mjs` | templates, outbox, daily cap, reminder conditions | booking rules |
+| `mail.mjs` | templates (the client's five emails, 26 Nov), outbox, daily cap, reminder conditions | booking rules |
+| `due.mjs` (new, 26 Nov) | reply and pick deadlines, expiry, refund-due marks, due mails | email text |
 | `auth.mjs` | login codes (hashed), sessions, roles, admin 2-device limit | emails text |
-| `ai.mjs` | Gemini model fallback, `aiStatus` | bookings |
+| `ai.mjs` | Gemini model fallback, `aiStatus`, `redactForAi`: only the redacted question is sent | bookings, users |
 | `routes/*.mjs` | thin handlers: parse, authorize, call a module, reply | direct SQL |
 | `functions/api/[[path]].js` | wiring only: builds the core per request | logic |
-| `workers/cron` (new) | sends due reminders every 5 minutes, expires stale holds, reconciles payments | UI |
+| `workers/cron` (new) | a separate Worker (Pages Functions have no cron), every 5 minutes calls `runDue`: 1-hour reminders, reply deadlines, stale holds; later reconciles payments | UI |
 
 Frontend and backend stay in sync through three rules: one shared `validate.mjs`; one error shape `{error, fields}`; and every API change is additive (new fields, never renamed ones) so an old page never breaks against a new server. Database changes follow the same rule: add a column first, switch code, remove the old column in a later release.
 
@@ -158,15 +159,15 @@ Frontend and backend stay in sync through three rules: one shared `validate.mjs`
 
 The server decides every price and every slot. The browser only asks.
 
-1. The student picks a mentor, a 10 or 20 minute session and a time. The server reads the fee from the mentor record, never from the request.
+1. The student picks a mentor, a 10 or 20 minute session, a mode (video or in-person; phone waits for the client) and a time, says whether they are 18 or older (under 18: a guardian's name, email and consent), ticks the Terms and Privacy Policy, and may tick consent to recording. The server stores which Terms and Privacy versions were accepted. The server reads the fee from the mentor record, never from the request.
 2. The server holds the slot for 10 minutes by inserting rows into the slot table. A second request for the same slot fails with 409 "slot just taken".
 3. The server creates a Razorpay order for that amount and returns the order ID and public key only.
 4. The student pays in Razorpay Checkout. The browser posts the payment result, and the server checks the signature against the order ID stored in the database.
 5. The booking moves from held to paid and waiting for the mentor. The Razorpay webhook confirms it later, and duplicates are ignored by event ID.
-6. Emails are queued: student confirmation (12-hour reply promise) and the mentor request, plus reminders that are cancelled if the booking changes.
-7. The mentor accepts and adds the meeting link, and the student gets the link email and the reminder before the meeting.
-8. If the mentor declines or misses the deadline, or the slot was lost before payment landed, an automatic refund is created and recorded.
-9. Every 5 minutes the cron worker expires old holds, sends due emails and checks payments whose webhook never arrived.
+6. Emails are queued, using the client's text: student confirmation (12-hour reply promise) and the mentor request (10 hours to act), plus reminders that are cancelled if the booking changes.
+7. Within 10 hours the mentor confirms, reschedules (offers new times; the student has 12 hours to pick) or declines with a reason. On confirm the mentor adds the meeting link, or the address for in-person, and both get a reminder 1 hour before the call.
+8. If the mentor declines or misses the 10-hour deadline, the student does not pick within 12 hours, or the slot was lost before payment landed, the booking is cancelled and an automatic refund is created and recorded. In Phase 1 there are no live payments, so it is recorded as due; the Razorpay refund call comes in Phase 2.
+9. Every 5 minutes the cron worker expires old holds and missed deadlines, sends due emails (so 1-hour reminders go 55 to 60 minutes before) and checks payments whose webhook never arrived.
 
 ## Capacity: how the site handles users
 
@@ -252,6 +253,8 @@ Maintenance window: a fixed slot, for example Tuesday 1 to 3 AM IST. Switch "boo
 
 **Logging.** One JSON line per request with a request ID, route, method, status, duration, internal user ID and role, shown to the user as a reference on error pages. Sentry (free) catches exceptions. An admin "Errors" view lists the last failures, failed webhooks and stuck payments. Never log login codes, session IDs, Razorpay secrets or signatures, full webhook bodies, meeting links, or full email and phone numbers.
 
+**AI guide (decided 26 Nov).** The free Gemini key stays for now. Each Gemini call carries only the question text, with emails, phone numbers, booking IDs and links removed, and never a name, college, session or booking detail from the server. Gemini's error text never reaches logs or replies. The free tier lets Google use the text sent for product improvement, so the client confirms that or moves to the paid tier before launch, and the Privacy Policy says the typed text goes to Google's Gemini (wording for the client's lawyer).
+
 **Authentication.**
 
 - Login codes are 6 digits, stored hashed, valid 10 minutes, single use, at most 5 attempts, with a limit on requests per email and per IP.
@@ -261,7 +264,7 @@ Maintenance window: a fixed slot, for example Tuesday 1 to 3 AM IST. Switch "boo
 
 **Authorization.** Every route checks the role first (deny by default) and every query is scoped to the owner (`WHERE id = ? AND mentor_id = ?`). Another user's booking returns 404. Amounts and mentor IDs are never trusted from the request. Admin actions are written to an audit log. Each route gets one test that another user cannot read it.
 
-**Data protection.** Security headers and a content security policy that allows only Razorpay Checkout, same-origin requests, and parameterized SQL only. Terms, Privacy and refund text must be live before launch. India's DPDP rules become fully binding on 13 May 2027, so consent records, data export and deletion are scheduled for Q1 2027. This is not legal advice.
+**Data protection.** Security headers and a content security policy that allows only Razorpay Checkout, same-origin requests, and parameterized SQL only. Terms, Privacy and refund text must be live before launch, with the client's text (26 Nov). Each booking records the accepted Terms and Privacy versions, the under-18 guardian consent and the recording consent. Recordings are kept 90 days (Privacy 5); the platform holds none in Phase 1, so automatic deletion waits for the client to say where recordings live. India's DPDP rules become fully binding on 13 May 2027, so consent records, data export and deletion are scheduled for Q1 2027. This is not legal advice.
 
 ## Plan from 24 Nov to 13 Dec
 
@@ -309,19 +312,19 @@ Spend the strongest model where a mistake costs money or data, and the cheaper o
 
 ## Open questions for the client
 
-Each answer changes code, so they are needed by 30 Nov.
+Each answer changes code, so they are needed by 30 Nov. Since 26 Nov the full list, from the client's documents, is `docs/client-questions.md`; the items below are kept for history.
 
 - [ ] Does the mentor get the full fee, or does the platform take a commission? (decides payouts and Razorpay Route)
 - [ ] Refund rules: full refund on decline or no reply within 12 hours? Any refund if the student cancels?
-- [ ] Participant reminder: 1 hour or 2 hours before the meeting?
-- [ ] Mentor reply deadline: 10 or 12 hours?
+- [x] Participant reminder: 1 hour before the meeting (client's Email 3, 26 Nov).
+- [x] Mentor reply deadline: 10 hours; the participant is promised 12 (client's emails, 26 Nov).
 - [ ] One support email: support.legiloomacademia@gmail.com or contactlegiloom@gmail.com?
 - [ ] Proprietor's legal name, business address, phone, grievance contact and website URL for the legal pages
 - [ ] Missing section 10 in the Terms and section 12 in the Privacy Policy
 - [ ] Governing law: "Delhi, Dehradun" needs one city or "and"
 - [ ] Phone, video or in-person sessions, and the "Adv." title for mentors who are not advocates
-- [ ] Live chat and call recording are mentioned in the documents but not built; drop the mention, or add them after launch?
-- [ ] Are users 18 or older? Under-18 users need parental consent under the DPDP rules.
+- [ ] Live chat: the booking chat between student and mentor already exists; confirm it is what the emails mean. Call recording: consent is recorded at booking; where recordings live decides the 90-day deletion.
+- [x] Under-18 users are allowed with a parent or guardian's consent (Terms 5, 26 Nov). Open: verifiable consent by guardian email, Phase 2.
 - [ ] Expected visitors and bookings per day at launch (replaces the capacity assumption)
 - [ ] The real WhatsApp group invite link
 
@@ -331,6 +334,8 @@ Each answer changes code, so they are needed by 30 Nov.
 - **Razorpay:** build and test with test keys while KYC is pending. Checkpoint on 8 Dec: if the account is not active, switch `payments_enabled` off and use the fallback the client chooses.
 - **Email:** Brevo free (300 a day) is the default. Mailjet free is the ready fallback, behind one provider setting in `mail.mjs`. Upgrade to a paid plan at about $9 a month once bookings pass about 25 a day.
 - **Access:** you work from the client's own Cloudflare login, with his consent; your own account is not used.
+- **Client documents (26 Nov):** About, Terms of Service, Privacy Policy and five emails arrived. They set a 10-hour mentor deadline and a 12-hour promise to the participant, a 1-hour reminder, refund or reschedule on decline or no answer, recording only with consent and kept 90 days, guardian consent for under-18s, and consultation modes. The cron worker therefore moves into Phase 1 (cuttable back to 2 to 7 Dec). Plan: Part D of the Phase 1 plan.
+- **Gemini (26 Nov):** keep the free key for now; only the redacted question is sent (see Logging, authentication and data protection).
 
 ## Sources
 
