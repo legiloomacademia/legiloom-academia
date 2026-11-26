@@ -22,32 +22,21 @@ All data lives in one Cloudflare D1 database, so every phone and laptop sees the
 | Terms and Privacy pages | Placeholder outline | Final text from Legiloom Academia |
 | Admin login | Email + password | Email one-time code (see below) |
 
-## Deploy (about 15 minutes, all free)
+## Deploy
 
-You need: a Cloudflare account, a GitHub account, and a Gemini API key from https://aistudio.google.com/apikey.
-Never share these passwords or keys with anyone. You paste them into Cloudflare yourself.
+The Cloudflare Pages projects are not connected to Git. On every push to `main`, GitHub Actions (`.github/workflows/deploy-staging.yml`) runs specs `01`, `02`, `08`, `09`, `14` and `16` (desktop, on the runner's own local database) and, if they pass, deploys `legiloom-staging`. No workflow deploys `legiloom` (production); production deploys are manual and come later.
 
-1. **Put the code on GitHub.** Create a new repository (for example `mentor-demo`) and upload everything in this folder except `node_modules` and `.wrangler`.
-2. **Create the site.** In the Cloudflare dashboard go to *Workers & Pages → Create → Pages → Connect to Git*. Pick the repository and use:
-   - Framework preset: **None**
-   - Build command: *(leave empty)*
-   - Build output directory: **public**
-   Then click *Save and Deploy*.
-3. **Create the database.** Go to *Storage & Databases → D1 → Create*, and name it `mentor-demo-db`. The tables are created automatically on first use.
-4. **Connect the database.** Open the Pages project, then go to *Settings → Bindings → Add → D1 database*. Variable name: **DB**. Database: `mentor-demo-db`.
-5. **Add the settings.** In the Pages project, go to *Settings → Variables and Secrets* and add:
-   - `GEMINI_API_KEY`: your Gemini key (type: Secret)
-   - `ADMIN_EMAIL`: the admin's email
-   - `ADMIN_PASSWORD`: a strong password (type: Secret)
-   - optional `GEMINI_MODEL`: defaults to `gemini-3.1-flash-lite`, with automatic fallback to `gemini-flash-lite-latest`
-   - optional `DEMO_MODE`: set to exactly `true` for sample data and the admin reset (staging and local only; leave it unset on the live site)
-   - optional `DEMO_SHOW_OTP`: set to `false` to stop showing mentor login codes on screen
-6. **Redeploy.** Go to *Deployments → … → Retry deployment*, so the new settings take effect.
-7. Open `https://<your-project>.pages.dev`. The bottom bar should say **Live**. If it says **Demo**, the database binding from step 4 is missing.
+The owner sets this up once, before the first staging deploy. Never share or commit these values.
 
-Every push to GitHub redeploys automatically.
+- GitHub, Actions secrets: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+- Cloudflare API token permissions: **Account: Cloudflare Pages Edit, D1 Edit only**, limited to the client's account. These cover the whole account, so the token can also reach `legiloom` and `legiloom-prod`; keep it in GitHub secrets only. This deploy (Task 5A) uses only Pages Edit.
+- Create the D1 database `legiloom-staging` and bind it as `DB` in the `legiloom-staging` project's Production environment.
+- `legiloom-staging`, Production environment variables: `ADMIN_EMAIL`, `ADMIN_PASSWORD` (as a secret), `GEMINI_MODEL`, `DEMO_MODE=true`. Never set `DEMO_MODE` on `legiloom`.
+- Also there: `SITE_URL` (the staging address). It takes effect for email links; until it is set, links use the old default, `https://mentor-demo.pages.dev`.
+- Optional on `legiloom-staging`: `GEMINI_API_KEY` (a secret; without it the AI guide uses its built-in answers) and `DEMO_SHOW_OTP` (`false` stops showing mentor login codes on screen).
+- The production branch of `legiloom-staging` is `main`.
 
-**Without GitHub:** on your laptop, run `npm install`, then `npx wrangler login`, then `npx wrangler pages deploy public --project-name mentor-demo`. Steps 3 to 6 stay the same.
+After a deploy, open `/api/health` on the staging address. Expected: `ok`, `db` and `demo` are all `true`. `db: false` means the production branch is not `main`, so the `DB` database binding was not used.
 
 ## Logins in the demo
 
@@ -95,6 +84,7 @@ Playwright starts a local server by itself (`wrangler pages dev` with a local da
 | `11-live-check-fixes` | Phone menu, 44px tap targets, demo bar, FREE badge contrast, BNS/BNSS/BSA in the AI guide |
 | `12-showcase` | The demo-guide examples (BK-2001 to BK-2004, RS-2001, RS-2002) show their features, the actions work, and a reset restores them |
 | `13-new-requirements` | Hero layout, per-mentor 10/20-minute fees, validation, email notifications and email login, WhatsApp help group, About, Terms/Privacy, real reviews, two admin devices |
+| `16-workflows` | The only deploy in GitHub Actions goes to staging, from a push to `main`, after the tests; the Cloudflare secrets reach the deploy step only |
 
 Useful options: `npm run test:desktop`, `npm run test:phone`, `npx playwright test tests/04-live-chat.spec.mjs`, `npx playwright test --ui`. A failed check is listed by name in the report, with a screenshot and a trace.
 
