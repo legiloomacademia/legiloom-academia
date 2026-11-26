@@ -391,7 +391,7 @@ export function createCore(opts) {
   // The demo records each email in an outbox the admin can read (nothing leaves the site). At launch a mail
   // provider sends the same messages. Reminders are scheduled and checked when they fall due; if the booking
   // changed in the meantime (accepted, moved, cancelled) the reminder is dropped, so no stale mail goes out.
-  const SITE = String(env.SITE_URL || 'https://mentor-demo.pages.dev').replace(/\/+$/, '');
+  const SITE = String(env.SITE_URL || '').replace(/\/+$/, '');
   const MAIL_CAP = Number(env.MAIL_DAILY_CAP) || 280;   // stay under a free provider's daily limit (e.g. 300/day)
   const SIGN = '\n\nLegiloom Academia\nEvery aspiration deserves a direction';
   const first = n => String(n || '').trim().replace(/^(Adv\.?|CS|Dr\.?|Prof\.?)\s+/i, '').split(/\s+/)[0] || 'there';
