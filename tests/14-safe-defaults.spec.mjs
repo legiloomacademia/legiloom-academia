@@ -139,7 +139,7 @@ for (const SITE_URL of ['https://example.test', undefined]) {
     const id = (await call('GET', '/api/mentors')).data.mentors[0].id;   // seeds the sample mails
     const b = (await call('POST', '/api/bookings', await booking(call, id))).data.booking;
     const mail = await store.all('mail');
-    expect(mail.find(m => m.bookingId === b.id && m.kind === 'student_paid').body).toContain((SITE_URL || '') + '/#track');
+    expect(mail.find(m => m.bookingId === b.id && m.kind === 'student_paid').body).toContain('any time: ' + (SITE_URL || '') + '/#track');
     expect(mail.filter(m => String(m.body).includes('mentor-demo'))).toEqual([]);
   });
 }
