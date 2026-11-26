@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans (inline), as the Execution table says for each task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Make the demo code safe to run as a real site, split `public/core.mjs` into one module per concern with no behaviour change, then add the slot table, hashed login codes, HttpOnly sessions, owner checks and the legal pages.
+**Goal:** Make the demo code safe to run as a real site, split `public/core.mjs` into one module per concern with no behaviour change, then add the slot table, hashed login codes, HttpOnly sessions and owner checks, then build the client's documents into the site: legal pages and consents, the five emails, reply deadlines with 1-hour reminders, and Gemini calls that carry only the question.
 
 **Architecture:** Cloudflare Pages Functions + D1 stay. Code the browser needs lives in `public/`; server-only code moves to `functions/lib/` and `functions/lib/routes/`, where it is bundled but never served. Each server module is a factory `createX(ctx)` whose functions are merged into one per-request `ctx`, so modules call each other as `ctx.fn()` and circular needs (mail reads bookings, bookings sends mail) resolve at call time.
 
@@ -28,7 +28,8 @@
 - The browser-only demo is removed. A failed health check shows an error page (Task 6). This narrows the design's `store.mjs` to D1 only.
 - The owner keeps a password in Phase 1. It has no default outside demo mode (Task 3). Cloudflare Access follows in Phase 2.
 - gstack `/browse` is not used and web browsing is not routed through gstack, as the design says.
-- Client documents go in `docs/client/`. Tasks 25 to 27 are blocked until they are there.
+- Client documents go in `docs/client/` and are committed only when the owner says so. They arrived on 26 Nov; Part D (Tasks 25 to 27D) is built from them. Questions for the client: `docs/client-questions.md`.
+- Gemini (owner, 26 Nov): the free Gemini key stays for now. Every call carries only the redacted question text (Task 27D). Whether the free tier is acceptable at launch is client question Q20.
 - Approved: one switch, `DEMO_MODE`, for staging and local only. It gates sample data, the reset button, the default admin login and hint, on-screen codes and simulated payments. **Only the exact value `true` turns it on; missing or unknown means off. It is never set on the `legiloom` project.** Task 3 proves production refuses reset, sample data and visible codes.
 - The Pages projects are not connected to Git. Cloudflare deploys nothing on a push or merge, so there are no preview deployments to turn off. From Task 5A on, GitHub Actions deploys `legiloom-staging` when `main` is pushed. No workflow deploys to `legiloom` in Phase 1; production deploys are a separate, manual task later. Every "on staging" step below is reported as not done until staging has been deployed.
 - UI work uses `design-taste-frontend` and the `antislop` set. `frontend-design` is not used.
@@ -40,6 +41,11 @@
 3. Wrong login codes fired in parallel must not get more than 5 guesses (Task 20).
 4. A mentor with extra access opens the admin console, then logs out of one of the two: the other must still work (Task 22).
 5. A booking ID tried with many wrong tokens or phone numbers must be refused, and the real student with the link opens theirs from any network (Tasks 23A and 24).
+
+Added 26 Nov with Part D:
+
+6. A mentor who accepts in the same second the 10-hour deadline passes: the booking ends either confirmed or expired, never both, and the student gets one email (Task 27B, race test).
+7. A student who types their phone number or email into the AI guide: Gemini never receives it (Task 27D).
 
 ## File Structure
 
@@ -54,15 +60,18 @@
 | `functions/lib/store.mjs` | D1 access | 9, 18 |
 | `functions/lib/files.mjs` | upload checks and chunked storage | 9 |
 | `functions/lib/core.mjs` | builds `ctx`, dispatches to routes | 10, 17 |
-| `functions/lib/ai.mjs` | Gemini client, built-in answers | 10 |
+| `functions/lib/ai.mjs` | Gemini client, built-in answers, `redactForAi` | 10, 27D |
 | `functions/lib/seed.mjs` | sample data, demo mode only | 11 |
 | `functions/lib/auth.mjs` | rate limits, codes, sessions, roles, student access tokens | 12, 20 to 23A |
-| `functions/lib/mail.mjs` | templates, outbox, cap, reminders | 13 |
+| `functions/lib/mail.mjs` | templates, outbox, cap, reminders | 13, 27, 27B, 27C |
 | `functions/lib/slots.mjs` | availability and slot claims | 14, 18, 19 |
 | `functions/lib/bookings.mjs` | booking queries, fees, views | 15 |
 | `functions/lib/routes/{public,student,research,login,mentor,admin}.mjs` | thin handlers | 16, 17 |
 | `functions/api/[[path]].js` | wiring only | 5, 9, 21 |
 | `tests/memory-store.mjs` | in-memory store for core-level tests | 2 |
+| `functions/lib/due.mjs` | deadlines: expiry, refund-due marks, due mails (`runDue`) | 27B, 27C |
+| `workers/cron/index.mjs`, `workers/cron/wrangler.toml` | 5-minute cron Worker for staging, calls `runDue` | 27C |
+| `tests/fixtures/client-emails.mjs` | the client's five email texts, verbatim | 27 |
 
 ## Skills on every code task
 
@@ -74,6 +83,7 @@
 | --- | --- |
 | `superpowers:subagent-driven-development` (owner's decision) | Auth and sessions: 3, 12, 20, 21, 22, 23, 24. Slots: 14, 18, 19. Payments: 4 |
 | Inline in the session (owner's decision) | Copy and text: 25, 26, 27 |
+| `superpowers:subagent-driven-development` (added 26 Nov: money, minors' data, privacy) | 26A, 27A, 27B, 27C, 27D. Model, effort and scan per task: the table at the start of Part D |
 | `superpowers:subagent-driven-development` (the design's section 7 default; the owner named no other) | 1, 2, 5, 5A, 6 to 11, 13, 15, 16, 17 |
 | Own session | 0 and 28 |
 
@@ -91,7 +101,9 @@
 - [ ] Protect `main` and `release` on GitHub. Both are unprotected today, and private repositories may need a paid plan for this. A push to `main` deploys staging once Task 5A is merged.
 - [ ] After Task 20 merges: set `SESSION_PEPPER` on both projects.
 - [ ] Set `SITE_URL` on both projects. Turn on Dependabot and secret scanning. Create the Sentry project. Turn on Workers Paid before 1 Dec.
-- [ ] Put the client's documents in `docs/client/`.
+- [x] Put the client's documents in `docs/client/` (26 Nov).
+- [ ] Send `docs/client-questions.md` to the client. Task 28 needs the answers; Q21 needs their lawyer.
+- [ ] After Task 27C merges: deploy `workers/cron` yourself, once `database_id` for `legiloom-staging` is filled in. No agent and no workflow deploys it. A production cron Worker is a later manual task.
 
 ---
 
@@ -408,7 +420,7 @@ Claim first as `held` with `expiresAt = now + 120000`, then `store.saveBooked(bo
 - [ ] **Step 1: Write the failing tests:** declining claims each offered time as `offered`, so another student gets 409 on it; an offered time lost to someone else is dropped from `alts`, and fewer than 2 left → 400 with nothing changed; picking one keeps it as `booked` and frees the others and the original; refund frees the slot for a new booking; reassign claims the new mentor's slot first and then frees the old one, and a failed claim leaves the old one held; verifying a failed payment whose slot is gone claims its 4 new times as `offered`.
 - [ ] **Step 2:** Run, FAIL. **Step 3:** Implement with `slotClaim`, `saveBooked` and `slotRelease` only. **Step 4:** Run specs 21, 01, 12, 13. Expected: PASS. Commit `feat: slots follow declines, picks, refunds and reassignment`.
 
-Decline still offers new times. The design's automatic refund depends on the client's refund answer (open question) and is Phase 2.
+Decline still offers new times. Since 26 Nov, the client's documents decide the rest: Task 27B adds the deadlines, an outright decline and the refund-due mark; the Razorpay refund call stays Phase 2.
 
 ### Task 20: Hashed, single-use login codes
 
@@ -504,42 +516,208 @@ Until real email exists (Phase 2), the booking confirmation screen is the only p
 
 ### Task 24A: Low-severity hardening from the baseline scan (approved by the owner, 25 Nov; cuttable)
 
-**Files:** Modify: `functions/lib/ai.mjs`, `functions/lib/routes/research.mjs` and `routes/student.mjs` (audit actor), `functions/lib/auth.mjs` (`audit`). Create: `tests/26-low-hardening.spec.mjs`
+**Files:** Modify: `functions/lib/routes/research.mjs` and `routes/student.mjs` (audit actor), `functions/lib/auth.mjs` (`audit`). Create: `tests/26-low-hardening.spec.mjs`
 
 **Skills:** base set. Cut before Task 23 if 1 Dec is at risk. F17 is not here: it is in Task 24 and stays in Phase 1.
 
-- [ ] **Step 1: Write the failing tests:** (F23) when the Gemini call fails with a body containing `key=AIza...` or a project id, `POST /api/guide` returns a fixed `aiStatus` and never the upstream text; (F25) a student who submits the name `admin` or `system` is recorded in the audit log as `student: admin`, and the console shows it that way, so no student entry can match a staff or mentor name.
-- [ ] **Step 2:** Run, FAIL. **Step 3:** Implement. **Step 4:** Full suite. Commit `fix: upstream error text and audit actor names`.
+- [ ] **Step 1: Write the failing tests:** (F23 moved to Task 27D on 26 Nov, which is not cuttable.) (F25) a student who submits the name `admin` or `system` is recorded in the audit log as `student: admin`, and the console shows it that way, so no student entry can match a staff or mentor name.
+- [ ] **Step 2:** Run, FAIL. **Step 3:** Implement. **Step 4:** Full suite. Commit `fix: audit actor names`.
 
-### Task 25: About page — blocked on `docs/client/`
+---
 
-**Files:** Modify: `public/index.html` (`ABOUT`), add photos under `public/team/`. Test: `tests/25-legal-about.spec.mjs`
+## Part D: client documents (added 26 Nov)
 
-**Skills:** `design-taste-frontend`, then the `antislop` set including `-copywriting` and `-human`; `pdf` or `docx` to read the sources; gstack `/design-review` on staging. Model: Haiku for copy.
+**Sources, read 26 Nov:** `docs/client/NEW PROJECT DETAIL.docxfinal (1).docx` (About, Terms of Service, Privacy Policy) and `docs/client/MAIL FOR PARTICIPANT AND MENTOR.docx` (three participant emails, two mentor emails). Read them with `textutil -convert txt` or `pandoc -t plain`. They are not committed (CLAUDE.md), so each task quotes what it needs and the implementer reads the source for the full text. Open items are client questions Q1 to Q23 in `docs/client-questions.md`. A task never invents an answer: a placeholder the client left (`[Insert ...]`, `[Contact Number]`) stays visible on staging exactly as written, and Task 28 refuses to pass while one is left.
 
-- [ ] **Step 1:** Failing test: the About section contains no `Founder name`, `Team member name` or `Short description`, every team image has alt text, and axe reports no violations. **Step 2:** Run, FAIL. **Step 3:** Use the client's words exactly; a missing item is left out and listed for the owner, never invented. **Step 4:** Specs 25, 06, 07, 10. Commit `feat: About text from the client`.
+**Already in the code:** the footer links About, Terms and Privacy (`public/index.html:818`). The booking and research forms have a required checkbox linking both pages, and the server refuses a booking without `agree` (`public/core.mjs:756`), but nothing records what was agreed or which version. Booking chat between student and mentor exists (spec 04, contacts masked). Gemini receives only the question and a fixed system prompt (`geminiClient`), but the question goes as typed, and upstream error text reaches `aiStatus` (F23).
 
-### Task 26: Terms, Privacy and refund pages — blocked on `docs/client/` and the client's answers
+**Not reviewed:** Part D was added after the 25 Nov engineering review. Run gstack `/plan-eng-review` on Part D before Task 27B starts.
 
-**Files:** Modify: `public/index.html` (`LEGAL`). Test: `tests/25-legal-about.spec.mjs`
+### Decisions for the owner (each has a client question)
+
+| ID | Decision | Plan default until answered |
+| --- | --- | --- |
+| D-CHAT | Emails 1 and 2 promise a "live chat facility" with the mentor. | The booking chat (spec 04) is that facility. No new chat is built. If the client means something else (real-time, before booking, with support staff), it is Phase 2 or later. Q14. |
+| D-REC | Terms 8 and Privacy 5 allow recording with consent, kept 90 days. Nothing in the platform records calls; calls run on the mentor's own Zoom. | Task 26A records the participant's yes or no and shows the mentor "Recording allowed, delete by <call + 90 days>" or "Do not record". Automatic 90-day deletion needs the recordings to live somewhere the platform controls (platform storage or Zoom cloud through its API). No code for deletion until the client says where recordings live. Q15. |
+| D-MINOR | Terms 5 needs a parent or guardian's consent for under-18s. A checkbox is not verifiable consent under the DPDP rules. | Task 26A records the guardian's name, email and a consent tick. Phase 2, with real email, sends the guardian a confirm link and holds the booking until it is clicked. Q16. |
+| D-MODE | The emails list Phone, Video or In-person. Phone needs a number to be shared, which Email 2 forbids. | Task 27A adds `video` and `in_person`; `phone` waits for the answer. Q13. |
+| D-WINDOW | Mentor email: act "within 10 hours". Email 1: the participant hears back "within 12 hours". | Mentor deadline 10 hours from the request (`MENTOR_REPLY_HOURS`). The participant promise stays 12 hours (`REPLY_HOURS`). After the mentor offers new times, the participant has 12 hours to pick (`PICK_HOURS`). Q17. |
+| D-REFUND | "Automatic refund" on decline or no answer. Outside demo mode there are no payments in Phase 1 (Task 4). | A paid booking is marked `refund: { state: 'due', reason, at }` and listed for the admin; the Razorpay refund call is Phase 2 (design, booking flow step 8). A free booking is cancelled with a rebook link. |
+
+### Model, effort and security scan per new or changed task
+
+| Task | Model | Effort | Security diff scan | Cut |
+| --- | --- | --- | --- | --- |
+| 25 About | Haiku | low | no | can wait |
+| 26 Terms and Privacy pages | Haiku | low | no | never cut |
+| 26A Consents at booking | Sonnet | medium | **yes** (minors' data, consent records) | never cut |
+| 27A Fields the emails need | Sonnet | medium | **yes** (new personal fields in views) | in-person mode can wait |
+| 27 The five emails | Haiku | low | no | can wait |
+| 27B Reply deadlines, refund or reschedule | Opus | high | **yes** (money, state races) | can move to the 2 to 7 Dec window |
+| 27C Cron Worker, 1-hour reminders | Sonnet | medium | **yes** (new deployable with database access) | can move to the 2 to 7 Dec window, as the design scheduled the cron |
+| 27D Gemini gets only the question | Sonnet | medium | **yes** (owner's requirement) | never cut while the AI guide is on |
+
+### Task 25: About page
+
+**Files:** Modify: `public/index.html` (`ABOUT`). Test: `tests/25-legal-about.spec.mjs`
+
+**Skills:** `design-taste-frontend`, then the `antislop` set including `-copywriting` and `-human`; gstack `/design-review` on staging. Model, effort, scan: table above.
+
+- [ ] **Step 1: Write the failing test:** the About section has the heading `About Legiloom Academia`, the "Our Areas of Guidance and Mentorship" list with all ten areas by name in the client's order (Judiciary and Judicial Services … Career Counselling and Professional Development), the "Our Approach" text, and no `Founder name`, `Team member name` or `Short description`; axe reports no violations, desktop and phone.
+- [ ] **Step 2:** Run spec 25. Expected: FAIL.
+- [ ] **Step 3:** Use the client's About text verbatim, with the brand written `Legiloom Academia` as the site does (Q2). The document has no team names or photos, so the team block is removed and listed for the owner, never invented.
+- [ ] **Step 4:** Run specs 25, 06, 07, 10. Expected: PASS. Commit `feat: About text from the client`.
+
+### Task 26: Terms of Service and Privacy Policy pages
+
+**Files:** Modify: `public/index.html` (`LEGAL`, the legal screen, the footer), `public/config.mjs` (versions). Test: `tests/25-legal-about.spec.mjs`
+
+**Interfaces — Produces:** `TERMS_VERSION = '2026-11-26'` and `PRIVACY_VERSION = '2026-11-26'` in `config.mjs` (Task 26A stores them). Each change to either text changes its version to the date it went live.
 
 **Skills:** as Task 25, with `antislop:antislop-copywriting` limited to layout and headings. Legal wording is not rewritten.
 
-- [ ] **Step 1:** Failing test: each section heading in the client's documents appears once, in order; a refund section exists; the proprietor's name, address and grievance contact are present. **Step 2:** Run, FAIL. **Step 3:** Copy the text verbatim. Section 10 of the Terms, section 12 of the Privacy Policy and the governing-law city stay open until the client answers; list them in the pull request. **Step 4:** Specs 25, 06, 07. Commit `feat: legal pages from the client`.
+- [ ] **Step 1: Write the failing tests:**
+  - `#/terms` shows the title `Terms of Service` and these headings in this order, numbered as the client numbered them: `1. Introduction`, `2. Business Information`, `3. Nature of Services`, `4. Nature and Limitations of Mentorship`, `5. Registration and Eligibility`, `6. Booking and Payment – Pay Per Call`, `7. Cancellation, Rescheduling and Refunds`, `8. Call Recording and Consent`, `9. Participant Responsibilities`, `11. Intellectual Property`, `12. Third-Party Services`, `13. Suspension and Termination`, `14. Limitation of Liability`, `15. Changes to These Terms`, `16. Governing Law and Jurisdiction`, `17. Contact and Grievances`. (No section 10: Q9.)
+  - `#/privacy` shows `Privacy Policy` with headings `1.` to `11.`, then `13.` and `14.`, as the client wrote them (no section 12: Q9), including `Recording retention period:, 90 days.` text as written until Q10 is answered.
+  - Privacy section 6 has one added bullet, `AI features: Where you use our AI features, the text you type is sent to Google's Gemini service to generate a response.` This line needs the client's lawyer to approve the wording (Q21); the pull request says so in its first line.
+  - Both pages show `Last updated 26 November 2026` from the version constants. The placeholder note (`data-t="legal-note"`) is gone.
+  - The footer has links named `About us`, `Terms of Service` and `Privacy Policy` on desktop and phone, each opening its page; axe reports no violations.
+- [ ] **Step 2:** Run spec 25. Expected: FAIL.
+- [ ] **Step 3:** Copy the text verbatim, list bullets as lists. Placeholders stay as the client wrote them (Q1, Q3, Q4, Q6, Q8); list them in the pull request.
+- [ ] **Step 4:** Run specs 25, 06, 07, 10. Expected: PASS. Commit `feat: Terms of Service and Privacy Policy from the client`.
 
-### Task 27: Email wording — blocked on `docs/client/`
+### Task 26A: Consents at booking (terms, under-18, recording)
 
-**Files:** Modify: `functions/lib/mail.mjs` (`compose` only). Test: `tests/13-new-requirements.spec.mjs`
+**Files:** Modify: `public/validate.mjs` (`validateForm('booking')`, `validateForm('research')`), `functions/lib/routes/student.mjs`, `functions/lib/routes/research.mjs`, `functions/lib/bookings.mjs` (`adminView`, `mentorView`, `studentView`, CSV), `functions/lib/mail.mjs` (`mentor_confirmed` adds the recording line), `functions/lib/seed.mjs` (demo bookings get consents; `SEED_VERSION` up by 1), `public/index.html` (booking and research forms, mentor portal). Create: `tests/28-consent.spec.mjs`
 
-**Skills:** `antislop:antislop-copywriting`; Haiku
+**Interfaces:**
+- Consumes: `TERMS_VERSION`, `PRIVACY_VERSION` (Task 26); access tokens (Task 23A).
+- Produces, additive: `POST /api/bookings` and `POST /api/research` accept `adult: boolean` (required), `guardian: { name, email, agree }` (required when `adult === false`); bookings also accept `recording: boolean` (optional, default `false`). Stored: `consent: { terms: TERMS_VERSION, privacy: PRIVACY_VERSION, at }`, `adult`, `guardian` (only when under 18), `recording: { consent, at }`. `mentorView` gains `recording: boolean` and `recordingDeleteBy` (date key of the call + 90 days, only when `recording` is true); it never has `guardian`. `adminView` has `guardian` for the owner and `bookings` staff only. Errors use `{error, fields}` with keys `adult`, `guardianName`, `guardianEmail`, `guardianAgree`.
 
-- [ ] **Step 1:** Failing test: the subject and body of each of the 12 kinds match the client's text, with the 12-hour reply promise in `student_paid`. **Step 2:** Run, FAIL. **Step 3:** Change text only. Reminder timing stays at 2 hours until the client answers. **Step 4:** Spec 13. Commit `feat: email wording from the client`.
+**Skills:** base set, `antislop:antislop-copywriting` and `-human` for the form, `claude-security` diff scan.
+
+- [ ] **Step 1: Write the failing tests** (core level unless marked):
+  - No `adult` → 400, `fields.adult` = `Tell us whether you are 18 or older.`; nothing stored.
+  - `adult: false` with no guardian → 400 with `guardianName`, `guardianEmail` and `guardianAgree`; a guardian email equal to the student's → 400, `fields.guardianEmail` = `Use your parent's or guardian's own email.`
+  - `adult: false` with a full guardian → 200; the stored booking has `guardian` with `agree: true`; `mentorView` and the CSV export have no `guardian`; `payouts`-only staff get no `guardian`.
+  - `recording` omitted → stored `recording.consent === false`; `mentorView.recording === false` and no `recordingDeleteBy`. `recording: true` → `mentorView.recordingDeleteBy` is the call date + 90 days.
+  - Every stored booking and research submission has `consent.terms === TERMS_VERSION`, `consent.privacy === PRIVACY_VERSION` and a numeric `at`; `agree` missing still → 400 as today.
+  - Research submission: the same `adult` and guardian rules; no `recording` field.
+  - Page (desktop and phone): the booking form asks "Are you 18 or older?" (Yes / No, nothing preselected); No reveals the guardian's name, email and the tick `My parent or guardian has read the Terms of Service and Privacy Policy and agrees to this booking.`; the terms tick reads `I agree to the Terms of Service and Privacy Policy` with both linked; the recording tick is unticked, optional, and reads `Optional: I agree that this call may be recorded for quality assurance, record-keeping and dispute resolution. The recording is kept for 90 days and then deleted.`; a booking goes through without it; the mentor portal shows "Do not record" or "Recording allowed, delete by <date>"; axe clean.
+- [ ] **Step 2:** Run spec 28. Expected: FAIL.
+- [ ] **Step 3:** Implement. Guardian email is checked with `validEmail`; guardian name with `validName`. Consent is written in the same `put` as the booking, never in a second write.
+- [ ] **Step 4:** Run specs 28, 01, 03, 06, 07, 13. Expected: PASS. Commit `feat: record terms, guardian and recording consent at booking`.
+
+### Task 27A: Booking fields the emails need
+
+The emails need Request ID, Practice Area, Consultation Mode, Meeting Link or Address, College and Client Location. Request ID is the booking `id` (`BK-…`), Practice Area is the mentor's path name, and College is already stored. This task adds mode, place and city.
+
+**Files:** Modify: `public/config.mjs` (`MODES`), `public/validate.mjs`, `functions/lib/routes/student.mjs`, `functions/lib/routes/mentor.mjs` (`link`, availability), `functions/lib/routes/admin.mjs` (mentor edit), `functions/lib/bookings.mjs` (views), `functions/lib/seed.mjs` (`m4` offers `in_person` with a sample city), `public/index.html`. Create: `tests/29-booking-fields.spec.mjs`
+
+**Interfaces — Produces (additive):**
+- `MODES = [{ id: 'video', label: 'Video' }, { id: 'in_person', label: 'In-person' }]`; `phone` is added only when Q13 is answered.
+- Mentor gains `modes: string[]` (default `['video']` when missing).
+- `POST /api/bookings` accepts `mode` (must be in the mentor's `modes`; default `'video'` when omitted, so an old page still works) and `city` (2 to 60 characters, letters, spaces, commas and dots; optional on the server, asked on the page).
+- `POST /api/mentor/bookings/:id/link` accepts `{ url }` for video as today, or `{ place }` (10 to 200 characters, contacts masked with `maskContact`) for in-person. The booking gains `place`.
+- `studentView` gains `mode`, `place`; `mentorView` gains `mode`, `place`, `city`; `adminView` gains all three, except `place` for `payouts`-only staff (F22 pattern).
+
+**Skills:** base set, `claude-security` diff scan.
+
+- [ ] **Step 1: Write the failing tests:** a booking without `mode` stores `'video'`; `mode: 'in_person'` for a video-only mentor → 400, `fields.mode` = `This mentor does not offer that mode.`; `mode: 'phone'` → 400 the same way; `city: 'Pune, Maharashtra'` is stored, `city: '<b>x'` → 400; a mentor sets `place` on an in-person booking and the student's view shows it; `place` with a phone number comes back with `[number hidden]`; `url` on an in-person booking → 400; `payouts`-only staff get no `place`; page: an in-person mentor shows a mode choice, a video-only mentor shows none.
+- [ ] **Step 2:** Run spec 29. Expected: FAIL.
+- [ ] **Step 3:** Implement.
+- [ ] **Step 4:** Run specs 29, 01, 02, 03, 13. Expected: PASS. Commit `feat: consultation mode, place and city on bookings`.
+
+### Task 27: The five client emails
+
+**Files:** Modify: `functions/lib/mail.mjs` (`compose`, `MAIL_LABEL`), `functions/lib/bookings.mjs` (`settings`: `supportEmail`, `supportPhone`), `functions/lib/routes/admin.mjs` (settings), `public/index.html` (settings form). Create: `tests/fixtures/client-emails.mjs`. Test: `tests/13-new-requirements.spec.mjs`
+
+**Interfaces:**
+- Consumes: `mode`, `place`, `city` (Task 27A); the access link (Task 23A).
+- Produces: settings gain `supportEmail` (default `''`) and `supportPhone` (default `''`), owner-only. Mapping: Email 1 → `student_paid`; Email 2 → `student_link`; Email 3 → `student_reminder`; "New consultation request received" → `mentor_request`; "Consultation reminder for mentors" → `mentor_today`. `MAIL_LABEL.student_reminder` becomes `1-hour reminder`.
+
+**Skills:** `antislop:antislop-copywriting` for the subjects only.
+
+- [ ] **Step 1: Write the fixture:** `tests/fixtures/client-emails.mjs` exports the five bodies exactly as the client wrote them, with their `[Placeholder]` names. This file is the verbatim check.
+- [ ] **Step 2: Write the failing tests:** for each of the five kinds, `compose(kind, fixtureContext)` gives a body that equals the fixture with every placeholder filled: Request ID = booking `id`, Practice Area = path name, Consultation Mode = mode label, Preferred or Confirmed Date and Time = `slotLabel` in IST, Meeting Link / Location = `link.url` or `place`, College = `college`, Client Location = `city`, Mentor Dashboard = `SITE_URL + '/#/mentor'`, Website = `SITE_URL`, support email and phone from settings. A line whose value is empty (no `supportPhone`, no `city`) drops only that clause. No body has a `[` placeholder left when every setting is filled. Mentor emails contain no student phone number or email. `student_paid` for a free booking does not say `Payment Status: Successful` (Q19). Each participant email has one added line, `Track your booking: <access link>` (Task 23A), the only addition to the client's text.
+- [ ] **Step 3:** Run spec 13. Expected: FAIL.
+- [ ] **Step 4:** Change text only. The mentor's name is used as stored, so `Adv.` is not added twice (Q12). The words "legal consultation" stay as the client wrote them until Q11 is answered; list it in the pull request. The other kinds (`student_newtimes`, `student_refund`, `mentor_pending`, `mentor_confirmed`, `login_code`, `research_*` and Task 27B's new kinds) keep the house style and go to the client for approval (Q18).
+- [ ] **Step 5:** Run spec 13. Expected: PASS. Commit `feat: the client's five emails`.
+
+### Task 27B: Reply deadlines, then refund or reschedule
+
+**Files:** Modify: `public/config.mjs` (`MENTOR_REPLY_HOURS = 10`, `PICK_HOURS = 12`; `REPLY_HOURS` stays 12 as the participant promise), `functions/lib/routes/mentor.mjs` (`action`), `functions/lib/routes/student.mjs` (`pick`), `functions/lib/routes/admin.mjs` (refund marks `done`), `functions/lib/mail.mjs` (kinds `student_expired`, `student_refused`), `functions/lib/bookings.mjs` (views), `functions/lib/core.mjs` (calls `runDue`), `public/index.html` (mentor portal: "Reply by", Confirm, Reschedule, Decline with a reason; track screen: "Choose by"). Create: `functions/lib/due.mjs`, `tests/30-deadlines.spec.mjs`
+
+**Interfaces — Produces (additive):**
+- Booking gains `replyBy` (`createdAt + 10 h`), `pickBy` (set when the mentor offers new times: `now + 12 h`), `rev` (integer, starts at 0, +1 on every status change), and for paid bookings `refund: { state: 'due' | 'done', reason: 'refused' | 'no_reply' | 'not_picked', at }`. New statuses `expired` and `refused`; neither is in `BLOCKING`, and both release the slot rows with `store.slotRelease`.
+- Mentor actions: `accept`, `decline` with `alts` (the existing reschedule, labelled "Reschedule" on the page) and `done`, `undo` unchanged. New `refuse` with `reason` (10 to 300 characters, `maskContact` applied): status `refused`, counts in `declinesThisMonth`.
+- Every status change out of a state first claims `store.add('settle', id + ':' + status + ':' + rev)`; only the claimer writes. A loser gets 409 `This request has already been settled.` and changes nothing.
+- `createDue(ctx) → { runDue(now: number) → Promise<{ expired: number, mails: number }> }`: expires `await` bookings past `replyBy` (reason `no_reply`) and `repick` bookings past `pickBy` (reason `not_picked`), then runs `processMail`. Until Task 27C exists, `core.mjs` calls `runDue` at most once a minute from requests, claimed with `store.add('duerun', <minute key>)`.
+
+**Skills:** base set, `superpowers:systematic-debugging` for any race failure, `claude-security` diff scan, gstack `/cso`.
+
+- [ ] **Step 1: Write the failing tests** (core level, a fake clock `now`):
+  - **No reply:** booking at `t0`; `runDue(t0 + 10h - 1)` leaves it `await`; `runDue(t0 + 10h)` makes it `expired`, another student can book that slot (200), a demo-mode paid booking has `refund: { state: 'due', reason: 'no_reply' }`, a free one has no `refund`, and the student gets `student_expired` once even after a second `runDue`.
+  - **Accept after the deadline:** accept at `t0 + 10h` before any `runDue` → 409, and the booking ends `expired`.
+  - **Decline:** `refuse` with a 9-character reason → 400, `fields.reason`; with a reason → `refused`, slot free, refund due when paid, `student_refused` contains the masked reason, and the month's decline count goes up by 1.
+  - **Reschedule:** `decline` with 2 times sets `pickBy = now + 12h`; `pick` at `pickBy - 1` → 200; `pick` at `pickBy` → 409 `The time to choose has passed.`; `runDue(pickBy)` → `expired`, reason `not_picked`, every offered time released.
+  - **Race:** 20 rounds of `accept` and `runDue` at the same instant, both at `replyBy - 1` and at `replyBy`: never both confirmed and expired, exactly one status write per round, and no mail sent twice.
+  - **Admin:** the admin list shows `refund.state: 'due'` bookings; the existing refund action sets `done`.
+  - **Production default:** with `env: {}` only free bookings exist, so expiry never creates `refund`.
+- [ ] **Step 2:** Run spec 30. Expected: FAIL.
+- [ ] **Step 3:** Implement in `due.mjs` and the routes. `pick` and `accept` check the deadline before claiming.
+- [ ] **Step 4:** Run specs 30, 21, 01, 04, 12, 13. Expected: PASS. Commit `feat: 10-hour mentor and 12-hour pick deadlines with refund or reschedule`.
+
+### Task 27C: Cron Worker and 1-hour reminders
+
+Pages Functions have no cron triggers, so a small Worker on a 5-minute schedule binds the staging D1 and calls `runDue`. Reminders therefore go out 55 to 60 minutes before the call.
+
+**Files:** Create: `workers/cron/index.mjs`, `workers/cron/wrangler.toml`, `tests/31-cron.spec.mjs`. Modify: `functions/lib/mail.mjs` (reminder times, send claim), `functions/lib/due.mjs`, `tests/16-workflows.spec.mjs`, `README.md`
+
+**Interfaces:**
+- Consumes: `runDue` (Task 27B), `d1Store` (Task 9), `createCore`.
+- Produces: `workers/cron/index.mjs` exports `default { scheduled(event, env, ctx) }` and `runScheduled({ store, env, now }) → Promise<{ expired, mails }>`. `wrangler.toml`: `name = "legiloom-cron-staging"`, `main = "index.mjs"`, `[triggers] crons = ["*/5 * * * *"]`, one `[[d1_databases]]` with `binding = "DB"` and `database_name = "legiloom-staging"` (the owner fills `database_id`). No `vars`.
+- `student_reminder` and `mentor_today` are scheduled at `slotMs(slot) - 3600000` (both at 1 hour; Q22 asks whether mentors want a morning email instead). A due mail is sent only after `store.add('mailsend', mail.id)` succeeds.
+
+**Skills:** base set, `claude-security` diff scan.
+
+- [ ] **Step 1: Write the failing tests:**
+  - Config: `wrangler.toml` has exactly the cron `*/5 * * * *`, the one database `legiloom-staging`, and no `legiloom-prod`, `DEMO_MODE`, `mentor-demo` or `vars`. Spec 16 gains: no workflow deploys `workers/cron` (`wrangler deploy` appears nowhere in `.github/workflows`).
+  - Timing: a confirmed booking for slot `S` has both reminders scheduled at `S - 1h`; `runScheduled` at `S - 1h - 1` sends none, at `S - 1h` sends both, a second run sends none, and two parallel runs send each once. A booking moved or cancelled before `S - 1h` sends none. A booking confirmed less than 1 hour before `S` gets its reminder on the next run, and never after `S`.
+  - Failure: one mail whose `compose` throws does not stop the others; the console shows only the mail id and kind, never an email address, a body or a link.
+  - Deadlines: `runScheduled` expires a booking past `replyBy` (Task 27B's rule, run by the cron).
+- [ ] **Step 2:** Run spec 31. Expected: FAIL.
+- [ ] **Step 3:** Implement. The README says the owner deploys the Worker by hand from `workers/cron`, after Task 27C merges; no agent runs it. A production cron Worker is a later manual task.
+- [ ] **Step 4:** Run specs 31, 16, 30, 13. Expected: PASS. Commit `feat: cron worker sends 1-hour reminders and runs deadlines`.
+
+### Task 27D: Gemini gets only the question (owner decision, 26 Nov)
+
+The free Gemini key stays for now. Every call sends only the question text, with identifiers removed, and nothing about the user, their booking or Gemini's errors leaves in logs or replies. This also closes F23, moved here from Task 24A.
+
+**Files:** Modify: `functions/lib/ai.mjs` (`redactForAi`, `geminiClient`), `functions/lib/routes/public.mjs` (`guide`), `public/index.html` (a line under the guide box). Create: `tests/32-ai-privacy.spec.mjs`
+
+**Interfaces — Produces:** `redactForAi(q: string) → string` in `ai.mjs`: email addresses → `[email]`; phone numbers (`+91`, spaces, dashes) and any run of 8 or more digits → `[number]`; booking and research IDs (`/\b(BK|RS)-\d+\b/`) → `[id]`; URLs → `[link]`. The AI function keeps the signature `ai(text: string)`; the guide route passes `redactForAi(q)` and nothing else. `fn.last.tries` and `aiStatus` hold only `model:status` pairs.
+
+**Skills:** base set, `claude-security` diff scan (required by the owner), `antislop:antislop-copywriting` for the hint.
+
+- [ ] **Step 1: Write the failing tests** (`fetch` replaced by a spy):
+  - With `q = 'I am Asha Rao, asha.rao@example.com, 98111 00001, +91-9811100001, booking BK-2001, see https://x.test/a. How do I prepare for CLAT?'`, the one request body has exactly the keys `systemInstruction`, `contents`, `generationConfig`; `contents` is one user part whose text equals `redactForAi(q)`; it contains none of `asha.rao@example.com`, `9811100001`, `98111 00001`, `BK-2001`, `https://x.test` and still contains `How do I prepare for CLAT?`.
+  - With an admin cookie, a mentor cookie and a booking token on the same request, and a seeded booking for `Asha Rao`, `ILS Law College, Pune`, no request to Gemini contains that booking's name, email, phone, college, ID, token or slot. The system prompt is the same string on every call.
+  - Headers sent are only `content-type` and `x-goog-api-key`; the URL has no query string.
+  - Upstream failure with the body `{"error":{"message":"API key AIza-test-only invalid for project p-123"}}`: the reply's `aiStatus` matches `/^[\w.-]+:\d{3}( [\w.-]+:\d{3})*$/` and contains neither `AIza` nor `p-123`; `console` spies during the call see no part of `q` and no key.
+  - A short question → 400 whose body does not echo the question.
+  - Page: under the guide box, `Don't include your name, phone number, email or college. Your question is sent to Google's Gemini to write the answer.`
+- [ ] **Step 2:** Run spec 32. Expected: FAIL.
+- [ ] **Step 3:** Implement. Names and colleges typed into free text cannot be found reliably, so they are not stripped: add `// shortcut: names and colleges in free text are not removed; upgrade if the client wants a stricter filter or a paid tier without training use (Q20)`; the page hint and the Privacy line cover it.
+- [ ] **Step 4:** Run specs 32, 01, 11. Expected: PASS. Commit `fix: Gemini receives only the redacted question`.
+
+---
 
 ### Task 28: Phase gate (1 Dec)
 
 **Skills:** `claude-security` full scan (own session, night), `superpowers:verification-before-completion`, gstack `/qa` on staging
 
-- [ ] **Step 1:** Full suite, both projects: all pass. **Step 2:** Full scan: no open high finding. **Step 3:** `/qa` on staging: booking, mentor accept, admin. **Step 4:** Correct the design's skill table to what the ponytail skills really do. **Step 5:** Show the owner the evidence. Phase 2 starts only on their word.
+- [ ] **Step 1:** Full suite, both projects: all pass. **Step 2:** Full scan: no open high finding. **Step 3:** `/qa` on staging: booking, mentor accept, admin. **Step 4:** Correct the design's skill table to what the ponytail skills really do. **Step 5 (added 26 Nov):** `grep -nE '\[(Insert|Contact Number|Official Contact Number|Website URL|Dashboard URL)' public/ functions/` finds nothing; every question in `docs/client-questions.md` is answered or accepted in writing by the owner; the Privacy Policy AI line has the lawyer's approval (Q21). **Step 6:** Show the owner the evidence. Phase 2 starts only on their word.
 
 ## Baseline finding map
 
@@ -562,7 +740,7 @@ Source: `docs/security/2026-11-25-baseline.md` (27 findings, commit `487d9df`, m
 | F20: mentor logout leaves the admin token in the browser and valid | Low | Task 21 (server-side logout), Task 22 (cookies only) | Task 21: after logout the old cookie gets 401. Task 22: no token in `localStorage`; logging out of the team console leaves the portal working; a leftover `mb_atoken` is removed on load. |
 | F21: a mentor can undo their own pause by racing a stale write | Low | Phase 2, with F24 (approved, 25 Nov; needs a version check on writes) | Phase 2 test: an availability write that overlaps an admin pause or permission change cannot restore `active` or `perms`. |
 | F22: payouts-only staff see every booking's Zoom link and private question | Low | Task 24 (approved, 25 Nov; it checked routes, not fields) | **New** (Task 24 step 2b): `payouts`-only staff get no `link`, `doubt`, `challenge` or `review`. |
-| F23: raw Gemini error text returned to anonymous callers | Low | Task 24A (approved, cuttable) | **New** (Task 24A step 1): upstream failure → fixed `aiStatus`, no upstream text. |
+| F23: raw Gemini error text returned to anonymous callers | Low | Task 27D (moved from 24A, 26 Nov; not cuttable) | Task 27D step 1: upstream failure → `aiStatus` holds only `model:status` pairs, no upstream text, no key, no project id. |
 | F24: a student can undo a refund by racing the room route | Low | Phase 2, with F21 (approved, 25 Nov). Task 18's `saveBooked` guards new bookings only. | Phase 2 test: a room request overlapping an admin refund leaves the booking refunded. |
 | F25: students choose the audit-log actor name | Low | Task 24A (approved, cuttable) | **New** (Task 24A step 1): a student named `admin` is logged as `student: admin`. |
 | F27: `bookings`-only staff read research and login mails through the outbox | Low | Task 24 (approved, 25 Nov) | **New** (Task 24 step 2b): outbox rows are filtered by permission; no `login_code` rows for non-owners. |
@@ -571,11 +749,11 @@ Findings no task covered at first: F15, F26, F17, F18, F21, F22, F23, F24, F25, 
 
 ## Order and cut line
 
-Task 0 runs alongside. Tasks 1 to 5, 5A and 6 in order, then 7 to 17 in order, then 18 → 19 → 20 → 21 → 22 → 23 → 23A → 24 → 24A. Tasks 25 to 27 can run any time after 13 in parallel (`superpowers:dispatching-parallel-agents`; different files except 25 and 26). If 1 Dec is at risk, move 23 and 27 to Phase 2. Never cut 2, 3, 4, 18, 20, 22, 23A or 24 (Task 24 includes F17). Task 24A can be cut; F21 and F24 are Phase 2.
+Task 0 runs alongside. Tasks 1 to 5, 5A and 6 in order, then 7 to 17 in order, then 18 → 19 → 20 → 21 → 22 → 23 → 23A → 24 → 24A. Part D (26 Nov): 25 and 26 any time after 6 (both edit `public/index.html`, so not in parallel with 6 or 22); 27D any time after 16; 26A after 24; then 27A → 27 → 27B → 27C. 27D can run in parallel with 26A (`superpowers:dispatching-parallel-agents`; different files). If 1 Dec is at risk, move 23, 25, 27, 27B and 27C to Phase 2, in that order of preference (27B and 27C into the design's 2 to 7 Dec window). Never cut 2, 3, 4, 18, 20, 22, 23A or 24 (Task 24 includes F17), nor 26, 26A or 27D: legal pages, consent and the AI-privacy promise must be live at launch. Task 24A can be cut; F21 and F24 are Phase 2.
 
 ## Not in this plan
 
-Razorpay, real email, cron, holds, automatic refunds, Cloudflare Access, security headers, request logs, Sentry and load tests are Phase 2 or later, as the design schedules them. The webhook needs the raw request body, so Phase 2 starts by changing how `[[path]].js` reads it.
+Razorpay (including the refund API call that settles a `refund.state: 'due'` booking), real email, the guardian confirm link, automatic deletion of recordings (D-REC), a production cron Worker, payment holds, Cloudflare Access, security headers, request logs, Sentry and load tests are Phase 2 or later, as the design schedules them. The webhook needs the raw request body, so Phase 2 starts by changing how `[[path]].js` reads it.
 
 ## Engineering review (gstack /plan-eng-review, 25 Nov)
 
