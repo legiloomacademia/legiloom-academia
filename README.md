@@ -29,8 +29,10 @@ The Cloudflare Pages projects are not connected to Git. On every push to `main`,
 The owner sets this up once, before the first staging deploy. Never share or commit these values.
 
 - GitHub, Actions secrets: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
-- Cloudflare API token permissions: **Account: Cloudflare Pages Edit, D1 Edit only**, limited to the client's account. These cover the whole account, so the token can also reach `legiloom` and `legiloom-prod`; keep it in GitHub secrets only.
+- Cloudflare API token permissions: **Account: Cloudflare Pages Edit, D1 Edit only**, limited to the client's account. These cover the whole account, so the token can also reach `legiloom` and `legiloom-prod`; keep it in GitHub secrets only. This deploy (Task 5A) uses only Pages Edit.
+- Create the D1 database `legiloom-staging` and bind it as `DB` in the `legiloom-staging` project's Production environment.
 - `legiloom-staging`, Production environment variables: `ADMIN_EMAIL`, `ADMIN_PASSWORD` (as a secret), `GEMINI_MODEL`, `DEMO_MODE=true`. Never set `DEMO_MODE` on `legiloom`.
+- Also there: `SITE_URL` (the staging address). It takes effect for email links; until it is set, links use the old default, `https://mentor-demo.pages.dev`.
 - Optional on `legiloom-staging`: `GEMINI_API_KEY` (a secret; without it the AI guide uses its built-in answers) and `DEMO_SHOW_OTP` (`false` stops showing mentor login codes on screen).
 - The production branch of `legiloom-staging` is `main`.
 
