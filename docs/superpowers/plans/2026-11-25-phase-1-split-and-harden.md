@@ -84,7 +84,7 @@ Added 26 Nov with Part D:
 | `superpowers:subagent-driven-development` (owner's decision) | Auth and sessions: 3, 12, 20, 21, 22, 23, 24. Slots: 14, 18, 19. Payments: 4 |
 | Inline in the session (owner's decision) | Copy and text: 25, 26, 27 |
 | `superpowers:subagent-driven-development` (added 26 Nov: money, minors' data, privacy) | 26A, 27A, 27B, 27C, 27D. Model, effort and scan per task: the table at the start of Part D |
-| `superpowers:subagent-driven-development` (the design's section 7 default; the owner named no other) | 1, 2, 5, 5A, 6 to 11, 13, 15, 16, 17 |
+| `superpowers:subagent-driven-development` (the design's section 7 default; the owner named no other) | 1, 2, 5, 5A, 6, 6A, 7 to 11, 13, 15, 16, 17 |
 | Own session | 0 and 28 |
 
 ## Owner actions (not for an agent)
@@ -274,6 +274,84 @@ No workflow deploys to `legiloom` in Phase 1. Production deploys are a separate,
 - [ ] **Step 2:** Run. Expected: FAIL (the demo loads).
 - [ ] **Step 3:** Remove `localStore`, `LOCAL`, `LSTORE`, `MODE` and the `createCore` import. `detect(): Promise<{ ok, ai, demo }>`, 8-second timeout, one retry.
 - [ ] **Step 4:** Run specs 15, 03, 05, 06, 07 (07 with `--project=phone`). Expected: PASS. Commit `feat: error page instead of the browser-only demo`.
+
+---
+
+### Task 6A: Real health check and error pages
+
+Added by the owner on 28 Nov, so the engineering review does not cover it.
+
+**Depends on:**
+- Task 6 merged (done, pull request #12).
+- Item 5 (booking or payment failed) is **finished only after the payment task**: Razorpay, Phase 2, not in this plan. This task ships the part that is true while no money can be taken.
+- The "wrong or expired link" half of item 4 is finished after Task 23A, which creates the first student links.
+
+**Files:** Modify: `public/core.mjs` (health), `functions/api/[[path]].js` (`ping`, health before `store.init`, missing binding), `public/index.html`, `tests/memory-store.mjs` (`ping`), `.github/workflows/deploy-staging.yml` (add spec 17 to the test job). Create: `tests/17-health.spec.mjs`, `tests/18-error-pages.spec.mjs`. Shares `public/index.html` with Tasks 22, 25 and 26: not in parallel with them.
+
+**Interfaces — Produces:**
+- `store.ping(): Promise<void>`, rejects when the database cannot answer. D1: `db.prepare('SELECT 1').first()`. Task 9 moves it with `d1Store`; Task 16 moves the health route and keeps it ahead of seeding and mail.
+- `GET /api/health`, database up: 200, the same body as today. Query fails or takes more than 3000 ms: 503 `{ ok: false, db: false, error: 'The service is not available right now.' }`. It runs before `store.init`, `ensureSeed` and `processMail`, any of which can throw or hang when the database is down. The exception goes to `console.error` only when `DEBUG_ERRORS` is set, never into the reply.
+- No `DB` binding: health answers 503 (today 200), and every route uses the same generic `error` text. The "add a D1 binding" hint moves to `console.error`.
+- `api(method, path, body, token, quiet = false)` in the page reports a failure to one app-level handler unless `quiet`. `quiet` is set by background and optional calls: polls, `lookup(true)`, `loadMentor(true)`, `loadAdmin(true)`, reviews, challenge, demo account lists, admin hint. The error is still thrown, so inline messages keep working.
+- `problem: null | { kind }` in the page; `SUPPORT_EMAIL = 'support.legiloomacademia@gmail.com'` (client question Q5 is open; one constant to change).
+
+**Skills:** base set, `design-taste-frontend` first, then `antislop:antislop`, `-ui`, `-human`, `-layoutmobile`, `-copywriting`; gstack `/design-review` on staging after merge
+
+**Which page a failed call shows** (first match wins; anything else stays an inline message, as today):
+
+| Call and result | `kind` |
+| --- | --- |
+| `mentor/login` or `team/login`: 400 or 429 | `code` |
+| POST `bookings`, `research` or `research/retry`: 503 | `bookfail` |
+| the same three: no reply, a reply that is not JSON, or 500 | `bookunsure` (even when offline: the request may have arrived) |
+| any other call: no reply and `navigator.onLine === false` | `offline` |
+| any other call: no reply, a reply that is not JSON, or 500 | `broken` |
+
+| Page | Heading | Message | Actions, besides "Go to the home page" |
+| --- | --- | --- | --- |
+| `notfound` | Page not found | There is no page at this address. | none |
+| `broken` | Something went wrong | We could not finish that. Please try again. | Try again |
+| `offline` | You are offline | Check your internet connection, then try again. | Try again |
+| `code` | That code did not work | It may be wrong or expired. After too many tries, wait 15 minutes. | Enter the code again; Send a new code |
+| `bookfail` | Your request did not go through | Nothing was charged. | Back to the form |
+| `bookunsure` | We could not confirm your request | Contact us before you send it again. | Back to the form |
+| signed out on `#/admin` or `#/mentor` | Admin login / Mentor login (unchanged) | Sign in to open this page. | the login form itself |
+
+Every page also shows `Need help? Email support.legiloomacademia@gmail.com` as a `mailto:` link, and so does the Task 6 error screen. No page shows a server `error` string, status code or exception text.
+
+- **Showing and leaving:** one `<main>` reusing the `.down` card; the rest of the page is hidden with `v-show`, not removed, so typed fields and the attached file survive. The heading takes focus when the page appears. Leaving it moves focus to the form's submit button (`bookfail`, `bookunsure`), otherwise to the control that had it, otherwise to the screen's heading. `sheetOpen` is false while a problem page shows, so the body can scroll. No button resends a POST: it returns to the screen, and "Try again" reloads that screen's data. A `hashchange` clears the page.
+- **Not found:** a path other than `/` or `/index.html`, or a hash starting `#/` that is not a known route. Plain anchors (`#track`, `#about`) are not routes. Pages and `wrangler pages dev` serve `index.html` for unknown paths, with status 200; this task does not change the status.
+- **Offline on load:** when both health tries fail and `navigator.onLine` is false, the Task 6 screen uses the `offline` heading and message.
+- **Existing demo "payment failed" panels** (a saved attempt with `pay: 'failed'`) stay; the booking one shows the support email instead of the test helpline. Phase 2 replaces them with real payment states.
+
+#### Part 1: real health check
+
+- [ ] **Step 1: Write the failing tests** (`tests/17-health.spec.mjs`, no browser; call `onRequest` from `functions/api/[[path]].js` with a fake `env.DB`)
+  - Database up: 200, `ok: true`, `db: true`, and the fake saw `SELECT 1`.
+  - Each of these gives 503 and exactly `{ ok: false, db: false, error: 'The service is not available right now.' }`: the query rejects with `D1_ERROR: secret detail`; `prepare` throws; the query never settles (answers in under 5 s); no `DB` binding.
+  - With the database down, nothing but `SELECT 1` is prepared, in demo mode too.
+- [ ] **Step 2:** Run spec 17. Expected: FAIL, health answers `db: true` without a query.
+- [ ] **Step 3:** Implement as in Interfaces.
+- [ ] **Step 4:** Run specs 17, 01, 08, 14, 15, 16. Expected: PASS. Commit `fix: health check queries the database`.
+
+#### Part 2: error pages
+
+- [ ] **Step 5: Write the failing tests** (`tests/18-error-pages.spec.mjs`, both projects; failures made with `page.route` and `context.setOffline`)
+  - Each row of the two tables: the trigger shows that heading, message, actions and support link. Not found: `/#/nope` and `/a/b`; `/#track` still opens the main page.
+  - A table of non-matches stays inline: booking 409 and 400, owner login 401, code request 429.
+  - Every page, at 360×640: heading focused, no horizontal scroll, actions at least 44 px high, axe reports no violations.
+  - A 500 whose body is `{ "error": "D1_ERROR: secret detail" }` never puts that text, or `500`, on screen.
+  - A failed booking, then "Back to the form": the fields and attached file are still there, the focus is on the pay button, and the POST was sent once.
+  - A failing background poll opens no page.
+  - Load with health aborted and the browser reporting offline: heading `You are offline`.
+- [ ] **Step 6:** Run spec 18. Expected: FAIL.
+- [ ] **Step 7:** Implement in `public/index.html`.
+- [ ] **Step 8:** Run specs 18, 15, 03, 05, 06, 07, 12, 13, then the full suite. Expected: PASS. Commit `feat: friendly error pages`.
+
+#### Left for later
+
+- [ ] **After Task 23A:** `lookup` with a link token answering 404 shows `That link did not work` / `It may be wrong or replaced by a newer one.` with the support link. Failing test in spec 18 first.
+- [ ] **After the payment task (Phase 2):** recheck `bookfail` against real payment states. "Nothing was charged" may show only when the server confirms no money was taken; every other case says to contact us. This item is not done until then.
 
 ---
 
@@ -749,7 +827,7 @@ Findings no task covered at first: F15, F26, F17, F18, F21, F22, F23, F24, F25, 
 
 ## Order and cut line
 
-Task 0 runs alongside. Tasks 1 to 5, 5A and 6 in order, then 7 to 17 in order, then 18 → 19 → 20 → 21 → 22 → 23 → 23A → 24 → 24A. Part D (26 Nov): 25 and 26 any time after 6 (both edit `public/index.html`, so not in parallel with 6 or 22); 27D any time after 16; 26A after 24; then 27A → 27 → 27B → 27C. 27D can run in parallel with 26A (`superpowers:dispatching-parallel-agents`; different files). If 1 Dec is at risk, move 23, 25, 27, 27B and 27C to Phase 2, in that order of preference (27B and 27C into the design's 2 to 7 Dec window). Never cut 2, 3, 4, 18, 20, 22, 23A or 24 (Task 24 includes F17), nor 26, 26A or 27D: legal pages, consent and the AI-privacy promise must be live at launch. Task 24A can be cut; F21 and F24 are Phase 2.
+Task 0 runs alongside. Tasks 1 to 5, 5A, 6 and 6A in order, then 7 to 17 in order, then 18 → 19 → 20 → 21 → 22 → 23 → 23A → 24 → 24A. Part D (26 Nov): 25 and 26 any time after 6 (both edit `public/index.html`, so not in parallel with 6 or 22); 27D any time after 16; 26A after 24; then 27A → 27 → 27B → 27C. 27D can run in parallel with 26A (`superpowers:dispatching-parallel-agents`; different files). If 1 Dec is at risk, move 23, 25, 27, 27B and 27C to Phase 2, in that order of preference (27B and 27C into the design's 2 to 7 Dec window). Never cut 2, 3, 4, 18, 20, 22, 23A or 24 (Task 24 includes F17), nor 26, 26A or 27D: legal pages, consent and the AI-privacy promise must be live at launch. Task 24A can be cut; F21 and F24 are Phase 2.
 
 ## Not in this plan
 
