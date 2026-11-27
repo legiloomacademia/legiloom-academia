@@ -19,7 +19,6 @@ test('full walkthrough: research desk, free booking, chat, Zoom link, feedback, 
 
   await resetData();
   await p.goto('/'); await sleep(1500);
-  T('mode badge says Live', (await p.textContent('.demo-bar .mode')).trim() === 'Live');
 
   let rsId, bkId;
   await test.step('career paths and AI guide', async () => {

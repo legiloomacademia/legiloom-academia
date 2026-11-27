@@ -205,8 +205,16 @@ button:disabled,input:disabled,select:disabled{cursor:not-allowed}a:hover{color:
 .hint{background:#FFFBEB;border:1.5px dashed #F2C94C;border-radius:14px;padding:12px 14px;font-size:14px;color:#6B4E00;line-height:1.5}
 .warnbar{border-radius:16px;padding:14px 16px;font-size:14px;line-height:1.5;display:flex;gap:10px;align-items:flex-start}
 .warnbar.w1{background:#FEF3C7;color:#78350F;border:1.5px solid #FCD34D}.warnbar.w3{background:#FEE2E2;color:#7F1D1D;border:1.5px solid #FCA5A5}
-.mode{font:700 12px 'Nunito',sans-serif;border-radius:999px;padding:4px 10px}
-.mode.live{background:#ECFDF5;color:#065F46}.mode.local{background:#FEF3C7;color:#92400E}
+.down{min-height:100vh;min-height:100dvh;box-sizing:border-box;display:flex;align-items:center;justify-content:center;padding:24px 16px;background:var(--bg2)}
+.down-card{width:100%;max-width:460px;box-sizing:border-box;padding:28px 24px;display:flex;flex-direction:column;gap:16px}
+.down-brand{display:flex;align-items:center;gap:10px;font-size:20px;font-weight:800}
+.down h1{margin:0;font-size:28px;line-height:1.15;font-weight:800}
+.down h1:focus{outline:none} /* focused only so screen readers announce it; not a control */
+.down p{margin:0;font-size:16px;line-height:1.55;color:var(--soft)}
+.down p:empty{margin-top:-16px}
+.down .btn{align-self:stretch}
+.down .btn[aria-disabled=true]{background:var(--mut);cursor:not-allowed;filter:none;transform:none}
+body:has(.down){padding-bottom:0}
 .seg{display:flex;background:#EEF3F7;border-radius:12px;padding:4px;gap:4px}.seg button{flex:1;border:0;background:none;border-radius:9px;padding:9px;font:800 14px 'Nunito',sans-serif;color:var(--ink2);cursor:pointer;min-height:40px}.seg button.on{background:#fff;color:var(--acc);box-shadow:0 1px 4px rgba(14,42,63,.12)}
 /* admin layout */
 .a-head{background:var(--ink);color:#FFFFFF;position:sticky;top:0;z-index:30}
@@ -284,11 +292,23 @@ body.noscroll{overflow:hidden}
 .demo-bar a,.demo-bar label{color:#DCEAF4;text-decoration:none;padding:0 12px;min-height:44px;border-radius:999px;display:inline-flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap}
 .demo-bar a.on{background:var(--acc);color:#FFFFFF}
 @media (max-width:560px){.demo-bar{left:8px;right:8px;bottom:8px;justify-content:center;flex-wrap:wrap;font-size:12px;gap:2px;border-radius:26px}.demo-bar a,.demo-bar label{padding:0 8px}body{padding-bottom:80px}}
-@media (max-width:400px){.demo-bar{gap:0;padding:6px 4px}.demo-bar a,.demo-bar label{padding:0 5px;gap:4px}.demo-bar .mode{padding:3px 7px;margin-left:2px}}
+@media (max-width:400px){.demo-bar{gap:0;padding:6px 4px}.demo-bar a,.demo-bar label{padding:0 5px;gap:4px}}
 </style>
 </head>
 <body>
 <div id="app" v-cloak>
+
+<!-- Shown instead of every screen when the server cannot be reached. -->
+<main v-if="down" class="down">
+  <div class="card down-card">
+    <div class="down-brand"><img src="/logo.png" width="39" height="36" alt="" class="brand-logo"><span class="disp">{{ brand }}</span></div>
+    <h1 class="disp" tabindex="-1" ref="downTitle">We'll be right back</h1>
+    <p>The site is not loading right now. Check your connection, then try again.</p>
+    <button type="button" class="btn" :aria-disabled="checking" @click="retry">{{ checking ? 'Checking…' : 'Try again' }}</button>
+    <p role="status">{{ retryFailed ? 'Still not loading. Please try again in a few minutes.' : '' }}</p>
+  </div>
+</main>
+<template v-else>
 
 <div v-if="toast" class="toast" role="status">{{ toast }}</div>
 
@@ -1498,53 +1518,39 @@ body.noscroll{overflow:hidden}
   <a href="#/mentor" :class="screen==='mentor'?'on':''">Mentor</a>
   <a href="#/admin" :class="screen==='admin'?'on':''">Admin</a>
   <label title="Make the next payment fail, to demo the failure flow"><input type="checkbox" v-model="failPay" style="accent-color:#0B6CAD"> Fail payment</label>
-  <span :class="['mode', mode]" style="align-self:center;" :title="mode==='live' ? 'Shared database: every device sees the same data' : 'Offline demo: data stays in this browser'">{{ mode==='live' ? 'Live' : 'Demo' }}</span>
 </nav>
+</template>
 </div>
 
 <script src="vue.global.prod.js"></script>
 <script type="module">
-import { createCore, PATHS, HOURS, slotLabel, validateForm, DEGREES, SEMS, LANGS, PTYPES, REPLY_HOURS } from './core.mjs';
+import { PATHS, HOURS, slotLabel, validateForm, DEGREES, SEMS, LANGS, PTYPES, REPLY_HOURS } from './core.mjs';
 
 const BRAND = 'Legiloom Academia';
 const TAGLINE = 'Every aspiration deserves a direction';
 const HELPLINE = '+91 90000 12345 (test number)';
 
-// ---------- API: live server when deployed, in-browser core otherwise ----------
-let MODE = 'local', LOCAL = null, LSTORE = null, AI_ON = false, DEMO = false;
-function localStore() {
-  const KEY = 'mbdemo:v3'; let mem = {};
-  const load = () => { try { mem = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { mem = mem || {}; } };
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(mem)); } catch (e) {} };
-  const cp = v => v == null ? null : JSON.parse(JSON.stringify(v));
-  load();
-  return { load, async all(t) { return Object.values(mem[t] || {}).map(cp); }, async get(t, id) { return cp((mem[t] || {})[id]); },
-    async put(t, id, o) { (mem[t] = mem[t] || {})[id] = cp(o); save(); },
-    async putMany(rows) { rows.forEach(r => { (mem[r[0]] = mem[r[0]] || {})[r[1]] = cp(r[2]); }); save(); },
-    async add(t, id, o) { load(); if ((mem[t] || {})[id]) return false; (mem[t] = mem[t] || {})[id] = cp(o); save(); return true; },
-    async del(t, id) { if (mem[t]) { delete mem[t][id]; save(); } }, async clear() { mem = {}; save(); }, async replaceAll(rows) { const next = {}; rows.forEach(r => { (next[r[0]] = next[r[0]] || {})[r[1]] = cp(r[2]); }); mem = next; save(); } };
-}
+// ---------- API ----------
+// Two tries of 8 seconds each. ok only when the server and its database both answer.
 async function detect() {
-  try {
-    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 4000);
-    const r = await fetch('/api/health', { signal: ctl.signal, cache: 'no-store' }); clearTimeout(t);
-    const j = await r.json(); if (j.ok && j.db) { MODE = 'live'; AI_ON = !!j.ai; DEMO = j.demo === true; return; }
-  } catch (e) {}
-  MODE = 'local'; LSTORE = localStore(); LOCAL = createCore({ store: LSTORE, env: { MAX_FILE_MB: 1 }, ai: null });
+  for (let i = 0; i < 2; i++) {
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 8000);
+    try {
+      const r = await fetch('/api/health', { signal: ctl.signal, cache: 'no-store' });
+      const j = await r.json();
+      if (r.ok && j.ok && j.db) return { ok: true, ai: !!j.ai, demo: j.demo === true };
+    } catch (e) {} finally { clearTimeout(t); }
+  }
+  return { ok: false, ai: false, demo: false };
 }
 async function api(method, path, body, token) {
-  if (MODE === 'live') {
-    let url = path; const opts = { method, headers: { 'content-type': 'application/json' }, cache: 'no-store' };
-    if (token) opts.headers.authorization = 'Bearer ' + token;
-    if (method === 'GET' && body) url += '?' + new URLSearchParams(body); else if (body) opts.body = JSON.stringify(body);
-    let r, j;
-    try { r = await fetch(url, opts); j = await r.json(); } catch (e) { throw new Error('Network problem. Check your connection and try again.'); }
-    if (!r.ok) { const er = new Error(j.error || 'Something went wrong'); er.status = r.status; er.fields = j.fields || null; throw er; }
-    return j;
-  }
-  const r = await LOCAL.handle(method, path, body || {}, token, 'local');
-  if (r.status >= 400) { const er = new Error(r.data.error); er.status = r.status; er.fields = r.data.fields || null; throw er; }
-  return r.data;
+  let url = path; const opts = { method, headers: { 'content-type': 'application/json' }, cache: 'no-store' };
+  if (token) opts.headers.authorization = 'Bearer ' + token;
+  if (method === 'GET' && body) url += '?' + new URLSearchParams(body); else if (body) opts.body = JSON.stringify(body);
+  let r, j;
+  try { r = await fetch(url, opts); j = await r.json(); } catch (e) { throw new Error('Network problem. Check your connection and try again.'); }
+  if (!r.ok) { const er = new Error(j.error || 'Something went wrong'); er.status = r.status; er.fields = j.fields || null; throw er; }
+  return j;
 }
 const ls = { get(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }, set(k, v) { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (e) {} } };
 
@@ -1584,7 +1590,7 @@ function blankRs() { return { open: false, name: '', phone: '', email: '', colle
 const app = Vue.createApp({
   data() {
     return {
-      brand: BRAND, tagline: TAGLINE, helpline: HELPLINE, mode: 'local', demo: false, aiOn: false, screen: 'main', toast: '', failPay: false, isMobile: false,
+      brand: BRAND, tagline: TAGLINE, helpline: HELPLINE, down: false, checking: false, retryFailed: false, demo: false, aiOn: false, screen: 'main', toast: '', failPay: false, isMobile: false,
       paths: PATHS, mentors: [], fees: { check: 149, remove: 499 }, showPaths: false, cat: 'research',
       degrees: DEGREES, sems: SEMS, langs: LANGS, ptypes: PTYPES, replyHours: REPLY_HOURS, waGroup: '', waLabel: 'Join our WhatsApp help group',
       dur: 0, fe: {}, feOn: false, rsFe: {}, othFe: {}, intFe: {}, rv: { count: 0, avg: 0, reviews: [] }, rvShow: 6, about: ABOUT, legal: LEGAL,
@@ -1681,6 +1687,39 @@ const app = Vue.createApp({
     mSel() { const c = this.mCur; this.mReview = c ? c.review : ''; this.mChat = ''; this.mMarkSeen(); this.$nextTick(() => { const el = this.$refs.mentorLog; if (el) el.scrollTop = el.scrollHeight; }); }
   },
   methods: {
+    // Runs on load and from "Try again". Past the health check it runs only once, when the server answers.
+    async start() {
+      const h = await detect();
+      if (!h.ok) {
+        // Only when the screen first replaces the page; a failed retry leaves focus on its button.
+        if (!this.down) { this.down = true; this.$nextTick(() => this.$refs.downTitle.focus()); }
+        return;
+      }
+      this.down = false; this.demo = h.demo; this.aiOn = h.ai;
+      window.addEventListener('hashchange', this.route); this.route();
+      await this.refreshMentors();
+      this.loadReviews();
+      this.loadChal('oth');
+      this.onScreen();
+      setInterval(this.refresh, 15000);
+      setInterval(this.pollChat, 3000);
+      document.addEventListener('click', e => { if (this.menuOpen && !e.target.closest('header')) this.menuOpen = false; });
+      document.addEventListener('keydown', e => {
+        if (e.key !== 'Escape') return;
+        if (this.menuOpen) { e.preventDefault(); this.menuOpen = false; if (this.$refs.menuBtn) this.$refs.menuBtn.focus(); return; }
+        if (this.modal) { e.preventDefault(); this.closeModal(); return; }
+        if (this.isMobile && this.screen === 'admin' && this.aSel) { e.preventDefault(); this.closeBk(); }
+      });
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) this.pollChat(); });
+    },
+    async retry() {
+      if (this.checking) return;
+      this.checking = true; this.retryFailed = false;
+      await this.start();
+      this.checking = false; this.retryFailed = this.down;
+      // The browser could not scroll to the section while the error screen was up.
+      if (!this.down && /^#[^/]/.test(location.hash)) this.go(location.hash.slice(1));
+    },
     flash(m) { this.toast = m; clearTimeout(this._t); this._t = setTimeout(() => { this.toast = ''; }, 3200); },
     feeText(n) { return n === 0 ? 'Free' : '₹' + n; },
     isFreeMentor(m) { return !!m.fees && m.fees.p10 === 0 && m.fees.p20 === 0; },
@@ -1998,23 +2037,7 @@ const app = Vue.createApp({
   async mounted() {
     try { const mq = window.matchMedia('(max-width: 760px)'); this.isMobile = mq.matches; (mq.addEventListener ? mq.addEventListener('change', e => { this.isMobile = e.matches; }) : mq.addListener(e => { this.isMobile = e.matches; })); } catch (e) {}
     window.addEventListener('popstate', () => { if (this.aSel && this.isMobile) this.aSel = null; });
-    await detect(); this.mode = MODE; this.demo = DEMO; this.aiOn = AI_ON; this.maxMB = MODE === 'live' ? 4 : 1;
-    window.addEventListener('hashchange', this.route); this.route();
-    await this.refreshMentors();
-    this.loadReviews();
-    this.loadChal('oth');
-    this.onScreen();
-    setInterval(this.refresh, 15000);
-    setInterval(this.pollChat, 3000);
-    document.addEventListener('click', e => { if (this.menuOpen && !e.target.closest('header')) this.menuOpen = false; });
-    document.addEventListener('keydown', e => {
-      if (e.key !== 'Escape') return;
-      if (this.menuOpen) { e.preventDefault(); this.menuOpen = false; if (this.$refs.menuBtn) this.$refs.menuBtn.focus(); return; }
-      if (this.modal) { e.preventDefault(); this.closeModal(); return; }
-      if (this.isMobile && this.screen === 'admin' && this.aSel) { e.preventDefault(); this.closeBk(); }
-    });
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) this.pollChat(); });
-    window.addEventListener('storage', e => { if (MODE === 'local' && e.key === 'mbdemo:v3' && LSTORE) { LSTORE.load(); this.refresh(); } });
+    await this.start();
   }
 });
 app.mount('#app');

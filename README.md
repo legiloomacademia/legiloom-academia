@@ -54,7 +54,7 @@ npm install
 npx wrangler pages dev public --d1=DB
 ```
 
-Then open http://127.0.0.1:8788. If you open `public/index.html` without the server, or use `standalone.html`, it runs in **Demo** mode: the same features, with data kept in that browser only and no Gemini.
+Then open http://127.0.0.1:8788. The page needs the server: if `/api/health` does not answer with a working database, it shows "We'll be right back" and a "Try again" button.
 
 ## Automated tests (Playwright)
 
@@ -84,6 +84,7 @@ Playwright starts a local server by itself (`wrangler pages dev` with a local da
 | `11-live-check-fixes` | Phone menu, 44px tap targets, demo bar, FREE badge contrast, BNS/BNSS/BSA in the AI guide |
 | `12-showcase` | The demo-guide examples (BK-2001 to BK-2004, RS-2001, RS-2002) show their features, the actions work, and a reset restores them |
 | `13-new-requirements` | Hero layout, per-mentor 10/20-minute fees, validation, email notifications and email login, WhatsApp help group, About, Terms/Privacy, real reviews, two admin devices |
+| `15-unavailable` | When the server cannot be reached the error screen replaces every screen, nothing is stored or polled, and "Try again" starts the page |
 | `16-workflows` | The only deploy in GitHub Actions goes to staging, from a push to `main`, after the tests; the Cloudflare secrets reach the deploy step only |
 
 Useful options: `npm run test:desktop`, `npm run test:phone`, `npx playwright test tests/04-live-chat.spec.mjs`, `npx playwright test --ui`. A failed check is listed by name in the report, with a screenshot and a trace.
@@ -93,9 +94,8 @@ If your `.dev.vars` sets a different admin login, run with `ADMIN_EMAIL=... ADMI
 ## Files
 
 - `public/index.html`: the whole app (Vue 3, no build step)
-- `public/core.mjs`: the booking rules, logins, and Gemini call, shared by the server and the offline mode
+- `public/core.mjs`: the booking rules, logins, and Gemini call, used by the server (the page imports its constants and form checks)
 - `functions/api/[[path]].js`: the Cloudflare Pages Function that serves `/api/*`, backed by D1
-- `standalone.html`: a single-file offline copy, for sharing without hosting
 
 ## Free limits that matter
 
