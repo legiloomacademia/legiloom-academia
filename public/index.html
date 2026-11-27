@@ -301,7 +301,7 @@ body.noscroll{overflow:hidden}
 <main v-if="down" class="down">
   <div class="card down-card">
     <div class="down-brand"><img src="/logo.png" width="39" height="36" alt="" class="brand-logo"><span class="disp">{{ brand }}</span></div>
-    <h1 class="disp">We'll be right back</h1>
+    <h1 class="disp" tabindex="-1" ref="downTitle">We'll be right back</h1>
     <p>The site is not loading right now. Check your connection, then try again.</p>
     <button type="button" class="btn" :aria-disabled="checking" @click="retry">{{ checking ? 'Checking…' : 'Try again' }}</button>
     <p role="status">{{ retryFailed ? 'Still not loading. Please try again in a few minutes.' : '' }}</p>
@@ -1689,7 +1689,11 @@ const app = Vue.createApp({
     // Runs on load and from "Try again". Past the health check it runs only once, when the server answers.
     async start() {
       const h = await detect();
-      if (!h.ok) { this.down = true; return; }
+      if (!h.ok) {
+        // Only when the screen first replaces the page; a failed retry leaves focus on its button.
+        if (!this.down) { this.down = true; this.$nextTick(() => this.$refs.downTitle.focus()); }
+        return;
+      }
       this.down = false; this.demo = h.demo; this.aiOn = h.ai;
       window.addEventListener('hashchange', this.route); this.route();
       await this.refreshMentors();
@@ -1712,6 +1716,8 @@ const app = Vue.createApp({
       this.checking = true; this.retryFailed = false;
       await this.start();
       this.checking = false; this.retryFailed = this.down;
+      // The browser could not scroll to the section while the error screen was up.
+      if (!this.down && /^#[^/]/.test(location.hash)) this.go(location.hash.slice(1));
     },
     flash(m) { this.toast = m; clearTimeout(this._t); this._t = setTimeout(() => { this.toast = ''; }, 3200); },
     feeText(n) { return n === 0 ? 'Free' : '₹' + n; },

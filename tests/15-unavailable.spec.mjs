@@ -35,6 +35,7 @@ async function onlyErrorScreen(page) {
 
 const DOWN = {
   'the request fails': r => r.abort(),
+  'health returns 500 with ok and db true': r => r.fulfill({ status: 500, json: { ok: true, db: true } }),
   'health returns 503': r => r.fulfill({ status: 503, json: { ok: false, db: false } }),
   'health returns 200 with ok:false': r => r.fulfill({ json: { ok: false, db: true } }),
   'health returns 200 without a database': r => r.fulfill({ json: { ok: true, db: false } }),
@@ -128,6 +129,21 @@ test('Try again opens the screen that was asked for', async ({ page }) => {
   await page.route(HEALTH, r => r.fulfill({ json: OK }));
   await retryButton(page).click();
   await expect(page.getByRole('heading', { name: 'Mentor login' })).toBeVisible();
+});
+
+test('the error screen takes focus on its heading when it appears', async ({ page }) => {
+  await page.route(HEALTH, r => r.abort());
+  await page.goto('/');
+  await expect(heading(page)).toBeFocused();
+});
+
+test('Try again scrolls to the section in the address', async ({ page }) => {
+  await page.route(HEALTH, r => r.abort());
+  await page.goto('/#track');
+  await expect(heading(page)).toBeVisible();
+  await page.unroute(HEALTH);
+  await retryButton(page).click();
+  await expect(page.locator('#track')).toBeInViewport();
 });
 
 test('error screen fits a 360px phone and passes axe', async ({ page }) => {

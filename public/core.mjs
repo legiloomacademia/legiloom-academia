@@ -1,5 +1,5 @@
-// Shared demo core: runs inside the Cloudflare Pages Function (with D1) and,
-// as a fallback, inside the browser (with localStorage). Same rules in both.
+// Shared demo core: the Cloudflare Pages Function runs it with D1.
+// The page imports only its constants and form checks.
 
 // ---------- career paths ----------
 // avail = has mentors / bookable. Corporate opens when the admin launches it or registers a mentor in it.
