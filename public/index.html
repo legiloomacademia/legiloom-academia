@@ -209,6 +209,7 @@ button:disabled,input:disabled,select:disabled{cursor:not-allowed}a:hover{color:
 .down-card{width:100%;max-width:460px;box-sizing:border-box;padding:28px 24px;display:flex;flex-direction:column;gap:16px}
 .down-brand{display:flex;align-items:center;gap:10px;font-size:20px;font-weight:800}
 .down h1{margin:0;font-size:28px;line-height:1.15;font-weight:800}
+.down h1:focus{outline:none} /* focused only so screen readers announce it; not a control */
 .down p{margin:0;font-size:16px;line-height:1.55;color:var(--soft)}
 .down p:empty{margin-top:-16px}
 .down .btn{align-self:stretch}
