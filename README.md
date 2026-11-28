@@ -24,7 +24,7 @@ All data lives in one Cloudflare D1 database, so every phone and laptop sees the
 
 ## Deploy
 
-The Cloudflare Pages projects are not connected to Git. On every push to `main`, GitHub Actions (`.github/workflows/deploy-staging.yml`) runs specs `01`, `02`, `08`, `09`, `14` and `16` (desktop, on the runner's own local database) and, if they pass, deploys `legiloom-staging`. No workflow deploys `legiloom` (production); production deploys are manual and come later.
+The Cloudflare Pages projects are not connected to Git. On every push to `main`, GitHub Actions (`.github/workflows/deploy-staging.yml`) runs specs `01`, `02`, `08`, `09`, `14`, `16` and `17` (desktop, on the runner's own local database) and, if they pass, deploys `legiloom-staging`. No workflow deploys `legiloom` (production); production deploys are manual and come later.
 
 The owner sets this up once, before the first staging deploy. Never share or commit these values.
 
@@ -36,7 +36,7 @@ The owner sets this up once, before the first staging deploy. Never share or com
 - Optional on `legiloom-staging`: `GEMINI_API_KEY` (a secret; without it the AI guide uses its built-in answers) and `DEMO_SHOW_OTP` (`false` stops showing mentor login codes on screen).
 - The production branch of `legiloom-staging` is `main`.
 
-After a deploy, open `/api/health` on the staging address. Expected: `ok`, `db` and `demo` are all `true`. `db: false` means the production branch is not `main`, so the `DB` database binding was not used.
+After a deploy, open `/api/health` on the staging address. Expected: `ok`, `db` and `demo` are all `true`. `db: false` means the database did not answer, or the `DB` binding was not used (the production branch is not `main`); the Cloudflare log says which.
 
 ## Logins in the demo
 
@@ -86,6 +86,7 @@ Playwright starts a local server by itself (`wrangler pages dev` with a local da
 | `13-new-requirements` | Hero layout, per-mentor 10/20-minute fees, validation, email notifications and email login, WhatsApp help group, About, Terms/Privacy, real reviews, two admin devices |
 | `15-unavailable` | When the server cannot be reached the error screen replaces every screen, nothing is stored or polled, and "Try again" starts the page |
 | `16-workflows` | The only deploy in GitHub Actions goes to staging, from a push to `main`, after the tests; the Cloudflare secrets reach the deploy step only |
+| `17-health` | `/api/health` asks the database and answers before anything else uses it; a failed, slow or missing database gives 503, and the cause goes to the server log only |
 
 Useful options: `npm run test:desktop`, `npm run test:phone`, `npx playwright test tests/04-live-chat.spec.mjs`, `npx playwright test --ui`. A failed check is listed by name in the report, with a screenshot and a trace.
 

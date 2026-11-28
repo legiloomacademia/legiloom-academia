@@ -7,6 +7,7 @@ export function memoryStore({ lag = false, replaceAll = true } = {}) {
   const wait = () => (lag ? sleep(1 + Math.random() * 4) : undefined);
   const cp = o => JSON.parse(JSON.stringify(o));
   const s = {
+    async ping() { await wait(); },
     async all(t) { await wait(); return Object.values(data[t] || {}).map(cp); },
     async prefix(t, p) { await wait(); return Object.entries(data[t] || {}).filter(([k]) => k.startsWith(p)).map(([, v]) => cp(v)); },
     async get(t, id) { await wait(); const v = (data[t] || {})[id]; return v ? cp(v) : null; },

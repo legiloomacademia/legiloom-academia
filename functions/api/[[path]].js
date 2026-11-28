@@ -1,11 +1,12 @@
 // Cloudflare Pages Function: every /api/* request lands here.
 // Needs a D1 binding named DB. Optional secrets: GEMINI_API_KEY, GEMINI_MODEL,
 // ADMIN_EMAIL, ADMIN_PASSWORD, DEMO_SHOW_OTP ("false" hides demo codes), SITE_URL, MAIL_DAILY_CAP.
-import { createCore, geminiClient } from '../../public/core.mjs';
+import { createCore, geminiClient, DOWN, isHealth } from '../../public/core.mjs';
 
 let ready = false;
 function d1Store(db) {
   return {
+    async ping() { await db.prepare('SELECT 1').first(); },
     async init() {
       if (ready) return;
       await db.prepare('CREATE TABLE IF NOT EXISTS docs (tbl TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (tbl, id))').run();
@@ -43,14 +44,16 @@ const HEADERS = { 'content-type': 'application/json; charset=utf-8', 'cache-cont
 export async function onRequest({ request, env }) {
   const url = new URL(request.url);
   if (!env.DB) {
-    return new Response(JSON.stringify({ ok: false, db: false, error: 'Database not connected: add a D1 binding named DB in Cloudflare Pages settings.' }), { status: url.pathname === '/api/health' ? 200 : 503, headers: HEADERS });
+    console.error('Database not connected: add a D1 binding named DB in Cloudflare Pages settings.');
+    return new Response(JSON.stringify(DOWN), { status: 503, headers: HEADERS });
   }
   if (request.method !== 'GET' && request.method !== 'POST' && request.method !== 'PUT') return new Response('Method not allowed', { status: 405 });
   if (request.method !== 'GET') {
     const origin = request.headers.get('origin');
     if (origin && new URL(origin).host !== url.host) return new Response(JSON.stringify({ error: 'Cross-site request blocked' }), { status: 403, headers: HEADERS });
   }
-  const store = d1Store(env.DB); await store.init();
+  const store = d1Store(env.DB);
+  if (!isHealth(url.pathname)) await store.init();
   const core = createCore({ store, env: { ...env, SITE_URL: env.SITE_URL || url.origin }, ai: geminiClient(env.GEMINI_API_KEY, env.GEMINI_MODEL) });
   let body = {};
   if (request.method === 'GET') url.searchParams.forEach((v, k) => { body[k] = v; });
