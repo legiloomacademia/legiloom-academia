@@ -212,7 +212,8 @@ button:disabled,input:disabled,select:disabled{cursor:not-allowed}a:hover{color:
 .down h1:focus{outline:none} /* focused only so screen readers announce it; not a control */
 .down p{margin:0;font-size:16px;line-height:1.55;color:var(--soft)}
 .down p:empty{margin-top:-16px}
-.down .btn{align-self:stretch}
+.down .btn,.down .btn-ghost{align-self:stretch}
+.down .help{font-size:15px;overflow-wrap:anywhere}
 .down .btn[aria-disabled=true]{background:var(--mut);cursor:not-allowed;filter:none;transform:none}
 body:has(.down){padding-bottom:0}
 .seg{display:flex;background:#EEF3F7;border-radius:12px;padding:4px;gap:4px}.seg button{flex:1;border:0;background:none;border-radius:9px;padding:9px;font:800 14px 'Nunito',sans-serif;color:var(--ink2);cursor:pointer;min-height:40px}.seg button.on{background:#fff;color:var(--acc);box-shadow:0 1px 4px rgba(14,42,63,.12)}
@@ -302,13 +303,26 @@ body.noscroll{overflow:hidden}
 <main v-if="down" class="down">
   <div class="card down-card">
     <div class="down-brand"><img src="/logo.png" width="39" height="36" alt="" class="brand-logo"><span class="disp">{{ brand }}</span></div>
-    <h1 class="disp" tabindex="-1" ref="downTitle">We'll be right back</h1>
-    <p>The site is not loading right now. Check your connection, then try again.</p>
+    <h1 class="disp" tabindex="-1" ref="downTitle">{{ offline ? PROBLEMS.offline[0] : "We'll be right back" }}</h1>
+    <p>{{ offline ? PROBLEMS.offline[1] : 'The site is not loading right now. Check your connection, then try again.' }}</p>
     <button type="button" class="btn" :aria-disabled="checking" @click="retry">{{ checking ? 'Checking…' : 'Try again' }}</button>
     <p role="status">{{ retryFailed ? 'Still not loading. Please try again in a few minutes.' : '' }}</p>
   </div>
 </main>
 <template v-else>
+
+<!-- Not found, or a marked call failed. The screens stay mounted underneath so typed fields survive. -->
+<main v-if="problem" class="down">
+  <div class="card down-card">
+    <div class="down-brand"><img src="/logo.png" width="39" height="36" alt="" class="brand-logo"><span class="disp">{{ brand }}</span></div>
+    <h1 class="disp" tabindex="-1" ref="problemTitle">{{ PROBLEMS[problem.kind][0] }}</h1>
+    <p>{{ PROBLEMS[problem.kind][1] }}</p>
+    <button v-if="problem.kind !== 'notfound'" type="button" class="btn" @click="tryAgain">Try again</button>
+    <a href="/" :class="problem.kind === 'notfound' ? 'btn' : 'btn-ghost'" @click.prevent="goHome">Go to the home page</a>
+    <p class="help">Need help? Email <a :href="'mailto:' + support">{{ support }}</a></p>
+  </div>
+</main>
+<div v-show="!problem">
 
 <div v-if="toast" class="toast" role="status">{{ toast }}</div>
 
@@ -1373,7 +1387,7 @@ body.noscroll{overflow:hidden}
         </div>
         <div><button type="button" class="btn" @click="saveFees" data-t="fees-save">Save fees</button></div>
       </div>
-      <div class="card" style="padding:20px;display:flex;flex-direction:column;gap:14px;max-width:900px;">
+      <div class="card" style="padding:20px;display:flex;flex-direction:column;gap:14px;max-width:900px;" @input="markSetDirty">
         <h2 class="disp" style="margin:0;font-size:22px;">Research fees, help group &amp; rules</h2>
         <div class="grid2 end">
           <label class="fld">Plagiarism &amp; AI check fee (₹)<input type="number" min="0" v-model.number="setf.checkFee" data-t="set-check"></label>
@@ -1519,16 +1533,23 @@ body.noscroll{overflow:hidden}
   <a href="#/admin" :class="screen==='admin'?'on':''">Admin</a>
   <label title="Make the next payment fail, to demo the failure flow"><input type="checkbox" v-model="failPay" style="accent-color:#0B6CAD"> Fail payment</label>
 </nav>
+</div>
 </template>
 </div>
 
-<script src="vue.global.prod.js"></script>
+<script src="/vue.global.prod.js"></script>
 <script type="module">
-import { PATHS, HOURS, slotLabel, validateForm, DEGREES, SEMS, LANGS, PTYPES, REPLY_HOURS } from './core.mjs';
+import { PATHS, HOURS, slotLabel, validateForm, DEGREES, SEMS, LANGS, PTYPES, REPLY_HOURS } from '/core.mjs';
 
 const BRAND = 'Legiloom Academia';
 const TAGLINE = 'Every aspiration deserves a direction';
 const HELPLINE = '+91 90000 12345 (test number)';
+const SUPPORT_EMAIL = 'support.legiloomacademia@gmail.com'; // client question Q5 is open
+const PROBLEMS = {
+  notfound: ['Page not found', 'There is no page at this address.'],
+  broken: ['Something went wrong', 'We could not finish that. Please try again.'],
+  offline: ['You are offline', 'Check your internet connection, then try again.']
+};
 
 // ---------- API ----------
 // Two tries of 8 seconds each. ok only when the server and its database both answer.
@@ -1543,13 +1564,19 @@ async function detect() {
   }
   return { ok: false, ai: false, demo: false };
 }
-async function api(method, path, body, token) {
+// Set by the app. Only calls marked { page: true } report here: screen loads and things a person pressed.
+let onProblem = () => {};
+const PAGE = { page: true };
+async function api(method, path, body, token, { page = false } = {}) {
   let url = path; const opts = { method, headers: { 'content-type': 'application/json' }, cache: 'no-store' };
   if (token) opts.headers.authorization = 'Bearer ' + token;
   if (method === 'GET' && body) url += '?' + new URLSearchParams(body); else if (body) opts.body = JSON.stringify(body);
+  // A marked failure opens a page, and its error carries only that page's text, never the server's.
+  const fail = (kind, er) => { if (!page) return er; onProblem(kind); return new Error(PROBLEMS[kind][1]); };
   let r, j;
-  try { r = await fetch(url, opts); j = await r.json(); } catch (e) { throw new Error('Network problem. Check your connection and try again.'); }
-  if (!r.ok) { const er = new Error(j.error || 'Something went wrong'); er.status = r.status; er.fields = j.fields || null; throw er; }
+  try { r = await fetch(url, opts); } catch (e) { throw fail(navigator.onLine === false ? 'offline' : 'broken', new Error('Network problem. Check your connection and try again.')); }
+  try { j = await r.json(); } catch (e) { throw fail('broken', new Error('Network problem. Check your connection and try again.')); }
+  if (!r.ok) { const er = new Error(j.error || 'Something went wrong'); er.status = r.status; er.fields = j.fields || null; throw r.status === 500 ? fail('broken', er) : er; }
   return j;
 }
 const ls = { get(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }, set(k, v) { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (e) {} } };
@@ -1590,7 +1617,7 @@ function blankRs() { return { open: false, name: '', phone: '', email: '', colle
 const app = Vue.createApp({
   data() {
     return {
-      brand: BRAND, tagline: TAGLINE, helpline: HELPLINE, down: false, checking: false, retryFailed: false, demo: false, aiOn: false, screen: 'main', toast: '', failPay: false, isMobile: false,
+      brand: BRAND, tagline: TAGLINE, helpline: HELPLINE, support: SUPPORT_EMAIL, PROBLEMS, problem: null, offline: false, down: false, checking: false, retryFailed: false, demo: false, aiOn: false, screen: 'main', toast: '', failPay: false, isMobile: false,
       paths: PATHS, mentors: [], fees: { check: 149, remove: 499 }, showPaths: false, cat: 'research',
       degrees: DEGREES, sems: SEMS, langs: LANGS, ptypes: PTYPES, replyHours: REPLY_HOURS, waGroup: '', waLabel: 'Join our WhatsApp help group',
       dur: 0, fe: {}, feOn: false, rsFe: {}, othFe: {}, intFe: {}, rv: { count: 0, avg: 0, reviews: [] }, rvShow: 6, about: ABOUT, legal: LEGAL,
@@ -1668,7 +1695,7 @@ const app = Vue.createApp({
     mailCur() { return this.modal && this.modal.type === 'mail' ? (this.A.mail || []).find(x => x.id === this.modal.id) : null; },
     bkMails() { const c = this.aCur; return c ? (this.A.mail || []).filter(x => x.bookingId === c.id).sort((x, y) => x.ts - y.ts) : []; },
     modalTitle() { const m = this.modal; if (!m) return ''; return m.type === 'mail' ? 'Email' : m.type === 'research' ? 'Research submission' : m.type === 'mentor' ? (this.mf.id ? 'Edit mentor' : 'Register a mentor') : m.type === 'team' ? (this.tf.id ? 'Edit team member' : 'Add team member') : 'Extra access for ' + m.name; },
-    sheetOpen() { return (this.isMobile && this.screen === 'admin' && this.aTab === 'bookings' && !!this.aCur) || !!this.modal; }
+    sheetOpen() { return !this.problem && ((this.isMobile && this.screen === 'admin' && this.aTab === 'bookings' && !!this.aCur) || !!this.modal); }
   },
   watch: {
     modal(v, old) {
@@ -1691,13 +1718,14 @@ const app = Vue.createApp({
     async start() {
       const h = await detect();
       if (!h.ok) {
+        this.offline = navigator.onLine === false;
         // Only when the screen first replaces the page; a failed retry leaves focus on its button.
         if (!this.down) { this.down = true; this.$nextTick(() => this.$refs.downTitle.focus()); }
         return;
       }
       this.down = false; this.demo = h.demo; this.aiOn = h.ai;
       window.addEventListener('hashchange', this.route); this.route();
-      await this.refreshMentors();
+      await this.refreshMentors(true);
       this.loadReviews();
       this.loadChal('oth');
       this.onScreen();
@@ -1705,7 +1733,7 @@ const app = Vue.createApp({
       setInterval(this.pollChat, 3000);
       document.addEventListener('click', e => { if (this.menuOpen && !e.target.closest('header')) this.menuOpen = false; });
       document.addEventListener('keydown', e => {
-        if (e.key !== 'Escape') return;
+        if (e.key !== 'Escape' || this.problem) return;
         if (this.menuOpen) { e.preventDefault(); this.menuOpen = false; if (this.$refs.menuBtn) this.$refs.menuBtn.focus(); return; }
         if (this.modal) { e.preventDefault(); this.closeModal(); return; }
         if (this.isMobile && this.screen === 'admin' && this.aSel) { e.preventDefault(); this.closeBk(); }
@@ -1749,16 +1777,54 @@ const app = Vue.createApp({
       if (r.pay === 'failed' || r.pay === 'pending') return ['Payment not completed', 'tag t-fail'];
       return { await: ['Waiting for mentor to confirm', 'tag t-wait'], confirmed: ['Confirmed', 'tag t-ok'], repick: ['Pick a new slot', 'tag t-info'], done: ['Completed', 'tag t-grey'], cancelled: ['Cancelled and refunded', 'tag t-grey'], none: ['Not booked', 'tag t-grey'] }[r.status] || [r.status, 'tag t-grey'];
     },
-    route() { this.menuOpen = false; const h = location.hash; this.screen = h === '#/mentor' ? 'mentor' : h === '#/admin' ? 'admin' : h === '#/terms' ? 'terms' : h === '#/privacy' ? 'privacy' : 'main'; },
+    route() {
+      this.menuOpen = false; const h = location.hash;
+      const s = { '#/mentor': 'mentor', '#/admin': 'admin', '#/terms': 'terms', '#/privacy': 'privacy' }[h];
+      if (this.problem) this.leaveProblem();
+      this.screen = s || 'main';
+      // Plain anchors (#track) are sections, not routes.
+      if ((!s && h.startsWith('#/')) || !['/', '/index.html'].includes(location.pathname)) this.showProblem('notfound');
+    },
+    showProblem(kind) {
+      if (this.problem) return; // an open page is not replaced by a later failure
+      this._problemFocus = document.activeElement;
+      this.problem = { kind };
+      this.$nextTick(() => this.$refs.problemTitle.focus());
+    },
+    // Focus returns to the control that had it, else to the screen's heading.
+    leaveProblem(toHeading) {
+      const el = this._problemFocus; this.problem = null;
+      this.toast = ''; // set behind the page by the failed action; out of date by now
+      this.$nextTick(() => {
+        if (!toHeading && el && el !== document.body && document.contains(el) && el.getClientRects().length) { el.focus(); return; }
+        const h = document.querySelector('#app h1'); if (!h) return;
+        if (!h.hasAttribute('tabindex')) h.setAttribute('tabindex', '-1');
+        h.focus({ preventScroll: true });
+      });
+    },
+    // Reloads this screen's data. Never resends what failed, and keeps what the person typed.
+    tryAgain() {
+      this.leaveProblem();
+      if (this.screen === 'main') { this.refreshMentors(true); if (this.sel) { this.bookErr = ''; this.loadSlots(!this.days.length, true); } }
+      if (this.screen === 'mentor' && this.mtoken) this.loadMentor(true, true);
+      if (this.screen === 'admin' && this.atoken) this.loadAdmin(true, true);
+    },
+    // Never loads from the network, so it works offline.
+    goHome() {
+      try { history.replaceState(null, '', '/'); } catch (e) {}
+      this.screen = 'main'; this.leaveProblem(true); window.scrollTo(0, 0);
+    },
     go(id) { this.$nextTick(() => { const el = document.getElementById(id); if (el) el.scrollIntoView({ behavior: 'smooth' }); }); },
     async onScreen() {
       if (this.screen !== 'main') window.scrollTo(0, 0);
       if (this.screen === 'main' && this.track.res) this.lookup(true);
-      if (this.screen === 'mentor') { if (this.mtoken) this.loadMentor(); else this.loadAccounts(); }
-      if (this.screen === 'admin') { if (this.atoken) this.loadAdmin(); else { try { this.aHint = await api('GET', '/api/admin/hint'); } catch (e) {} } }
+      if (this.screen === 'mentor') { if (this.mtoken) this.loadMentor(false, true); else this.loadAccounts(); }
+      if (this.screen === 'admin') { if (this.atoken) this.loadAdmin(false, true); else { try { this.aHint = await api('GET', '/api/admin/hint'); } catch (e) {} } }
     },
     refresh() {
       if (document.hidden) return;
+      // The first load of the mentor list failed: nothing else would ever fill the home page.
+      if (this.screen === 'main' && !this.mentors.length) this.refreshMentors();
       if (this.screen === 'mentor' && this.mtoken) this.loadMentor(true);
       if (this.screen === 'admin' && this.atoken && !this.modal) this.loadAdmin(true);
       if (this.screen === 'main' && this.track.res && ['confirmed', 'await', 'repick'].includes(this.track.res.status)) this.lookup(true);
@@ -1779,7 +1845,7 @@ const app = Vue.createApp({
       } catch (e) { this.flash('Download failed. Please try again.'); }
     },
     async download(kind, id) {
-      try { const r = kind === 'admin' ? await api('GET', '/api/admin/files/' + id, null, this.atoken) : await api('GET', '/api/mentor/files/' + id, null, this.mtoken); this.saveFile(r.file); }
+      try { const r = kind === 'admin' ? await api('GET', '/api/admin/files/' + id, null, this.atoken, PAGE) : await api('GET', '/api/mentor/files/' + id, null, this.mtoken, PAGE); this.saveFile(r.file); }
       catch (e) { this.flash(e.message); }
     },
     // ----- student -----
@@ -1798,21 +1864,21 @@ const app = Vue.createApp({
       if (q.length < 12) { this.aiErr = 'Write a little more (at least a sentence) so the guide can help.'; this.ai = null; return; }
       this.thinking = true; this.interestSent = false; this.interestErr = '';
       const start = Date.now();
-      try { const r = await api('POST', '/api/guide', { q }); await new Promise(res => setTimeout(res, Math.max(0, 700 - (Date.now() - start)))); this.ai = r; if (!r.avail && !r.other && r.category !== 'research') this.loadChal('int'); }
+      try { const r = await api('POST', '/api/guide', { q }, null, PAGE); await new Promise(res => setTimeout(res, Math.max(0, 700 - (Date.now() - start)))); this.ai = r; if (!r.avail && !r.other && r.category !== 'research') this.loadChal('int'); }
       catch (e) { this.aiErr = e.message; this.ai = null; }
       this.thinking = false;
     },
     async sendInterest() {
       this.interestErr = ''; this._intOn = true; this.intFe = validateForm('interest', this.interest);
       if (Object.keys(this.intFe).length) { this.interestErr = 'Please fix the highlighted fields.'; return; }
-      try { const r = await api('POST', '/api/interest', Object.assign({ path: this.ai.category, chalId: this.chal.int && this.chal.int.id, chalAns: this.chalAns.int, website: this.hp }, this.interest)); this.interestSent = true; this.interest = { price: '₹199', email: '', phone: '', note: '' }; if (r.duplicate) this.flash('You had already asked for this. We have your request.'); }
+      try { const r = await api('POST', '/api/interest', Object.assign({ path: this.ai.category, chalId: this.chal.int && this.chal.int.id, chalAns: this.chalAns.int, website: this.hp }, this.interest), null, PAGE); this.interestSent = true; this.interest = { price: '₹199', email: '', phone: '', note: '' }; if (r.duplicate) this.flash('You had already asked for this. We have your request.'); }
       catch (e) { this.interestErr = e.message; if (e.fields) this.intFe = e.fields; this.loadChal('int'); }
     },
     async sendOther() {
       this.othErr = ''; this._othOn = true; this.othFe = validateForm('other', this.oth);
       if (Object.keys(this.othFe).length) { this.othErr = 'Please fix the highlighted fields.'; this.focusFirstError('#other'); return; }
       if (!this.chal.oth) await this.loadChal('oth');
-      try { const r = await api('POST', '/api/interest', Object.assign({ path: 'other', chalId: this.chal.oth && this.chal.oth.id, chalAns: this.chalAns.oth, website: this.hp }, this.oth)); this._othOn = false; this.othFe = {}; this.othSent = true; this.oth = { name: '', phone: '', email: '', note: '', price: '₹299' }; if (r.duplicate) this.flash('We already have a request from this number.'); }
+      try { const r = await api('POST', '/api/interest', Object.assign({ path: 'other', chalId: this.chal.oth && this.chal.oth.id, chalAns: this.chalAns.oth, website: this.hp }, this.oth), null, PAGE); this._othOn = false; this.othFe = {}; this.othSent = true; this.oth = { name: '', phone: '', email: '', note: '', price: '₹299' }; if (r.duplicate) this.flash('We already have a request from this number.'); }
       catch (e) { this.othErr = e.message; if (e.fields) this.othFe = e.fields; this.loadChal('oth'); }
     },
     async rsSubmit() {
@@ -1829,16 +1895,16 @@ const app = Vue.createApp({
     },
     async rsLookup() {
       this.rst.err = ''; this.rst.res = null;
-      try { const r = await api('POST', '/api/research/lookup', { id: this.rst.id, phone: this.rst.phone }); this.rst.res = r.submission; this.go('rs-result'); }
+      try { const r = await api('POST', '/api/research/lookup', { id: this.rst.id, phone: this.rst.phone }, null, PAGE); this.rst.res = r.submission; this.go('rs-result'); }
       catch (e) { this.rst.err = e.message; }
     },
     async rsRetry() {
       try { const r = await api('POST', '/api/research/retry', { id: this.rst.id, phone: this.rst.phone, simulateFail: this.failPay }); this.rst.res = r.submission; this.rsLast = r.submission; this.rsStep = 'done'; this.flash('Payment received. Your paper is in the review queue.'); this.go('rs-result'); }
       catch (e) { this.flash(e.message); }
     },
-    async rsReport() { try { const r = await api('POST', '/api/research/report', { id: this.rst.res.id, phone: this.rst.phone }); this.saveFile(r.file); } catch (e) { this.flash(e.message); } },
-    async pickMentor(m) { this.sel = m; this.step = 'form'; this.slot = null; this.dayIdx = 0; this.agree = false; this.bookErr = ''; this.days = []; this.paper = null; this.dur = 0; this.fe = {}; this.feOn = false; await this.loadSlots(true); },
-    async loadSlots(first) { try { const r = await api('GET', '/api/slots', { mentor: this.sel.id }); this.days = r.days; if (first) { const i = r.days.findIndex(d => d.slots.some(s => s.state === 'open')); this.dayIdx = i > 0 ? i : 0; } } catch (e) { this.bookErr = e.message; } },
+    async rsReport() { try { const r = await api('POST', '/api/research/report', { id: this.rst.res.id, phone: this.rst.phone }, null, PAGE); this.saveFile(r.file); } catch (e) { this.flash(e.message); } },
+    async pickMentor(m) { this.sel = m; this.step = 'form'; this.slot = null; this.dayIdx = 0; this.agree = false; this.bookErr = ''; this.days = []; this.paper = null; this.dur = 0; this.fe = {}; this.feOn = false; await this.loadSlots(true, true); },
+    async loadSlots(first, page) { try { const r = await api('GET', '/api/slots', { mentor: this.sel.id }, null, { page }); this.days = r.days; if (first) { const i = r.days.findIndex(d => d.slots.some(s => s.state === 'open')); this.dayIdx = i > 0 ? i : 0; } } catch (e) { this.bookErr = e.message; } },
     backToList() { this.sel = null; this.step = 'form'; this.slot = null; this.agree = false; this.bookErr = ''; this.paper = null; },
     async pay() {
       this.bookErr = ''; this.feOn = true; this.fe = validateForm('booking', Object.assign({ duration: this.dur }, this.f));
@@ -1854,7 +1920,7 @@ const app = Vue.createApp({
     },
     async lookup(quiet) {
       if (!quiet) { this.track.err = ''; }
-      try { const r = await api('POST', '/api/bookings/lookup', { id: this.track.id, phone: this.track.phone }); this.track.res = r.booking; this.scrollChat(); }
+      try { const r = await api('POST', '/api/bookings/lookup', { id: this.track.id, phone: this.track.phone }, null, { page: !quiet }); this.track.res = r.booking; this.scrollChat(); }
       catch (e) { if (!quiet) { this.track.err = e.message; this.track.res = null; } }
     },
     mUnread(r) { if (this.mCur && this.mCur.id === r.id) return 0; const seen = this.mSeen[r.id] || 0; return (r.messages || []).filter(m => m.from === 'student' && (m.ts || 0) > seen).length; },
@@ -1889,17 +1955,17 @@ const app = Vue.createApp({
     },
     scrollChat() { this.$nextTick(() => { const el = this.$refs.studentLog; if (el) el.scrollTop = el.scrollHeight; }); },
     async pickAlt(key) {
-      try { const r = await api('POST', '/api/bookings/' + this.track.res.id + '/pick', { phone: this.track.phone, slot: key }); this.track.res = r.booking; this.flash('Confirmed for ' + r.booking.slotLabel); }
+      try { const r = await api('POST', '/api/bookings/' + this.track.res.id + '/pick', { phone: this.track.phone, slot: key }, null, PAGE); this.track.res = r.booking; this.flash('Confirmed for ' + r.booking.slotLabel); }
       catch (e) { this.track.err = e.message; }
     },
     async sendChat() {
       const text = this.track.chat.trim(); if (!text) return;
-      try { const r = await api('POST', '/api/bookings/' + this.track.res.id + '/msg', { phone: this.track.phone, text }); this.track.res = r.booking; this.track.chat = ''; if (r.masked) this.flash('Contact details were hidden to protect your privacy.'); this.scrollChat(); }
+      try { const r = await api('POST', '/api/bookings/' + this.track.res.id + '/msg', { phone: this.track.phone, text }, null, PAGE); this.track.res = r.booking; this.track.chat = ''; if (r.masked) this.flash('Contact details were hidden to protect your privacy.'); this.scrollChat(); }
       catch (e) { this.flash(e.message); }
     },
     async mSaveLink() {
       const id = this.mCur.id, v = this.mLinkDraft[id] !== undefined ? this.mLinkDraft[id] : (this.mCur.link || '');
-      try { const r = await api('POST', '/api/mentor/bookings/' + id + '/link', { url: v }, this.mtoken); this.mCur.link = r.link; this.mLinkDraft[id] = undefined; this.flash(!r.link ? 'Link removed.' : r.emailed ? 'Link saved and emailed to the student.' : 'Link saved. The student can now open it.'); }
+      try { const r = await api('POST', '/api/mentor/bookings/' + id + '/link', { url: v }, this.mtoken, PAGE); this.mCur.link = r.link; this.mLinkDraft[id] = undefined; this.flash(!r.link ? 'Link removed.' : r.emailed ? 'Link saved and emailed to the student.' : 'Link saved. The student can now open it.'); }
       catch (e) { this.flash(e.message); }
     },
     async joinRoom(who) {
@@ -1909,29 +1975,32 @@ const app = Vue.createApp({
       try { if (who === 'student') await api('POST', '/api/bookings/' + this.track.res.id + '/room', { phone: this.track.phone }); else await api('POST', '/api/mentor/bookings/' + this.mCur.id + '/room', {}, this.mtoken); } catch (e) {}
     },
     async sendFeedback() {
-      try { const r = await api('POST', '/api/bookings/' + this.track.res.id + '/feedback', { phone: this.track.phone, rating: this.track.fbRating, text: this.track.fbText, held: this.track.fbHeld }); this.track.res = r.booking; this.flash('Thank you for your feedback!'); }
+      try { const r = await api('POST', '/api/bookings/' + this.track.res.id + '/feedback', { phone: this.track.phone, rating: this.track.fbRating, text: this.track.fbText, held: this.track.fbHeld }, null, PAGE); this.track.res = r.booking; this.flash('Thank you for your feedback!'); }
       catch (e) { this.flash(e.message); }
     },
     // ----- mentor -----
     async loadAccounts() { try { const r = await api('GET', '/api/mentor/demo-accounts'); this.mAccounts = r.accounts; } catch (e) {} },
     async mSendOtp() {
       this.mErr = '';
-      try { const r = await api('POST', '/api/mentor/otp', { email: this.mEmail.trim() }); this.mOtpSent = true; this.mDemoCode = r.demoCode || ''; this.mSentTo = r.to || ''; this.mCode = ''; this.flash('Code sent to ' + (r.to || 'your email')); }
+      try { const r = await api('POST', '/api/mentor/otp', { email: this.mEmail.trim() }, null, PAGE); this.mOtpSent = true; this.mDemoCode = r.demoCode || ''; this.mSentTo = r.to || ''; this.mCode = ''; this.flash('Code sent to ' + (r.to || 'your email')); }
       catch (e) { this.mErr = e.message; }
     },
     async mLogin() {
       this.mErr = '';
-      try { const r = await api('POST', '/api/mentor/login', { email: this.mEmail.trim(), code: this.mCode }); this.mtoken = r.token; this.mName = r.name; ls.set('mb_mtoken', r.token); ls.set('mb_mname', r.name); this.mOtpSent = false; this.mDemoCode = ''; this.loadMentor(); }
+      try { const r = await api('POST', '/api/mentor/login', { email: this.mEmail.trim(), code: this.mCode }, null, PAGE); this.mtoken = r.token; this.mName = r.name; ls.set('mb_mtoken', r.token); ls.set('mb_mname', r.name); this.mOtpSent = false; this.mDemoCode = ''; this.loadMentor(false, true); }
       catch (e) { this.mErr = e.message; }
     },
     mLogout(msg) { this.mtoken = ''; this.mLoaded = false; ls.set('mb_mtoken', ''); this.mBookings = []; this.mSel = null; this.mPerms = []; this.mDeclines = null; if (typeof msg === 'string') this.mErr = msg; this.loadAccounts(); },
-    async loadMentor(quiet) {
+    // quiet: a background reload that keeps unsaved edits. page: a screen load that may open a problem page.
+    async loadMentor(quiet, page) {
       try {
-        const r = await api('GET', '/api/mentor/me', null, this.mtoken);
+        const r = await api('GET', '/api/mentor/me', null, this.mtoken, { page });
+        const first = !this.mLoaded;
         this.mName = r.name; this.mFees = r.fees || null; this.mBookings = r.bookings; this.mAltChoices = r.altChoices; this.mDeclines = r.declines; this.mPerms = r.perms || []; this.mLoaded = true; this.mMarkSeen();
         if (!quiet || !this._availDirty) this.mAvail = r.avail;
-        if (!quiet) { const c = this.mCur; this.mReview = c ? c.review : ''; }
-      } catch (e) { if (e.status === 401) this.mLogout('Your session ended or your access was paused. Please log in again or contact the admin.'); else if (!quiet) this.flash(e.message); }
+        // The first load too, even a quiet one: saving an unfilled box would erase the saved review.
+        if (!quiet || first) { const c = this.mCur; this.mReview = c ? c.review : ''; }
+      } catch (e) { if (e.status === 401) this.mLogout('Your session ended or your access was paused. Please log in again or contact the admin.'); else if (!quiet || page) this.flash(e.message); }
     },
     mOpen(r) { this.mSel = r.id; this.mDeclining = false; this.mPicked = []; if (this.isMobile) this.go('m-detail'); },
     mTag(r) { if (r.status === 'done') return r.verified ? ['Verified', 'tag t-ok'] : ['Held · awaiting verification', 'tag t-grey']; return { await: ['Awaiting your reply', 'tag t-wait'], confirmed: ['Confirmed', 'tag t-ok'], repick: ['Student re-picking', 'tag t-grey'] }[r.status] || [r.status, 'tag t-grey']; },
@@ -1939,7 +2008,7 @@ const app = Vue.createApp({
     async mAction(action) {
       const b = this.mCur; if (!b) return;
       try {
-        const r = await api('POST', '/api/mentor/bookings/' + b.id + '/action', { action, alts: this.mPicked }, this.mtoken);
+        const r = await api('POST', '/api/mentor/bookings/' + b.id + '/action', { action, alts: this.mPicked }, this.mtoken, PAGE);
         this.mDeclining = false; this.mSel = b.id;
         if (action === 'decline' && r.declines) {
           if (r.declines.paused) { this.mLogout('You declined more than ' + r.declines.limit + ' sessions this month, so your access has been paused. The admin has been informed.'); return; }
@@ -1950,31 +2019,32 @@ const app = Vue.createApp({
     },
     async mSendChat() {
       const text = this.mChat.trim(); if (!text) return;
-      try { const r = await api('POST', '/api/mentor/bookings/' + this.mCur.id + '/msg', { text }, this.mtoken); this.mChat = ''; if (r.masked) this.flash('Contact details were hidden to protect privacy.'); await this.loadMentor(true); }
+      try { const r = await api('POST', '/api/mentor/bookings/' + this.mCur.id + '/msg', { text }, this.mtoken, PAGE); this.mChat = ''; if (r.masked) this.flash('Contact details were hidden to protect privacy.'); await this.loadMentor(true); }
       catch (e) { this.flash(e.message); }
     },
-    async saveReview() { try { await api('POST', '/api/mentor/bookings/' + this.mCur.id + '/review', { text: this.mReview }, this.mtoken); this.flash('Review saved. The student can see it now.'); await this.loadMentor(true); } catch (e) { this.flash(e.message); } },
+    async saveReview() { try { await api('POST', '/api/mentor/bookings/' + this.mCur.id + '/review', { text: this.mReview }, this.mtoken, PAGE); this.flash('Review saved. The student can see it now.'); await this.loadMentor(true); } catch (e) { this.flash(e.message); } },
     toggleAvail(k) { this._availDirty = true; const i = this.mAvail.indexOf(k); i >= 0 ? this.mAvail.splice(i, 1) : this.mAvail.push(k); },
-    async saveAvail() { try { await api('PUT', '/api/mentor/availability', { avail: this.mAvail }, this.mtoken); this._availDirty = false; this.flash('Availability saved. Students see the new slots now.'); } catch (e) { this.flash(e.message); } },
+    async saveAvail() { try { await api('PUT', '/api/mentor/availability', { avail: this.mAvail }, this.mtoken, PAGE); this._availDirty = false; this.flash('Availability saved. Students see the new slots now.'); } catch (e) { this.flash(e.message); } },
     openTeamConsole() { this.atoken = this.mtoken; ls.set('mb_atoken', this.mtoken); this.A = {}; this.aLoaded = false; location.hash = '#/admin'; },
     // ----- admin -----
     async aLogin() {
       this.aErr = '';
-      try { const r = await api('POST', '/api/admin/login', { email: this.aEmail, password: this.aPass }); this.atoken = r.token; ls.set('mb_atoken', r.token); this.aPass = ''; this.loadAdmin(); }
+      try { const r = await api('POST', '/api/admin/login', { email: this.aEmail, password: this.aPass }, null, PAGE); this.atoken = r.token; ls.set('mb_atoken', r.token); this.aPass = ''; this.loadAdmin(false, true); }
       catch (e) { this.aErr = e.message; }
     },
     async loadTeamAccounts() { try { const r = await api('GET', '/api/team/demo-accounts'); this.tAccounts = r.accounts; } catch (e) {} },
-    async tSendOtp() { this.aErr = ''; try { const r = await api('POST', '/api/team/otp', { email: this.tEmail.trim() }); this.tOtpSent = true; this.tDemoCode = r.demoCode || ''; this.tSentTo = r.to || ''; this.tCode = ''; } catch (e) { this.aErr = e.message; } },
-    async tLogin() { this.aErr = ''; try { const r = await api('POST', '/api/team/login', { email: this.tEmail.trim(), code: this.tCode }); this.atoken = r.token; ls.set('mb_atoken', r.token); this.tOtpSent = false; this.tDemoCode = ''; this.loadAdmin(); } catch (e) { this.aErr = e.message; } },
+    async tSendOtp() { this.aErr = ''; try { const r = await api('POST', '/api/team/otp', { email: this.tEmail.trim() }, null, PAGE); this.tOtpSent = true; this.tDemoCode = r.demoCode || ''; this.tSentTo = r.to || ''; this.tCode = ''; } catch (e) { this.aErr = e.message; } },
+    async tLogin() { this.aErr = ''; try { const r = await api('POST', '/api/team/login', { email: this.tEmail.trim(), code: this.tCode }, null, PAGE); this.atoken = r.token; ls.set('mb_atoken', r.token); this.tOtpSent = false; this.tDemoCode = ''; this.loadAdmin(false, true); } catch (e) { this.aErr = e.message; } },
     aLogout(msg) { this.atoken = ''; this.aLoaded = false; this.A = {}; this.modal = null; ls.set('mb_atoken', ''); if (typeof msg === 'string') this.aErr = msg; this.onScreen(); },
-    async loadAdmin(quiet) {
+    // quiet and page as in loadMentor.
+    async loadAdmin(quiet, page) {
       try {
-        const r = await api('GET', '/api/admin/data', null, this.atoken);
+        const r = await api('GET', '/api/admin/data', null, this.atoken, { page });
         this.A = r; this.aLoaded = true;
         if (!this.aTabs.some(t => t[0] === this.aTab) && this.aTabs.length) this.aTab = this.aTabs[0][0];
-        if (!quiet || !this._setDirty) this.setf = Object.assign({}, r.settings);
+        if (!quiet || !this._setDirty) { this.setf = Object.assign({}, r.settings); this._setDirty = false; }
         if (r.mentorsFull && !this._feeDirty) { const fe = {}; r.mentorsFull.forEach(m => { fe[m.id] = { p10: m.fees.p10, p20: m.fees.p20 }; }); this.feeEdit = fe; }
-      } catch (e) { if (e.status === 401 || e.status === 403) this.aLogout(e.status === 403 ? e.message : 'Your session ended or your access was changed. Please log in again.'); else if (!quiet) this.flash(e.message); }
+      } catch (e) { if (e.status === 401 || e.status === 403) this.aLogout(e.status === 403 ? e.message : 'Your session ended or your access was changed. Please log in again.'); else if (!quiet || page) this.flash(e.message); }
     },
     openBk(b) {
       this.aSel = b.id; this.proof = ''; this.verified = false;
@@ -1987,16 +2057,16 @@ const app = Vue.createApp({
     },
     async aAction(action, extra) {
       const b = this.aCur; if (!b) return;
-      try { const r = await api('POST', '/api/admin/bookings/' + b.id + '/action', Object.assign({ action }, extra || {}), this.atoken); this.flash(b.id + ' ' + r.msg); this.proof = ''; this.verified = false; await this.loadAdmin(); }
+      try { const r = await api('POST', '/api/admin/bookings/' + b.id + '/action', Object.assign({ action }, extra || {}), this.atoken, PAGE); this.flash(b.id + ' ' + r.msg); this.proof = ''; this.verified = false; await this.loadAdmin(); }
       catch (e) { this.flash(e.message); }
     },
     async aReset() {
       if (!this.resetArmed) { this.resetArmed = true; setTimeout(() => { this.resetArmed = false; }, 4000); return; }
       this.resetArmed = false;
-      try { const r = await api('POST', '/api/admin/reset', {}, this.atoken); this.atoken = r.token; ls.set('mb_atoken', r.token); this.aSel = null; ls.set('mb_mtoken', ''); this.mtoken = ''; await this.loadAdmin(); this.flash('Demo data reset to the starting sample'); }
+      try { const r = await api('POST', '/api/admin/reset', {}, this.atoken, PAGE); this.atoken = r.token; ls.set('mb_atoken', r.token); this.aSel = null; ls.set('mb_mtoken', ''); this.mtoken = ''; await this.loadAdmin(); this.flash('Demo data reset to the starting sample'); }
       catch (e) { this.flash(e.message); }
     },
-    async aLaunch(d) { try { await api('POST', '/api/admin/launch', { id: d.id }, this.atoken); await this.loadAdmin(); this.flash(d.name + ' is now open. Export the contacts to tell the students who asked.'); } catch (e) { this.flash(e.message); } },
+    async aLaunch(d) { try { await api('POST', '/api/admin/launch', { id: d.id }, this.atoken, PAGE); await this.loadAdmin(); this.flash(d.name + ' is now open. Export the contacts to tell the students who asked.'); } catch (e) { this.flash(e.message); } },
     csv(rows, name) {
       const csv = rows.map(r => r.map(v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"').join(',')).join('\n');
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = name; document.body.appendChild(a); a.click(); a.remove();
@@ -2008,32 +2078,34 @@ const app = Vue.createApp({
     async rsAct(action, extra) {
       const r = this.rsCur; if (!r) return;
       const body = Object.assign({ action }, extra || {}); if (body.report) body.report = { name: body.report.name, data: body.report.data };
-      try { const res = await api('POST', '/api/admin/research/' + r.id + '/action', body, this.atoken); this.flash(r.id + ' ' + res.msg); await this.loadAdmin(); if (action === 'result' || action === 'markpaid') this.modal = null; }
+      try { const res = await api('POST', '/api/admin/research/' + r.id + '/action', body, this.atoken, PAGE); this.flash(r.id + ' ' + res.msg); await this.loadAdmin(); if (action === 'result' || action === 'markpaid') this.modal = null; }
       catch (e) { this.flash(e.message); }
     },
     async markPaid(r) {
       const w = this.A.payouts[this.wkIdx];
-      try { const res = await api('POST', '/api/admin/payouts', { mentorId: r.mentorId, week: w.week, ref: this.payRef[r.mentorId] || '' }, this.atoken); this.flash(res.msg); this.payRef[r.mentorId] = ''; await this.loadAdmin(); }
+      try { const res = await api('POST', '/api/admin/payouts', { mentorId: r.mentorId, week: w.week, ref: this.payRef[r.mentorId] || '' }, this.atoken, PAGE); this.flash(res.msg); this.payRef[r.mentorId] = ''; await this.loadAdmin(); }
       catch (e) { this.flash(e.message); }
     },
     openMail(x) { this.modal = { type: 'mail', id: x.id }; },
     markFeeDirty() { this._feeDirty = true; },
-    async saveFees() { try { const r = await api('PUT', '/api/admin/fees', { fees: this.feeEdit }, this.atoken); this._feeDirty = false; this.flash(r.msg); await this.loadAdmin(); this.refreshMentors(); } catch (e) { this.flash(e.message); } },
+    markSetDirty() { this._setDirty = true; },
+    async saveFees() { try { const r = await api('PUT', '/api/admin/fees', { fees: this.feeEdit }, this.atoken, PAGE); this._feeDirty = false; this.flash(r.msg); await this.loadAdmin(); this.refreshMentors(); } catch (e) { this.flash(e.message); } },
     openMentorForm(m) {
       this.mf = m ? { id: m.id, name: m.name, cat: m.cat, role: m.role, exp: m.exp, phone: m.phone, email: m.email, langs: m.langs, about: m.about, fees: { p10: m.fees.p10, p20: m.fees.p20 }, payout: Object.assign({ method: '', upi: '', holder: '', bank: '', acc: '', ifsc: '' }, m.payout || {}) }
         : { id: '', name: '', cat: '', role: '', exp: '', phone: '', email: '', langs: 'English · Hindi', about: '', fees: { p10: 199, p20: 349 }, payout: { method: 'upi', upi: '', holder: '', bank: '', acc: '', ifsc: '' } };
       this.modal = { type: 'mentor' };
     },
-    async saveMentor() { try { const r = await api('POST', '/api/admin/mentors', this.mf, this.atoken); this.flash(r.msg); this.modal = null; await this.loadAdmin(); this.refreshMentors(); } catch (e) { this.flash(e.message); } },
-    async mentorAct(id, action) { try { const r = await api('POST', '/api/admin/mentors/' + id + '/action', { action }, this.atoken); this.flash(r.msg); await this.loadAdmin(); this.refreshMentors(); } catch (e) { this.flash(e.message); } },
+    async saveMentor() { try { const r = await api('POST', '/api/admin/mentors', this.mf, this.atoken, PAGE); this.flash(r.msg); this.modal = null; await this.loadAdmin(); this.refreshMentors(); } catch (e) { this.flash(e.message); } },
+    async mentorAct(id, action) { try { const r = await api('POST', '/api/admin/mentors/' + id + '/action', { action }, this.atoken, PAGE); this.flash(r.msg); await this.loadAdmin(); this.refreshMentors(); } catch (e) { this.flash(e.message); } },
     openPerms(kind, m) { this.permEdit = (m.perms || []).slice(); this.modal = { type: 'perms', kind, id: m.id, name: m.name }; },
-    async savePerms() { try { const r = await api('POST', '/api/admin/mentors/' + this.modal.id + '/action', { action: 'perms', perms: this.permEdit }, this.atoken); this.flash(r.msg); this.modal = null; await this.loadAdmin(); } catch (e) { this.flash(e.message); } },
+    async savePerms() { try { const r = await api('POST', '/api/admin/mentors/' + this.modal.id + '/action', { action: 'perms', perms: this.permEdit }, this.atoken, PAGE); this.flash(r.msg); this.modal = null; await this.loadAdmin(); } catch (e) { this.flash(e.message); } },
     openTeamForm(s) { this.tf = s ? { id: s.id, name: s.name, title: s.title, phone: s.phone, email: s.email, perms: (s.perms || []).slice() } : { id: '', name: '', title: '', phone: '', email: '', perms: [] }; this.modal = { type: 'team' }; },
-    async saveTeam() { try { const r = await api('POST', '/api/admin/team', this.tf, this.atoken); this.flash(r.msg); this.modal = null; await this.loadAdmin(); } catch (e) { this.flash(e.message); } },
-    async teamAct(id, action) { try { const r = await api('POST', '/api/admin/team/' + id + '/action', { action }, this.atoken); this.flash(r.msg); await this.loadAdmin(); } catch (e) { this.flash(e.message); } },
-    async saveSettings() { try { await api('PUT', '/api/admin/settings', this.setf, this.atoken); this._setDirty = false; this.flash('Settings saved'); await this.loadAdmin(); this.refreshMentors(); } catch (e) { this.flash(e.message); } },
-    async refreshMentors() { try { const r = await api('GET', '/api/mentors'); this.mentors = r.mentors; this.paths = r.paths; this.fees = r.fees; this.waGroup = r.waGroup || ''; if (this.sel) { const m = r.mentors.find(x => x.id === this.sel.id); if (m) this.sel = m; } } catch (e) {} }
+    async saveTeam() { try { const r = await api('POST', '/api/admin/team', this.tf, this.atoken, PAGE); this.flash(r.msg); this.modal = null; await this.loadAdmin(); } catch (e) { this.flash(e.message); } },
+    async teamAct(id, action) { try { const r = await api('POST', '/api/admin/team/' + id + '/action', { action }, this.atoken, PAGE); this.flash(r.msg); await this.loadAdmin(); } catch (e) { this.flash(e.message); } },
+    async saveSettings() { try { await api('PUT', '/api/admin/settings', this.setf, this.atoken, PAGE); this._setDirty = false; this.flash('Settings saved'); await this.loadAdmin(); this.refreshMentors(); } catch (e) { this.flash(e.message); } },
+    async refreshMentors(page) { try { const r = await api('GET', '/api/mentors', null, null, { page }); this.mentors = r.mentors; this.paths = r.paths; this.fees = r.fees; this.waGroup = r.waGroup || ''; if (this.sel) { const m = r.mentors.find(x => x.id === this.sel.id); if (m) this.sel = m; } } catch (e) {} }
   },
+  created() { onProblem = kind => this.showProblem(kind); },
   async mounted() {
     try { const mq = window.matchMedia('(max-width: 760px)'); this.isMobile = mq.matches; (mq.addEventListener ? mq.addEventListener('change', e => { this.isMobile = e.matches; }) : mq.addListener(e => { this.isMobile = e.matches; })); } catch (e) {}
     window.addEventListener('popstate', () => { if (this.aSel && this.isMobile) this.aSel = null; });

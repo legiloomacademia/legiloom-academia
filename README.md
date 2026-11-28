@@ -87,6 +87,7 @@ Playwright starts a local server by itself (`wrangler pages dev` with a local da
 | `15-unavailable` | When the server cannot be reached the error screen replaces every screen, nothing is stored or polled, and "Try again" starts the page |
 | `16-workflows` | The only deploy in GitHub Actions goes to staging, from a push to `main`, after the tests; the Cloudflare secrets reach the deploy step only |
 | `17-health` | `/api/health` asks the database and answers before anything else uses it; a failed, slow or missing database gives 503, and the cause goes to the server log only |
+| `18-error-pages` | The not-found, "Something went wrong" and offline pages: which failed requests open one and which stay inline, "Try again" and "Go to the home page", and typed fields surviving, desktop and phone |
 
 Useful options: `npm run test:desktop`, `npm run test:phone`, `npx playwright test tests/04-live-chat.spec.mjs`, `npx playwright test --ui`. A failed check is listed by name in the report, with a screenshot and a trace.
 
