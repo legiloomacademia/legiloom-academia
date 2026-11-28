@@ -279,50 +279,58 @@ No workflow deploys to `legiloom` in Phase 1. Production deploys are a separate,
 
 ### Task 6A: Real health check and error pages
 
-Added by the owner on 28 Nov, so the engineering review does not cover it.
+Added by the owner on 28 Nov. Reviewed the same day: decisions D1 to D5 under "Task 6A review" below.
 
 **Depends on:**
 - Task 6 merged (done, pull request #12).
-- Item 5 (booking or payment failed) is **finished only after the payment task**: Razorpay, Phase 2, not in this plan. This task ships the part that is true while no money can be taken.
-- The "wrong or expired link" half of item 4 is finished after Task 23A, which creates the first student links.
+- The booking-or-payment-failed page is **finished only after the payment task**: Razorpay, Phase 2, not in this plan. This task ships the part that is true while no money can be taken.
+- The "wrong or expired link" page is finished after Task 23A, which creates the first student links.
 
-**Files:** Modify: `public/core.mjs` (health), `functions/api/[[path]].js` (`ping`, health before `store.init`, missing binding), `public/index.html`, `tests/memory-store.mjs` (`ping`), `.github/workflows/deploy-staging.yml` (add spec 17 to the test job). Create: `tests/17-health.spec.mjs`, `tests/18-error-pages.spec.mjs`. Shares `public/index.html` with Tasks 22, 25 and 26: not in parallel with them.
+**Files:** Modify: `public/core.mjs` (health; in 2b the two reply reasons), `functions/api/[[path]].js` (`ping`, health before `store.init`, missing binding), `public/index.html` (including the two asset paths), `tests/memory-store.mjs` (`ping`), `.github/workflows/deploy-staging.yml` (add spec 17 to the test job). Create: `tests/17-health.spec.mjs`, `tests/18-error-pages.spec.mjs`. Shares `public/index.html` with Tasks 22, 25 and 26: not in parallel with them.
 
 **Interfaces — Produces:**
 - `store.ping(): Promise<void>`, rejects when the database cannot answer. D1: `db.prepare('SELECT 1').first()`. Task 9 moves it with `d1Store`; Task 16 moves the health route and keeps it ahead of seeding and mail.
-- `GET /api/health`, database up: 200, the same body as today. Query fails or takes more than 3000 ms: 503 `{ ok: false, db: false, error: 'The service is not available right now.' }`. It runs before `store.init`, `ensureSeed` and `processMail`, any of which can throw or hang when the database is down. The exception goes to `console.error` only when `DEBUG_ERRORS` is set, never into the reply.
+- `GET /api/health`, database up: 200, the same body as today. Query fails or takes more than 3000 ms: 503 `{ ok: false, db: false, error: 'The service is not available right now.' }`. It runs before `store.init`, `ensureSeed` and `processMail`, any of which can throw or hang when the database is down. The exception, or the timeout, always goes to `console.error` and never into the reply (D4).
 - No `DB` binding: health answers 503 (today 200), and every route uses the same generic `error` text. The "add a D1 binding" hint moves to `console.error`.
-- `api(method, path, body, token, quiet = false)` in the page reports a failure to one app-level handler unless `quiet`. `quiet` is set by background and optional calls: polls, `lookup(true)`, `loadMentor(true)`, `loadAdmin(true)`, reviews, challenge, demo account lists, admin hint. The error is still thrown, so inline messages keep working.
+- `api(method, path, body, token, { page = false } = {})` in the page reports a failure to one app-level handler only when `page` is set (D1). The error is still thrown, so inline messages keep working.
+  - **Marked `page`:** screen loads (`refreshMentors` at start, `loadSlots` when a mentor is picked, `loadMentor` and `loadAdmin` when the screen opens or after a login) and things a person pressed (submits, lookups, chat send, saves, mentor and admin actions, downloads, the guide, code requests and logins).
+  - **Never marked:** polls and their reloads, any reload that follows a successful action or a 409 (`loadSlots`, `loadMentor`, `loadAdmin`, `refreshMentors`), the `room` call in `joinRoom`, reviews, challenge, demo account lists, admin hint. A function used both ways takes the mark from its caller.
+- (2b) `api()` gives up after 60 seconds, reading the reply included, and treats that as no reply (D3; 60 is an estimate).
+- (2b) Additive reply fields: the three `NO_PAY` 503s gain `reason: 'payments_closed'` (D2); the login replies for an expired code and for 5 wrong tries gain `reason: 'code_dead'` (D5). `error` and the status codes do not change. The page's thrown error carries `reason`. Task 20 keeps both reasons when it rewrites login codes.
 - `problem: null | { kind }` in the page; `SUPPORT_EMAIL = 'support.legiloomacademia@gmail.com'` (client question Q5 is open; one constant to change).
 
 **Skills:** base set, `design-taste-frontend` first, then `antislop:antislop`, `-ui`, `-human`, `-layoutmobile`, `-copywriting`; gstack `/design-review` on staging after merge
 
-**Which page a failed call shows** (first match wins; anything else stays an inline message, as today):
+**Which page a failed call shows** (marked calls only; first match wins; anything else stays an inline message, as today):
 
-| Call and result | `kind` |
-| --- | --- |
-| `mentor/login` or `team/login`: 400 or 429 | `code` |
-| POST `bookings`, `research` or `research/retry`: 503 | `bookfail` |
-| the same three: no reply, a reply that is not JSON, or 500 | `bookunsure` (even when offline: the request may have arrived) |
-| any other call: no reply and `navigator.onLine === false` | `offline` |
-| any other call: no reply, a reply that is not JSON, or 500 | `broken` |
+| Call and result | `kind` | Part |
+| --- | --- | --- |
+| `mentor/login` or `team/login`: `reason: 'code_dead'` | `code` | 2b |
+| POST `bookings`, `research` or `research/retry`: `reason: 'payments_closed'` | `bookfail` | 2b |
+| the same three: no reply, a reply that is not JSON, 500, or any other 503 | `bookunsure` (even when offline: the request may have arrived) | 2b |
+| any other marked call: no reply and `navigator.onLine === false` | `offline` | 2a |
+| any other marked call: no reply, a reply that is not JSON, or 500 | `broken` | 2a |
 
-| Page | Heading | Message | Actions, besides "Go to the home page" |
-| --- | --- | --- | --- |
-| `notfound` | Page not found | There is no page at this address. | none |
-| `broken` | Something went wrong | We could not finish that. Please try again. | Try again |
-| `offline` | You are offline | Check your internet connection, then try again. | Try again |
-| `code` | That code did not work | It may be wrong or expired. After too many tries, wait 15 minutes. | Enter the code again; Send a new code |
-| `bookfail` | Your request did not go through | Nothing was charged. | Back to the form |
-| `bookunsure` | We could not confirm your request | Contact us before you send it again. | Back to the form |
-| signed out on `#/admin` or `#/mentor` | Admin login / Mentor login (unchanged) | Sign in to open this page. | the login form itself |
+The three booking and paper POSTs never show `broken` or `offline`, in 2a too: "Try again" there would invite a second booking.
 
-Every page also shows `Need help? Email support.legiloomacademia@gmail.com` as a `mailto:` link, and so does the Task 6 error screen. No page shows a server `error` string, status code or exception text.
+| Page | Heading | Message | Actions, besides "Go to the home page" | Part |
+| --- | --- | --- | --- | --- |
+| `notfound` | Page not found | There is no page at this address. | none | 2a |
+| `broken` | Something went wrong | We could not finish that. Please try again. | Try again | 2a |
+| `offline` | You are offline | Check your internet connection, then try again. | Try again | 2a |
+| `code` | That code did not work | It has expired or was tried too many times. Ask for a new code. | Send a new code | 2b |
+| `bookfail` | Payments are not open yet | Nothing was charged. Please check back soon. | Back to the form | 2b |
+| `bookunsure` | We could not confirm your request | Contact us before you send it again. | Back to the form | 2b |
+| signed out on `#/admin` or `#/mentor` | Admin login / Mentor login (unchanged) | Sign in to open this page. | the login form itself | 2b |
 
-- **Showing and leaving:** one `<main>` reusing the `.down` card; the rest of the page is hidden with `v-show`, not removed, so typed fields and the attached file survive. The heading takes focus when the page appears. Leaving it moves focus to the form's submit button (`bookfail`, `bookunsure`), otherwise to the control that had it, otherwise to the screen's heading. `sheetOpen` is false while a problem page shows, so the body can scroll. No button resends a POST: it returns to the screen, and "Try again" reloads that screen's data. A `hashchange` clears the page.
+Every problem page also shows `Need help? Email support.legiloomacademia@gmail.com` as a `mailto:` link (2a); the Task 6 error screen gains the same link in 2b. No page shows a server `error` string, status code or exception text.
+
+- **Asset paths (2a, do first):** the page loads `vue.global.prod.js` and imports `core.mjs` by relative path (`public/index.html:1525,1527`). At `/a/b` the server answers those with `index.html` (checked on `wrangler pages dev`, 28 Nov), so the page stays blank. Make both start with `/`; Task 7 and later imports do too.
+- **Showing and leaving:** one `<main>` reusing the `.down` card. Everything inside the current `<template v-else>` moves into a wrapper `<div v-show="!problem">` (`v-show` does nothing on a `<template>`), so typed fields and the attached file survive. The heading takes focus when the page appears. An open problem page is not replaced by a later failure. Leaving it moves focus to the form's submit button (`bookfail`, `bookunsure`), otherwise to the control that had it, otherwise to the screen's heading. `sheetOpen` is false and the Escape handler does nothing while a problem page shows. No button resends a POST: "Back to the form" returns to the screen, "Try again" reloads that screen's data with marked calls, and "Send a new code" returns to the login screen with the email still filled and the send button focused. A `hashchange` clears the page.
+- **Go to the home page:** never loads from the network, so it works offline. It clears the problem, sets the address to `/` with `history.replaceState`, shows the main screen and scrolls to the top.
 - **Not found:** a path other than `/` or `/index.html`, or a hash starting `#/` that is not a known route. Plain anchors (`#track`, `#about`) are not routes. Pages and `wrangler pages dev` serve `index.html` for unknown paths, with status 200; this task does not change the status.
 - **Offline on load:** when both health tries fail and `navigator.onLine` is false, the Task 6 screen uses the `offline` heading and message.
-- **Existing demo "payment failed" panels** (a saved attempt with `pay: 'failed'`) stay; the booking one shows the support email instead of the test helpline. Phase 2 replaces them with real payment states.
+- **Existing demo "payment failed" panels** (a saved attempt with `pay: 'failed'`) stay; in 2b the booking one shows the support email instead of the test helpline. Phase 2 replaces them with real payment states.
 
 #### Part 1: real health check
 
@@ -330,23 +338,38 @@ Every page also shows `Need help? Email support.legiloomacademia@gmail.com` as a
   - Database up: 200, `ok: true`, `db: true`, and the fake saw `SELECT 1`.
   - Each of these gives 503 and exactly `{ ok: false, db: false, error: 'The service is not available right now.' }`: the query rejects with `D1_ERROR: secret detail`; `prepare` throws; the query never settles (answers in under 5 s); no `DB` binding.
   - With the database down, nothing but `SELECT 1` is prepared, in demo mode too.
+  - Each failure writes one `console.error` line, with `DEBUG_ERRORS` unset.
+  - The spec uses `onlyDesktop(test)`.
 - [ ] **Step 2:** Run spec 17. Expected: FAIL, health answers `db: true` without a query.
 - [ ] **Step 3:** Implement as in Interfaces.
 - [ ] **Step 4:** Run specs 17, 01, 08, 14, 15, 16. Expected: PASS. Commit `fix: health check queries the database`.
 
-#### Part 2: error pages
+#### Part 2a: not-found, something-went-wrong and offline pages
 
 - [ ] **Step 5: Write the failing tests** (`tests/18-error-pages.spec.mjs`, both projects; failures made with `page.route` and `context.setOffline`)
-  - Each row of the two tables: the trigger shows that heading, message, actions and support link. Not found: `/#/nope` and `/a/b`; `/#track` still opens the main page.
-  - A table of non-matches stays inline: booking 409 and 400, owner login 401, code request 429.
-  - Every page, at 360×640: heading focused, no horizontal scroll, actions at least 44 px high, axe reports no violations.
+  - Each 2a row of the two tables: the trigger shows that heading, message, actions and support link. Not found: `/#/nope` and `/a/b`; at `/a/b` the page's script and module load; `/#track` still opens the main page.
+  - Stays inline: booking 409 and 400, owner login 401, code request 429, and a 500 or no reply on each of the three booking and paper POSTs.
+  - Never opens a page: a failing poll, a failing `loadSlots` right after a successful booking (the confirmation and booking ID stay on screen), a failing reload after a mentor or admin save, a failing `room` call from `joinRoom`.
+  - Each 2a page, at 360×640: heading focused, no horizontal scroll, actions at least 44 px high, axe reports no violations.
   - A 500 whose body is `{ "error": "D1_ERROR: secret detail" }` never puts that text, or `500`, on screen.
-  - A failed booking, then "Back to the form": the fields and attached file are still there, the focus is on the pay button, and the POST was sent once.
-  - A failing background poll opens no page.
+  - A failed save, then leaving the page: typed fields are still there. "Try again" reloads the data and sends no POST.
+  - Offline, "Go to the home page" shows the main screen without a navigation request.
   - Load with health aborted and the browser reporting offline: heading `You are offline`.
 - [ ] **Step 6:** Run spec 18. Expected: FAIL.
-- [ ] **Step 7:** Implement in `public/index.html`.
-- [ ] **Step 8:** Run specs 18, 15, 03, 05, 06, 07, 12, 13, then the full suite. Expected: PASS. Commit `feat: friendly error pages`.
+- [ ] **Step 7:** Implement the 2a rows and bullets in `public/index.html`.
+- [ ] **Step 8:** Run specs 18, 15, 03, 05, 06, 07 (`--project=phone`), 12, 13. Expected: PASS. Commit `feat: not-found, error and offline pages`.
+
+#### Part 2b: the rest (deferred first)
+
+- [ ] **Step 9: Add the failing tests** to spec 18:
+  - Each 2b row of the two tables, with heading, message, actions and support link, and the 360×640 checks.
+  - Core level (`onlyDesktop`): the three `NO_PAY` replies carry `reason: 'payments_closed'`; expired and 5-tries login replies carry `reason: 'code_dead'`; a first wrong code carries neither.
+  - A typo in the login code stays inline. A 503 with an HTML body on a booking shows `bookunsure`, never "Nothing was charged".
+  - With the page clock advanced past 60 seconds, a held booking shows `bookunsure` and a held marked call shows `broken`.
+  - A failed booking, then "Back to the form": the fields and attached file are still there, the focus is on the pay button, and the POST was sent once.
+- [ ] **Step 10:** Run spec 18. Expected: the new tests FAIL.
+- [ ] **Step 11:** Implement in `public/core.mjs` and `public/index.html`.
+- [ ] **Step 12:** Run specs 18, 14, 15, 03, 12, 13, then the full suite. Expected: PASS. Commit `feat: code, booking and sign-in pages`. If 2b is cut, run the full suite after Step 8.
 
 #### Left for later
 
@@ -829,6 +852,8 @@ Findings no task covered at first: F15, F26, F17, F18, F21, F22, F23, F24, F25, 
 
 Task 0 runs alongside. Tasks 1 to 5, 5A, 6 and 6A in order, then 7 to 17 in order, then 18 → 19 → 20 → 21 → 22 → 23 → 23A → 24 → 24A. Part D (26 Nov): 25 and 26 any time after 6 (both edit `public/index.html`, so not in parallel with 6 or 22); 27D any time after 16; 26A after 24; then 27A → 27 → 27B → 27C. 27D can run in parallel with 26A (`superpowers:dispatching-parallel-agents`; different files). If 1 Dec is at risk, move 23, 25, 27, 27B and 27C to Phase 2, in that order of preference (27B and 27C into the design's 2 to 7 Dec window). Never cut 2, 3, 4, 18, 20, 22, 23A or 24 (Task 24 includes F17), nor 26, 26A or 27D: legal pages, consent and the AI-privacy promise must be live at launch. Task 24A can be cut; F21 and F24 are Phase 2.
 
+Task 6A cut line: if 1 December is at risk, keep the real health check (Part 1) plus the not-found, something-went-wrong and offline pages (Part 2a), and defer the rest (Part 2b and "Left for later"); a deferred case keeps today's inline message.
+
 ## Not in this plan
 
 Razorpay (including the refund API call that settles a `refund.state: 'due'` booking), real email, the guardian confirm link, automatic deletion of recordings (D-REC), a production cron Worker, payment holds, Cloudflare Access, security headers, request logs, Sentry and load tests are Phase 2 or later, as the design schedules them. The webhook needs the raw request body, so Phase 2 starts by changing how `[[path]].js` reads it.
@@ -872,6 +897,155 @@ Accepted scope: held for 2 minutes, save booking and mark booked together, crash
 History: none
 
 Approval readiness: PASS (R2 by D2, R3 by D3; structure by D1).
+
+### Task 6A review (28 Nov): D numbers restart at D1
+
+### R4: which failed calls may open a full page
+Finding: 4, CRITICAL, confidence 9/10, public/index.html:1852, reviewer Claude
+Plan baseline: Task 6A: every call opens a problem page unless marked `quiet` (original proposal)
+Runtime evidence: `pay()` calls `this.loadSlots()` after a successful booking; `joinRoom` swallows its room call. Neither is on the quiet list, so a failure there would cover the booking confirmation (static read)
+Comparison grid: default for a call: current plan page unless quiet; A inline unless marked page; B page unless quiet, list completed. Pages, copy, status mapping: unchanged in both.
+Question D1:
+D1 — Which failed calls may open a full page?
+Branch docs/plan-task-6a-review, Task 6A of the Phase 1 plan.
+ELI10: The plan opens a full "something went wrong" page for any failed request unless a programmer marks it quiet. The list misses some: if the small reload after a successful booking fails, the page covers the booking confirmation and the student may book again.
+Stakes: a student who succeeded is told something broke.
+Recommendation: A because forgetting a mark then leaves today's inline message, and Tasks 22 to 27 add more calls.
+Note: options differ in kind, not coverage, no completeness score.
+Net: safe default with more marks to write, or fewer marks with an unsafe default.
+Header: Page default
+Options:
+A) Opt in per call (recommended)
+✅ A forgotten mark keeps today's inline message, so a success is never covered by accident.
+✅ The marked calls are one readable list: screen loads and things a person pressed.
+❌ More call sites to mark than quiet ones, and a missed one shows no page. Human ~2h / CC ~15min.
+B) Opt out, list completed
+✅ New calls get a friendly page with no extra work from whoever writes them next.
+✅ Fewer call sites change in public/index.html, since most calls are user actions.
+❌ A forgotten background call covers the screen, which is the bug found here. Human ~1h / CC ~10min.
+State: approved
+Actual answer: A, Opt in per call (owner, D1, 28 Nov)
+Accepted scope: only calls marked `page` may open `broken` or `offline`: screen loads and things a person pressed; polls, background calls and reloads after a success are never marked
+History: none
+
+### R5: what a 503 on a booking or paper shows
+Finding: 5, CRITICAL, confidence 9/10, public/core.mjs:759, reviewer Claude
+Plan baseline: Task 6A: any 503 from bookings, research or research/retry shows `bookfail`, server text hidden (original proposal)
+Runtime evidence: `if (!free && !DEMO) return err(503, NO_PAY);` so outside demo mode every paid booking answers 503 'Payments are not open yet. Please check back soon.' (static read)
+Comparison grid: payments-closed message: current plan hidden; A shown on bookfail; B hidden; C inline only. Other 503: current bookfail; A bookunsure; B bookfail; C bookunsure. 500 and no reply: unchanged (bookunsure).
+Question D2:
+D2 — What does a student see while payments are closed?
+Branch docs/plan-task-6a-review, Task 6A, the booking-failed page.
+ELI10: Before launch of payments, every paid booking is refused with "Payments are not open yet". The plan replaces that with "Your request did not go through", so the student does not learn why and tries again. A 503 from Cloudflare itself can also arrive after the booking was saved, and the page would wrongly say it failed.
+Stakes: repeated attempts, support mail, and one claim on screen that may be false.
+Recommendation: A because it keeps the real reason and only says "nothing was charged / did not go through" when our server said so.
+Completeness: A=10/10, B=4/10, C=8/10
+Net: one added reply field buys a truthful page.
+Header: Payments 503
+Options:
+A) Say payments closed (recommended)
+✅ Page reads "Payments are not open yet", "Nothing was charged. Please check back soon."
+✅ Any other 503 shows the cautious "we could not confirm" page, so nothing false is claimed.
+❌ Server adds one field, reason: 'payments_closed', in core.mjs plus a test. Human ~1h / CC ~10min.
+B) Keep plan as written
+✅ No server change; one status code maps to one page, the simplest rule to build.
+✅ "Nothing was charged" stays true in Phase 1, since no money can be taken yet.
+❌ Hides why paid booking is refused, and may say a saved booking did not go through. No extra effort.
+C) Keep message inline
+✅ Student keeps today's message under the form with every typed field in view.
+✅ Removes one page: payments closed needs no screen, other 503s show "could not confirm".
+❌ Drops the booking-failed page you asked for until the payment task. Human ~1h / CC ~10min.
+State: approved
+Actual answer: A, Say payments closed (owner, D2, 28 Nov)
+Accepted scope: the three NO_PAY replies add `reason: 'payments_closed'`; that reason shows `bookfail` with 'Payments are not open yet' / 'Nothing was charged. Please check back soon.'; every other 503 on those calls shows `bookunsure`
+History: none
+
+### R6: a request that never answers
+Finding: 6, INFORMATIONAL, confidence 9/10, public/index.html:1551, reviewer Claude
+Plan baseline: No client timeout on `api()`; only the health check has one (original proposal)
+Runtime evidence: `try { r = await fetch(url, opts); j = await r.json(); }` has no signal (static read). How long a stalled D1 call takes to fail on Cloudflare: unknown
+Comparison grid: client wait limit: current none; A 60 seconds; B none. Health 3 s server, 8 s page: unchanged.
+Question D3:
+D3 — Should the page give up on a request that never answers?
+Branch docs/plan-task-6a-review, Task 6A, page request code.
+ELI10: If the server stalls, the page waits with a spinner and none of the new error pages ever appears. A time limit turns that silence into a clear message. Too short a limit would call a slow 4 MB upload a failure.
+Stakes: a student stuck on "paying" who closes the tab and does not know if the booking exists.
+Recommendation: A because 60 seconds is long enough for an upload and ends the endless spinner.
+Completeness: A=10/10, B=6/10
+Net: a few lines against an endless spinner; the 60 s figure is an estimate, not measured.
+Header: Time limit
+Options:
+A) Give up at 60s (recommended)
+✅ A stalled call ends in the matching page; booking calls show "we could not confirm".
+✅ One AbortController in api(), the same pattern detect() already uses. Human ~1h / CC ~10min.
+❌ A very slow upload can pass 60 s and show the cautious page although the server got it.
+B) No time limit
+✅ No false failures at all on slow mobile connections carrying a paper upload.
+✅ Nothing extra to build or test before the 1 December date. No extra effort.
+❌ A stalled server leaves a spinner and none of the new pages ever shows.
+State: approved
+Actual answer: A, Give up at 60s (owner, D3, 28 Nov)
+Accepted scope: `api()` aborts after 60 seconds, body included, and treats it as no reply
+History: none
+
+### R7: logging a failed health check
+Finding: 7, INFORMATIONAL, confidence 9/10, this plan Task 6A Interfaces, reviewer Claude
+Plan baseline: The health exception is logged only when `DEBUG_ERRORS` is set (original proposal)
+Runtime evidence: public/core.mjs `handle` logs only with `env.DEBUG_ERRORS`; the plan's missing-binding hint always logs (static read)
+Comparison grid: query failure log: current plan only with DEBUG_ERRORS; A always; B only with DEBUG_ERRORS. Reply body: unchanged in both, never the exception.
+Question D4:
+D4 — Should a failed health check always be written to the server log?
+Branch docs/plan-task-6a-review, Task 6A, real health check.
+ELI10: When the database check fails, the plan throws the reason away unless a debug switch is on. If the site goes down on launch day, the log would not say why. The check runs only "SELECT 1", so the error holds no student data.
+Stakes: slower diagnosis during an outage.
+Recommendation: A because the reason is cheap to keep and the visitor still sees only the generic text.
+Completeness: A=10/10, B=6/10
+Net: one line of logging against guessing during an outage.
+Header: Health log
+Options:
+A) Always log it (recommended)
+✅ The first outage leaves the database error or "timed out" in the Cloudflare log.
+✅ Matches the missing-binding case, which the plan already logs every time.
+❌ A long outage writes one log line per health request. Human ~10min / CC ~2min.
+B) Only with debug on
+✅ Same logging rule as the rest of the server code, which stays quiet by default.
+✅ Logs stay small during a long outage when many visitors reload the page.
+❌ The cause is lost unless the owner had already set DEBUG_ERRORS. No extra effort.
+State: approved
+Actual answer: A, Always log it (owner, D4, 28 Nov)
+Accepted scope: a failed health check always writes the exception or timeout to `console.error`; the reply never carries it
+History: none
+
+### R8: when a login code shows a full page
+Finding: 8, INFORMATIONAL, confidence 9/10, public/core.mjs:871-873, reviewer Claude
+Plan baseline: Every login 400 or 429 shows the `code` page with 'After too many tries, wait 15 minutes' and a 'Send a new code' button (original proposal)
+Runtime evidence: `if (o.tries >= 5) return err(429, 'Too many wrong codes. Request a new one.')`: a new code works at once, within 5 requests per 15 minutes. The plan also says no button resends a POST (static read)
+Comparison grid: wrong code typed: current page; A inline; B page. Expired or 5-tries code: page in both. 'Send a new code': current undefined send; both return to the login screen with the send button focused, no request sent. Message: both drop the false 15-minute line.
+Question D5:
+D5 — Does one mistyped login code deserve a full error page?
+Branch docs/plan-task-6a-review, Task 6A, the "code did not work" page.
+ELI10: The plan swaps the login form for a full page after any failed code, even a single typo. It also says to wait 15 minutes, which is not true: a new code works straight away. In both choices below the wait line goes and "Send a new code" only takes you back to the send button.
+Stakes: mentors lose their place over a typo, or are told to wait for no reason.
+Recommendation: A because a typo is fixed fastest in the field where it was typed.
+Completeness: A=9/10, B=7/10
+Net: one added reply field against an extra screen on every typo.
+Header: Code page
+Options:
+A) Page for dead codes (recommended)
+✅ A typo keeps today's inline "Wrong code. Check and try again." beside the field.
+✅ The page appears only when the code cannot work any more: expired or 5 wrong tries.
+❌ Server adds reason: 'code_dead' to those two replies, plus a test. Human ~1h / CC ~10min.
+B) Page on every failure
+✅ One rule from the status code alone, with no change to the server's login replies.
+✅ Matches the page list you gave: a wrong or expired code both get the friendly page.
+❌ One typo hides the form, and the mentor must press a button to try again. No extra effort.
+State: approved
+Actual answer: A, Page for dead codes (owner, D5, 28 Nov)
+Accepted scope: expired and 5-wrong-tries replies add `reason: 'code_dead'` and show the `code` page; a typo stays inline; no 15-minute line; 'Send a new code' returns to the login screen with the send button focused and sends nothing
+History: none
+
+Approval readiness: PASS, Task 6A (R4 by D1, R5 by D2, R6 by D3, R7 by D4, R8 by D5, 28 Nov).
+
 
 ### Findings
 
@@ -960,6 +1134,101 @@ Lane A: Tasks 1 to 24 in order (shared core, sequential). Lane B: Tasks 25 and 2
 
 Scope accepted as-is. Reality rows 7/7, 1 unverified premise. Architecture 3, code quality 3, test gaps 5, performance 3. Critical gaps 0. Unresolved in this review: 0 (`DEMO_MODE` approved by the owner after the review). TODOS.md: no items. Outside voice: unavailable (Codex not installed; native subagent not started, because the owner did not ask for subagents). Lake Score 1/1. The QA test-plan file was not written: it lives outside the `/guard` boundary; the same content is in the diagram above.
 
+## Engineering review of Task 6A (gstack /plan-eng-review, 28 Nov)
+
+Target: Task 6A only, plan text at commit `00c620b`. Scope record: scope accepted as-is; 7 proposed files, no new classes or services, so no complexity question. The cut line is the owner's instruction (28 Nov), not a review finding.
+
+### Findings
+
+Corrections the approved page list already requires (no separate decision):
+1. [CRITICAL] (confidence: 10/10) `public/index.html:1525`: `<script src="vue.global.prod.js"></script>`, and line 1527 imports `./core.mjs`. At `/a/b` both are answered with `index.html`, so the planned not-found page cannot render.
+2. [INFORMATIONAL] (confidence: 8/10) plan, Task 6A: "Go to the home page" had no behaviour; a page load while offline would replace the app with the browser's error page.
+3. [INFORMATIONAL] (confidence: 9/10) `public/index.html`: the screens sit in `<template v-else>`, where the planned `v-show` has no effect.
+
+Decided by the owner:
+4. [CRITICAL] (confidence: 9/10) `public/index.html:1852`: `this.loadSlots()` runs after a successful booking and was not on the quiet list. D1.
+5. [CRITICAL] (confidence: 9/10) `public/core.mjs:759`: `return err(503, NO_PAY)` would have shown "did not go through" with the reason hidden. D2.
+6. [INFORMATIONAL] (confidence: 9/10) `public/index.html:1551`: `fetch(url, opts)` has no time limit. D3.
+7. [INFORMATIONAL] (confidence: 9/10) plan, Task 6A: a health failure was logged only with `DEBUG_ERRORS`. D4.
+8. [INFORMATIONAL] (confidence: 9/10) `public/core.mjs:872`: `err(429, 'Too many wrong codes. Request a new one.')` contradicts the planned "wait 15 minutes", and "Send a new code" contradicted "No button resends a POST". D5.
+
+Architecture: findings 1, 4. Code quality: 2, 3, 5, 7, 8. Performance: 6 (health adds one `SELECT 1` per request; no other query change). Dispositions: 1 to 3 corrected in the task text; 4 to 8 accepted by D1 to D5. Finding 5 changes server replies by adding a field only. D5 leaves no use for "Enter the code again" (a dead code cannot be re-entered), so the `code` page has one action.
+
+No new module, service or boundary, so no second design shape was drawn.
+
+### Test coverage (all planned; nothing in Task 6A is built)
+
+```
+CODE PATHS                                      USER FLOWS
+health                                          problem pages
+ ├ up, same body            [★★ TESTED] 01, 14   ├ not found, /a/b assets     [planned] 18
+ ├ SELECT 1 seen            [planned] 17         ├ broken, offline, Try again [planned] 18
+ ├ reject, throw, hang      [planned] 17         ├ Home while offline         [planned] 18
+ ├ no binding               [planned] 17         ├ success then failed reload [→E2E planned] 18
+ └ nothing else queried     [planned] 17         ├ back to form, one POST     [→E2E planned] 18
+page request                                     ├ typo inline, dead code     [planned] 18
+ ├ page mark on / off       [planned] 18         ├ payments closed, other 503 [planned] 18
+ ├ non-matches inline       [planned] 18         └ load while offline         [planned] 18
+ └ 60 s limit               [planned] 18        error screen on load          [★★★ TESTED] 15
+```
+
+Gaps found: 5, all added to the task (`/a/b` asset load, failed reload after success, non-JSON 503, Home while offline, health log line). Existing behaviour at risk: inline messages (held by the "stays inline" rows) and the health body (specs 01, 14, 15). No prompt change, so no eval. No tests retired.
+
+### Failure modes (Task 6A)
+
+| Path | Failure | Covered | User sees |
+| --- | --- | --- | --- |
+| Health | database down or slow | spec 17, 3 s limit | error screen; cause in the log |
+| Screen load | 500 or no reply | spec 18 | `broken` or `offline` |
+| Booking | reply lost after save | spec 18 (2b) | `bookunsure`; inline message if 2b is cut |
+| Booking | server stalls | spec 18 (2b) | `bookunsure` after 60 s; spinner if 2b is cut |
+| Reload after success | fails | spec 18 | the success screen stays |
+| Unknown path | assets answered with HTML | spec 18 | not-found page |
+
+Critical gaps left: 0.
+
+### Reality rows (Task 6A)
+
+| Premise | Receipt | Verdict |
+| --- | --- | --- |
+| health answers `db: true` without a query | public/core.mjs:697 | verified (read) |
+| a missing binding makes health answer 200 | functions/api/[[path]].js:45 | verified (read) |
+| unknown paths get `index.html` | wrangler pages dev probe, public/index.html:1525 | verified locally |
+| Cloudflare Pages does the same when deployed | no receipt | unverified |
+| paid booking answers 503 outside demo mode | public/core.mjs:759 | verified (read) |
+
+REALITY: premise-table pass 5 premises, unverified=1 (unknown paths on deployed Pages) public/index.html:1525
+REALITY: already-done pass Task 6A not built; latest base commit is its plan, 00c620b public/core.mjs:697
+REALITY: surface-check pass `wrangler pages dev` with `--d1`, `--port`, `--persist-to` ran on 28 Nov package.json:7
+REALITY: binding-decisions pass D2 and D5 add reply fields and rename none; no deploy or remote command added CLAUDE.md:1
+REALITY: numbers pass the page's health wait is read from code; the new time limits and effort figures are [estimated] public/index.html:1537
+REALITY: deferred-asks pass no linked issue; deferred items are listed under the cut line docs/superpowers/plans/2026-11-25-phase-1-split-and-harden.md:280
+REALITY: pr-count pass Task 6A stays one pull request with three commits docs/superpowers/plans/2026-11-25-phase-1-split-and-harden.md:15
+
+### What already exists
+
+Reused: the `.down` card and its styles, `detect()` and its AbortController pattern, the `err()` reply shape, `page.route` stubs and the axe check from spec 15, `onlyDesktop`. Nothing is rebuilt.
+
+### NOT in scope
+
+Wrong-or-expired link page (after Task 23A). Real payment states (Phase 2). A 404 status for unknown paths (the task keeps 200). Other routes still answer Cloudflare's own error body when the database is down; the page shows `broken` for it, and changing the server reply was not proposed.
+
+### Parallelization
+
+Sequential implementation, no parallelization opportunity: Part 1, 2a and 2b share `public/index.html` and `public/core.mjs`.
+
+### Implementation tasks (Task 6A)
+
+- [ ] **T1 (P1, human: ~15min / CC: ~2min)** page: absolute asset paths. Finding 1. Files: `public/index.html`. Verify: spec 18, `/a/b`.
+- [ ] **T2 (P1, human: ~2h / CC: ~15min)** page: opt-in `page` mark, home link, wrapper. Findings 2 to 4. Files: `public/index.html`. Verify: spec 18.
+- [ ] **T3 (P2, human: ~10min / CC: ~2min)** health: always log failures. Finding 7. Files: `functions/api/[[path]].js`. Verify: spec 17.
+- [ ] **T4 (P2, human: ~2h / CC: ~15min)** 2b: reply reasons and their pages. Findings 5, 8. Files: `public/core.mjs`, `public/index.html`. Verify: spec 18.
+- [ ] **T5 (P2, human: ~1h / CC: ~10min)** 2b: 60-second limit. Finding 6. Files: `public/index.html`. Verify: spec 18.
+
+### Completion summary (Task 6A)
+
+Scope accepted as-is. Reality rows 7/7, 1 unverified premise. Architecture 2, code quality 5, performance 1, test gaps 5. Critical gaps 0. Unresolved: 0. TODOS.md: no items. Outside voice: unavailable (Codex not installed; native subagent not started, because the owner did not ask for subagents). The design in `docs/superpowers/specs/` served as the design doc; `/office-hours` was not offered. Parallelization: 1 lane, sequential. Lake Score 4/4.
+
 ## Suppressed findings
 
 None.
@@ -970,11 +1239,11 @@ None.
 |--------|---------|-----|------|--------|----------|
 | CEO Review | `/plan-ceo-review` | Scope & strategy | 0 | not run | none |
 | Outside Review | Codex, `/plan-eng-review` | Independent 2nd opinion | 0 | unavailable | none |
-| Eng Review | `/plan-eng-review` | Architecture & tests (required) | 1 | ISSUES OPEN | 14 issues, 0 critical gaps |
+| Eng Review | `/plan-eng-review` | Architecture & tests (required) | 2 | ISSUES OPEN | Task 6A, 28 Nov: 13 issues, 0 critical gaps. Whole plan, 25 Nov: 14 issues |
 | Design Review | `/plan-design-review` | UI/UX gaps | 0 | not run | none |
 | DX Review | `/plan-devex-review` | Developer experience gaps | 0 | not run | none |
 
-- **OUTSIDE COVERAGE:** Codex, plan review: unavailable, not installed. No native fallback was run.
-- **VERDICT:** ISSUES OPEN. Every finding is accepted into a task, corrected, or deferred with a reason. The owner approved the plan on 25 Nov.
+- **OUTSIDE COVERAGE:** Codex, plan review: unavailable, not installed, on both runs. No native fallback was run.
+- **VERDICT:** ISSUES OPEN. Every Task 6A finding is corrected in the task or accepted by D1 to D5; none is built yet. "Open" means mapped work.
 
 NO UNRESOLVED DECISIONS
