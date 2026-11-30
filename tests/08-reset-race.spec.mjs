@@ -10,7 +10,7 @@ test('reset under concurrent traffic gives exactly one copy of the sample data',
     const at = await adminToken();
     // Fire the reset together with a burst of ordinary requests, like open pages polling.
     const burst = [];
-    for (let i = 0; i < 12; i++) burst.push(api('GET', '/api/mentors'), api('GET', '/api/health'));
+    for (let i = 0; i < 12; i++) burst.push(api('GET', '/api/mentors'), api('GET', '/api/reviews'));
     await Promise.all([api('POST', '/api/admin/reset', {}, at), ...burst]);
     await new Promise(r => setTimeout(r, 300));
 

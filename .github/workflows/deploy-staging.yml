@@ -23,7 +23,7 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npx playwright test tests/01-api tests/02-zoom-link tests/08-reset-race tests/09-reset-race-core tests/14-safe-defaults tests/16-workflows --project=desktop --reporter=line
+      - run: npx playwright test tests/01-api tests/02-zoom-link tests/08-reset-race tests/09-reset-race-core tests/14-safe-defaults tests/16-workflows tests/17-health --project=desktop --reporter=line
 
   deploy:
     needs: test

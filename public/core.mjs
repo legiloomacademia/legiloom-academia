@@ -335,9 +335,12 @@ function seedAll(now) {
 // ---------- the core ----------
 // Sample data and reset exist only when DEMO_MODE is exactly 'true'; missing or unknown means off.
 export const demoMode = env => !!env && env.DEMO_MODE === 'true';
+// The one reply for a missing or silent database; the cause is only logged.
+export const DOWN = { ok: false, db: false, error: 'The service is not available right now.' };
+export const isHealth = path => path === '/api/health' || path === '/api/health/';
 const MAIL_TICK = { at: 0 };   // shared by every request handled in the same server instance
 export function createCore(opts) {
-  const store = opts.store;            // { all, get, put, putMany, add, del, clear } async; add = insert only if absent, returns true/false
+  const store = opts.store;            // { ping, all, get, put, putMany, add, del, clear } async; add = insert only if absent, returns true/false
   const env = opts.env || {};
   const ai = opts.ai || null;          // async (q) => { category, summary, steps, mentor } | null
   const now = () => Date.now();
@@ -693,8 +696,6 @@ export function createCore(opts) {
     body = body || {};
     const seg = path.replace(/^\/api\/?/, '').split('/').filter(Boolean);
     const p0 = seg[0], p1 = seg[1], p2 = seg[2], p3 = seg[3];
-
-    if (p0 === 'health') return ok({ ok: true, db: true, ai: !!ai, calls: 'zoom', mail: 'outbox', demo: DEMO });
 
     // ================= public =================
     if (p0 === 'mentors' && method === 'GET') {
@@ -1187,8 +1188,21 @@ export function createCore(opts) {
     return err(404, 'Not found');
   }
 
+  async function health() {
+    let timer;
+    try {
+      await Promise.race([store.ping(), new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('timed out after 3000 ms')), 3000); })]);
+    } catch (e) {
+      console.error('Health check failed:', e);
+      return { status: 503, data: DOWN };
+    } finally { clearTimeout(timer); }
+    return ok({ ok: true, db: true, ai: !!ai, calls: 'zoom', mail: 'outbox', demo: DEMO });
+  }
+
   return {
     async handle(method, path, body, token, ip) {
+      // Ahead of seeding and mail: both use the database, so either can throw or hang when it is down.
+      if (isHealth(path)) return health();
       await ensureSeed();
       try { await processMail(); } catch (e) { /* never block a request on email */ }
       try { return await route(method, path, body, token, ip); }
