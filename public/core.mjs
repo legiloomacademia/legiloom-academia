@@ -2,8 +2,10 @@
 // The page imports only its constants and form checks.
 import { PATHS, PERMS, PERM_IDS, DEFAULT_SETTINGS, DURATIONS, REPLY_HOURS, DEGREES, SEMS, LANGS, PTYPES, HOURS, BLOCKING, demoMode } from './config.mjs';
 import { IST, DAY, DOW, MON, istParts, pad, dateKey, slotKey, slotMs, hourLabel, slotLabel, nextDays, stamp, monthStart, weekStart, weekKey, weekLabel } from './time.mjs';
+import { rnd, digits, clean, num, maskContact, maskAcc } from '../functions/lib/util.mjs';
+import { createFiles } from '../functions/lib/files.mjs';
 import { validateForm, validEmail, validName, normPhone, showPhone, txt } from './validate.mjs';
-export { validateForm, validEmail, validName, normPhone, showPhone, txt, PATHS, PERMS, DURATIONS, REPLY_HOURS, DEGREES, SEMS, LANGS, PTYPES, HOURS, demoMode, slotKey, slotMs, hourLabel, slotLabel };
+export { validateForm, validEmail, validName, normPhone, showPhone, txt, PATHS, PERMS, DURATIONS, REPLY_HOURS, DEGREES, SEMS, LANGS, PTYPES, HOURS, demoMode, slotKey, slotMs, hourLabel, slotLabel, maskContact };
 
 // Descriptive fallback answers (used if Gemini is unavailable)
 const SUGG = {
@@ -23,20 +25,11 @@ const SUGG = {
 
 // ---------- misc helpers ----------
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-function rnd(n, chars) { chars = chars || 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'; const a = new Uint8Array(n); crypto.getRandomValues(a); let s = ''; for (let i = 0; i < n; i++) s += chars[a[i] % chars.length]; return s; }
-function digits(n) { return rnd(n, '0123456789'); }
-function clean(s, max) { return String(s == null ? '' : s).replace(/[\u0000-\u0009\u000b-\u001f]/g, ' ').trim().slice(0, max || 300); }
-function num(v, lo, hi) { const n = Number(v); return Number.isFinite(n) && n >= lo && n <= hi ? n : null; }
-// Hide phone numbers and emails typed into chat, so contact details never leak.
-export function maskContact(t) {
-  return String(t).replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '[email hidden]').replace(/\+?\d[\d\s().-]{6,}\d/g, m => (m.replace(/\D/g, '').length >= 8 ? '[number hidden]' : m));
-}
 // A mentor's 10-min and 20-min fees (₹). 0 = free. Research mentors are free unless the admin sets a fee.
 export function mentorFees(m) {
   const f = (m && m.fees) || {}; const d = m && m.cat === 'research' ? [0, 0] : [199, 349];
   return { p10: Number.isFinite(f.p10) ? f.p10 : d[0], p20: Number.isFinite(f.p20) ? f.p20 : d[1] };
 }
-function maskAcc(a) { a = String(a || ''); return a.length > 4 ? '•••• ' + a.slice(-4) : a; }
 function classify(q) {
   const s = q.toLowerCase();
   if (/research|paper|publication|publish|journal|plagiar|thesis|dissertation|article|scopus|ugc.?care|citation/.test(s)) return 'research';
@@ -247,34 +240,8 @@ export function createCore(opts) {
   const SHOW_OTP = DEMO && String(env.DEMO_SHOW_OTP || 'true') !== 'false';
   // There is no payment gateway yet, so only demo mode may pretend a payment happened.
   const NO_PAY = 'Payments are not open yet. Please check back soon.';
-  const MAX_FILE = Math.round((Number(env.MAX_FILE_MB) || 4) * 1024 * 1024);
-  const CHUNK = 400000;
 
-  // ----- files (stored in chunks so they fit database row limits) -----
-  function fileRows(f) {
-    const rows = []; const n = Math.max(1, Math.ceil(f.data.length / CHUNK));
-    for (let k = 0; k < n; k++) rows.push(['chunk', f.id + ':' + k, { d: f.data.slice(k * CHUNK, (k + 1) * CHUNK) }]);
-    rows.push(['file', f.id, { id: f.id, name: f.name, mime: f.mime, size: Math.floor(f.data.length * 3 / 4), chunks: n, owner: f.owner, at: now() }]);
-    return rows;
-  }
-  function checkFile(f, label) {
-    if (!f || !f.name || !f.data) return { error: 'Attach your ' + label + ' (PDF or Word file).' };
-    const name = clean(f.name, 120).replace(/[\\/]/g, '_'); const ext = (name.split('.').pop() || '').toLowerCase();
-    const mimes = { pdf: 'application/pdf', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' };
-    if (!mimes[ext]) return { error: 'Only PDF, DOC or DOCX files are accepted.' };
-    const data = String(f.data).replace(/^data:[^,]*,/, '');
-    if (!/^[A-Za-z0-9+/]+=*$/.test(data)) return { error: 'The file could not be read. Please try again.' };
-    const size = Math.floor(data.length * 3 / 4);
-    if (size > MAX_FILE) return { error: 'File is too large. The limit is ' + Math.round(MAX_FILE / 1048576 * 10) / 10 + ' MB.' };
-    if (size < 50) return { error: 'The file looks empty.' };
-    return { file: { name, mime: mimes[ext], data } };
-  }
-  async function saveFile(f, owner) { const id = 'F' + rnd(10); const rec = { id, name: f.name, mime: f.mime, data: f.data, owner }; await store.putMany(fileRows(rec)); return { id, name: f.name, size: Math.floor(f.data.length * 3 / 4) }; }
-  async function loadFile(id) {
-    const meta = await store.get('file', id); if (!meta) return null;
-    let data = ''; for (let k = 0; k < meta.chunks; k++) { const c = await store.get('chunk', id + ':' + k); data += c ? c.d : ''; }
-    return { name: meta.name, mime: meta.mime, size: meta.size, owner: meta.owner, data };
-  }
+  const { fileRows, checkFile, saveFile, loadFile } = createFiles({ store, now, env });
 
   // Sessions run on Zoom: the mentor pastes a Zoom meeting link on the confirmed booking; only the booked student sees it.
   const LINK_HOSTS = /^([a-z0-9-]+\.)?zoom\.us$/i;

@@ -3,6 +3,10 @@ import { test, expect } from '@playwright/test';
 import { slotLabel, slotMs, weekKey } from '../public/time.mjs';
 import { DURATIONS, demoMode } from '../public/config.mjs';
 import { validateForm, normPhone } from '../public/validate.mjs';
+import { maskContact } from '../functions/lib/util.mjs';
+import { d1Store } from '../functions/lib/store.mjs';
+import { createFiles } from '../functions/lib/files.mjs';
+import { memoryStore } from './memory-store.mjs';
 import { onlyDesktop } from './helpers.mjs';
 
 onlyDesktop(test);
@@ -19,4 +23,14 @@ test('validate.mjs', () => {
   expect(Object.keys(validateForm('booking', {})).sort()).toEqual(['college', 'degree', 'doubt', 'duration', 'email', 'lang', 'name', 'phone', 'sem']);
   expect(validateForm('interest', { phone: '9811100001', email: 'a.b@gmail.com', price: '₹199' })).toEqual({});
   expect(normPhone('+91 98111 00001')).toBe('9811100001');
+});
+
+test('util.mjs, store.mjs and files.mjs', async () => {
+  expect(maskContact('call 9811100001')).toContain('[number hidden]');
+  expect(Object.keys(d1Store({}))).toEqual(['ping', 'init', 'all', 'prefix', 'get', 'put', 'putMany', 'add', 'del', 'clear', 'replaceAll']);
+  const files = createFiles({ store: memoryStore(), now: () => 1, env: {} });
+  expect(files.checkFile({ name: 'a.exe', data: 'AAAA' }, 'paper').error).toBe('Only PDF, DOC or DOCX files are accepted.');
+  const data = 'QUJD'.repeat(225000);
+  const { id } = await files.saveFile({ name: 'a.pdf', mime: 'application/pdf', data }, { type: 'booking', id: 'BK-1' });
+  expect((await files.loadFile(id)).data).toBe(data);
 });
