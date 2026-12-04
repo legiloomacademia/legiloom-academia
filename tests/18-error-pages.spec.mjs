@@ -108,10 +108,10 @@ test('not found: an unknown hash route', async ({ page }) => {
 
 test('not found: an unknown path still loads the script and the module', async ({ page }) => {
   const assets = [];
-  page.on('response', r => { const p = new URL(r.url()).pathname; if (/vue\.global\.prod\.js|core\.mjs/.test(p)) assets.push([p, r.headers()['content-type'] || '']); });
+  page.on('response', r => { const p = new URL(r.url()).pathname; if (/vue\.global\.prod\.js|validate\.mjs/.test(p)) assets.push([p, r.headers()['content-type'] || '']); });
   await page.goto('/a/b');
   await expectPage(page, 'notfound');
-  expect(assets.map(a => a[0]).sort()).toEqual(['/core.mjs', '/vue.global.prod.js']);
+  expect(assets.map(a => a[0]).sort()).toEqual(['/validate.mjs', '/vue.global.prod.js']);
   for (const [, type] of assets) expect(type).toMatch(/javascript/);
 });
 

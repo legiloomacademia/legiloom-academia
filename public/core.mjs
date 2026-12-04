@@ -1,90 +1,9 @@
 // Shared demo core: the Cloudflare Pages Function runs it with D1.
 // The page imports only its constants and form checks.
-
-// ---------- career paths ----------
-// avail = has mentors / bookable. Corporate opens when the admin launches it or registers a mentor in it.
-// "other" is the "Something else" request form.
-export const PATHS = [
-  { id: 'research', name: 'Research & Publication', blurb: 'Free paper guidance, plagiarism & AI check', avail: true, free: true },
-  { id: 'judiciary', name: 'Judiciary', blurb: 'Civil judge, APO & state exams', avail: true },
-  { id: 'litigation', name: 'Litigation', blurb: 'Court practice & chambers', avail: true },
-  { id: 'cs', name: 'Company Secretary', blurb: 'CS exams & corporate roles', avail: true },
-  { id: 'clat', name: 'CLAT Doubts', blurb: 'CLAT UG / PG prep & NLU choices', avail: true },
-  { id: 'moot', name: 'Moot Court', blurb: 'Memorials, research & oral rounds', avail: true },
-  { id: 'adr', name: 'ADR Guidance', blurb: 'Arbitration, mediation & negotiation', avail: true },
-  { id: 'internship', name: 'Internships', blurb: 'Finding, applying & making the most', avail: true },
-  { id: 'counsel', name: 'Career Counselling', blurb: 'Not sure yet? Start here', avail: true },
-  { id: 'corporate', name: 'Corporate Law', blurb: 'Law firms & in-house', avail: false },
-  { id: 'other', name: 'Something else', blurb: "Need help that isn't listed? Tell us", avail: false, other: true }
-];
-// Features the owner can grant to team members (and to mentors if needed).
-// Mentor registration, team & access, and settings are owner-only and can never be granted.
-export const PERMS = [
-  ['bookings', 'Bookings & sessions'], ['transactions', 'Transactions & payments'], ['research', 'Research desk (publications)'],
-  ['feedback', 'Feedback forms'], ['requests', 'Requests & demand'], ['payouts', 'Mentor payouts'], ['alerts', 'Mentor alerts']
-];
-const PERM_IDS = PERMS.map(p => p[0]);
-// Session fees are set per mentor (10-min and 20-min); the student pays only the mentor's fee, no platform fee.
-// waGroup: the public WhatsApp help group invite link shown on the site (admin sets it in Settings).
-const DEFAULT_SETTINGS = { checkFee: 149, removeFee: 499, declineLimit: 3, autoPause: true, waGroup: 'https://chat.whatsapp.com/DemoLinkLegiloom2026' };
-export const DURATIONS = [10, 20];
-export const REPLY_HOURS = 12;   // mentors confirm a request within this many hours
-
-// ---------- form validation (shared by the site and the server, so both apply the same rules) ----------
-export const DEGREES = ['BA LLB', 'BBA LLB', 'B.Com LLB', 'LLB (3-year)', 'LLM', 'Class 12 / CLAT aspirant', 'Other'];
-export const SEMS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'Graduated', 'Not applicable'];
-export const LANGS = ['English', 'Hindi', 'Marathi', 'Other'];
-export const PTYPES = ['Journal article', 'Seminar paper', 'Dissertation / thesis chapter', 'Conference paper', 'Other'];
-const EMAIL_RE = /^[A-Za-z0-9](?:[A-Za-z0-9._%+-]{0,62}[A-Za-z0-9_%+-])?@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,}$/;
-const NAME_RE = /^\p{L}[\p{L}\p{M} .'-]{1,59}$/u;
-const txt = v => String(v == null ? '' : v).trim();
-const wordCount = s => (txt(s).match(/\p{L}{2,}/gu) || []).length;
-// "Real" text: long enough, enough real words, not one key held down (stops entries like "jsjksjsyj .")
-function sensible(s, minChars, minWords) { const t = txt(s); return t.length >= minChars && wordCount(t) >= minWords && !/(.)\1{4,}/.test(t) && /[aeiouy]/i.test(t); }
-export function validEmail(s) { const t = txt(s); return t.length <= 120 && EMAIL_RE.test(t) && !/\.\./.test(t); }
-export function validName(s) { const t = txt(s).replace(/\s+/g, ' '); return NAME_RE.test(t) && (t.match(/\p{L}/gu) || []).length >= 2; }
-function validPhone(s) { const d = String(s || '').replace(/\D/g, ''); return /^[6-9]\d{9}$/.test(d.length === 12 && d.startsWith('91') ? d.slice(2) : d.length === 11 && d.startsWith('0') ? d.slice(1) : d); }
-const MSG = {
-  name: 'Enter your full name using letters only (at least 2 letters).',
-  phone: 'Enter a valid 10-digit Indian mobile number starting with 6, 7, 8 or 9.',
-  email: 'Enter a valid email address, for example name@gmail.com. We send your confirmation and meeting link here.',
-  college: 'Enter the name of your college or school (at least 3 letters).',
-  degree: 'Choose your degree.', sem: 'Choose your current semester.', lang: 'Choose a language for the call.',
-  doubt: 'Describe your doubt in at least one clear sentence (20+ characters, 4+ words).',
-  challenge: 'Keep this under 600 characters.',
-  duration: 'Choose a 10-minute or 20-minute session.',
-  title: 'Enter the full title of your paper (at least 10 characters, 3 words).',
-  ptype: 'Choose the type of paper.', note: 'Describe what you need in at least one clear sentence (15+ characters, 4+ words).',
-  price: 'Choose what you are ready to pay for a session.'
-};
-// Returns { field: message } for every field that fails. Empty object = all good.
-export function validateForm(kind, f) {
-  f = f || {}; const e = {};
-  const need = (k, ok) => { if (!ok) e[k] = MSG[k]; };
-  need('name', validName(f.name));
-  need('phone', validPhone(f.phone));
-  need('email', validEmail(f.email));
-  if (kind === 'booking') {
-    need('college', sensible(f.college, 3, 1));
-    need('degree', DEGREES.includes(f.degree));
-    need('sem', SEMS.includes(String(f.sem)));
-    need('lang', LANGS.includes(f.lang));
-    need('doubt', sensible(f.doubt, 20, 4) && txt(f.doubt).length <= 600);
-    if (txt(f.challenge).length > 600) e.challenge = MSG.challenge;
-    need('duration', DURATIONS.includes(Number(f.duration)));
-  } else if (kind === 'research') {
-    need('college', sensible(f.college, 3, 1));
-    need('title', sensible(f.title, 10, 3) && txt(f.title).length <= 200);
-    need('ptype', PTYPES.includes(f.ptype));
-  } else if (kind === 'other') {
-    need('note', sensible(f.note, 15, 4) && txt(f.note).length <= 800);
-    need('price', !!txt(f.price));
-  } else if (kind === 'interest') {
-    delete e.name; // the coming-soon form asks only for contact details
-    need('price', !!txt(f.price));
-  }
-  return e;
-}
+import { PATHS, PERMS, PERM_IDS, DEFAULT_SETTINGS, DURATIONS, REPLY_HOURS, DEGREES, SEMS, LANGS, PTYPES, HOURS, BLOCKING, demoMode } from './config.mjs';
+import { IST, DAY, DOW, MON, istParts, pad, dateKey, slotKey, slotMs, hourLabel, slotLabel, nextDays, stamp, monthStart, weekStart, weekKey, weekLabel } from './time.mjs';
+import { validateForm, validEmail, validName, normPhone, showPhone, txt } from './validate.mjs';
+export { validateForm, validEmail, validName, normPhone, showPhone, txt, PATHS, PERMS, DURATIONS, REPLY_HOURS, DEGREES, SEMS, LANGS, PTYPES, HOURS, demoMode, slotKey, slotMs, hourLabel, slotLabel };
 
 // Descriptive fallback answers (used if Gemini is unavailable)
 const SUGG = {
@@ -101,31 +20,9 @@ const SUGG = {
   other: { summary: 'Your question covers an area we do not have dedicated mentors for yet, but we may still be able to help. Tell us exactly what you need and what you would be comfortable paying for a session, and our team will try to arrange the right expert.', steps: ['Describe your goal and what help you need in a few lines.', 'Mention any deadlines, such as an application or exam date.', 'Tell us the session fee you are comfortable with.', 'We will contact you once we find a suitable mentor.'], mentor: 'Fill in the short "Something else" request form and our team will get back to you.' }
 };
 
-export const HOURS = [10, 12, 15, 17, 19, 21];
-const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const IST = 330 * 60000;
-const DAY = 86400000;
-
-// ---------- time helpers (all slots are in IST) ----------
-function istParts(ms) { const d = new Date(ms + IST); return { y: d.getUTCFullYear(), m: d.getUTCMonth(), d: d.getUTCDate(), h: d.getUTCHours(), dow: d.getUTCDay() }; }
-function pad(n) { return (n < 10 ? '0' : '') + n; }
-function dateKey(p) { return p.y + '-' + pad(p.m + 1) + '-' + pad(p.d); }
-export function slotKey(dk, h) { return dk + '@' + pad(h); }
-export function slotMs(key) { const [dk, hh] = key.split('@'); const [y, m, d] = dk.split('-').map(Number); return Date.UTC(y, m - 1, d, +hh) - IST; }
-export function hourLabel(h) { const hh = h % 12 === 0 ? 12 : h % 12; return hh + ':00 ' + (h < 12 ? 'AM' : 'PM'); }
-export function slotLabel(key) { if (!key) return 'Not set'; const p = istParts(slotMs(key)); return DOW[p.dow] + ' ' + p.d + ' ' + MON[p.m] + ', ' + hourLabel(p.h); }
-function nextDays(now, n, from) { const out = []; for (let i = from; i < from + n; i++) { const p = istParts(now + i * DAY); out.push({ key: dateKey(p), dow: p.dow, label: p.d + ' ' + MON[p.m], dowLabel: DOW[p.dow] }); } return out; }
-function stamp(ms) { const p = istParts(ms); return p.d + ' ' + MON[p.m] + ', ' + pad(p.h) + ':' + pad(new Date(ms + IST).getUTCMinutes()); }
-function monthStart(ms) { const p = istParts(ms); return Date.UTC(p.y, p.m, 1) - IST; }
-function weekStart(ms) { const p = istParts(ms); const back = (p.dow + 6) % 7; return Date.UTC(p.y, p.m, p.d - back) - IST; }
-function weekKey(ms) { return dateKey(istParts(weekStart(ms))); }
-function weekLabel(wk) { const [y, m, d] = wk.split('-').map(Number); const s = Date.UTC(y, m - 1, d) - IST; const e = s + 6 * DAY; const a = istParts(s), b = istParts(e); return a.d + ' ' + MON[a.m] + ' – ' + b.d + ' ' + MON[b.m]; }
 
 // ---------- misc helpers ----------
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-export function normPhone(s) { const d = String(s || '').replace(/\D/g, ''); const t = d.slice(-10); return /^[6-9]\d{9}$/.test(t) ? t : null; }
-export function showPhone(t) { return t ? '+91 ' + t.slice(0, 5) + ' ' + t.slice(5) : 'Not given'; }
 function rnd(n, chars) { chars = chars || 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'; const a = new Uint8Array(n); crypto.getRandomValues(a); let s = ''; for (let i = 0; i < n; i++) s += chars[a[i] % chars.length]; return s; }
 function digits(n) { return rnd(n, '0123456789'); }
 function clean(s, max) { return String(s == null ? '' : s).replace(/[\u0000-\u0009\u000b-\u001f]/g, ' ').trim().slice(0, max || 300); }
@@ -334,7 +231,6 @@ function seedAll(now) {
 
 // ---------- the core ----------
 // Sample data and reset exist only when DEMO_MODE is exactly 'true'; missing or unknown means off.
-export const demoMode = env => !!env && env.DEMO_MODE === 'true';
 // The one reply for a missing or silent database; the cause is only logged.
 export const DOWN = { ok: false, db: false, error: 'The service is not available right now.' };
 export const isHealth = path => path === '/api/health' || path === '/api/health/';
@@ -605,7 +501,6 @@ export function createCore(opts) {
 
   async function mentors() { return (await store.all('mentor')).sort((a, b) => (parseInt(a.id.slice(1)) || 0) - (parseInt(b.id.slice(1)) || 0)); }
   async function bookings() { return (await store.all('booking')).filter(b => !b.reserved).sort((a, b) => b.createdAt - a.createdAt); }
-  const BLOCKING = ['await', 'confirmed', 'done'];
   async function pathsLive(ms) {
     ms = ms || await mentors(); const live = (await store.get('meta', 'live')) || {};
     return PATHS.map(p => Object.assign({}, p, { avail: !p.other && (p.avail || !!live[p.id] || ms.some(m => m.cat === p.id && m.active !== false)) }));

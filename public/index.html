@@ -1539,7 +1539,9 @@ body.noscroll{overflow:hidden}
 
 <script src="/vue.global.prod.js"></script>
 <script type="module">
-import { PATHS, HOURS, slotLabel, validateForm, DEGREES, SEMS, LANGS, PTYPES, REPLY_HOURS } from '/core.mjs';
+import { PATHS, HOURS, DEGREES, SEMS, LANGS, PTYPES, REPLY_HOURS } from '/config.mjs';
+import { slotLabel } from '/time.mjs';
+import { validateForm } from '/validate.mjs';
 
 const BRAND = 'Legiloom Academia';
 const TAGLINE = 'Every aspiration deserves a direction';
