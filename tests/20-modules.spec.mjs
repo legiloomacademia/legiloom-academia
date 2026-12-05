@@ -7,6 +7,7 @@ import { maskContact } from '../functions/lib/util.mjs';
 import { d1Store } from '../functions/lib/store.mjs';
 import { createFiles } from '../functions/lib/files.mjs';
 import { classify, geminiClient } from '../functions/lib/ai.mjs';
+import { createSeed, SEED_VERSION } from '../functions/lib/seed.mjs';
 import { memoryStore } from './memory-store.mjs';
 import { onlyDesktop } from './helpers.mjs';
 
@@ -46,4 +47,20 @@ test('the server core is not served from the public folder', async ({ request })
   const body = await r.text();
   expect(body).not.toContain('createCore');
   expect(body).not.toContain('Demo@2026');
+});
+
+test('seed.mjs', async () => {
+  const store = memoryStore(); const now = () => Date.UTC(2026, 11, 5, 6);
+  const env = { DEMO_MODE: 'true' };
+  const { fileRows } = createFiles({ store, now, env });
+  const { seed, ensureSeed } = createSeed({ store, now, env, fileRows, compose: () => ({ subject: 's', body: 'b' }) });
+  expect(SEED_VERSION).toBe(8);
+  const off = memoryStore();
+  await createSeed({ store: off, now, env: {}, fileRows, compose: () => ({}) }).ensureSeed();
+  expect(await off.all('mentor')).toEqual([]);
+  await seed();
+  expect((await store.all('mentor')).length).toBe(12);
+  const ids = (await store.all('booking')).map(b => b.id);
+  for (const id of ['BK-2001', 'BK-2002', 'BK-2003', 'BK-2004']) expect(ids).toContain(id);
+  await ensureSeed();
 });
