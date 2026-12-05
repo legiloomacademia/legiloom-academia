@@ -6,6 +6,7 @@ import { validateForm, normPhone } from '../public/validate.mjs';
 import { maskContact } from '../functions/lib/util.mjs';
 import { d1Store } from '../functions/lib/store.mjs';
 import { createFiles } from '../functions/lib/files.mjs';
+import { classify, geminiClient } from '../functions/lib/ai.mjs';
 import { memoryStore } from './memory-store.mjs';
 import { onlyDesktop } from './helpers.mjs';
 
@@ -33,4 +34,16 @@ test('util.mjs, store.mjs and files.mjs', async () => {
   const data = 'QUJD'.repeat(225000);
   const { id } = await files.saveFile({ name: 'a.pdf', mime: 'application/pdf', data }, { type: 'booking', id: 'BK-1' });
   expect((await files.loadFile(id)).data).toBe(data);
+});
+
+test('ai.mjs', () => {
+  expect(classify('How do I prepare for CLAT?')).toBe('clat');
+  expect(geminiClient('')).toBeNull();
+});
+
+test('the server core is not served from the public folder', async ({ request }) => {
+  const r = await request.get('/core.mjs');
+  const body = await r.text();
+  expect(body).not.toContain('createCore');
+  expect(body).not.toContain('Demo@2026');
 });

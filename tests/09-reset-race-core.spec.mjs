@@ -1,7 +1,7 @@
 // The same reset race, reproduced deterministically: the site's core logic runs against an in-memory
 // database that adds a small delay to every operation (like D1 over the network), so requests interleave.
 import { test } from '@playwright/test';
-import { createCore } from '../public/core.mjs';
+import { createCore } from '../functions/lib/core.mjs';
 import { check, onlyDesktop } from './helpers.mjs';
 import { memoryStore } from './memory-store.mjs';
 

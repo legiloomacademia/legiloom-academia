@@ -2,7 +2,8 @@
 // Needs a D1 binding named DB. Optional secrets: GEMINI_API_KEY, GEMINI_MODEL,
 // ADMIN_EMAIL, ADMIN_PASSWORD, DEMO_SHOW_OTP ("false" hides demo codes), SITE_URL, MAIL_DAILY_CAP.
 import { d1Store } from '../lib/store.mjs';
-import { createCore, geminiClient, DOWN, isHealth } from '../../public/core.mjs';
+import { createCore, DOWN, isHealth } from '../lib/core.mjs';
+import { geminiClient } from '../lib/ai.mjs';
 
 const HEADERS = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
 
