@@ -8,6 +8,7 @@ import { d1Store } from '../functions/lib/store.mjs';
 import { createFiles } from '../functions/lib/files.mjs';
 import { classify, geminiClient } from '../functions/lib/ai.mjs';
 import { createSeed, SEED_VERSION } from '../functions/lib/seed.mjs';
+import { createAuth } from '../functions/lib/auth.mjs';
 import { memoryStore } from './memory-store.mjs';
 import { onlyDesktop } from './helpers.mjs';
 
@@ -63,4 +64,28 @@ test('seed.mjs', async () => {
   const ids = (await store.all('booking')).map(b => b.id);
   for (const id of ['BK-2001', 'BK-2002', 'BK-2003', 'BK-2004']) expect(ids).toContain(id);
   await ensureSeed();
+});
+
+test('auth.mjs', async () => {
+  const store = memoryStore(); let t = 1000; const now = () => t;
+  const { limit, newSession, actor, can, audit, checkChallenge } = createAuth({ store, now });
+  expect(await actor('')).toBeNull();
+  const tok = await newSession('owner', 'x', 1);
+  expect((await actor(tok)).owner).toBe(true);
+  t += 2 * 3600000;
+  expect(await actor(tok)).toBeNull();
+  await store.put('staff', 's1', { id: 's1', name: 'S', active: false, perms: [] });
+  expect(await actor(await newSession('staff', 's1', 1))).toBeNull();
+  await store.put('mentor', 'm1', { id: 'm1', name: 'M', active: false });
+  expect(await actor(await newSession('mentor', 'm1', 1))).toBeNull();
+  expect(can({ owner: true }, 'payouts')).toBe(true);
+  expect(can({ perms: [] }, 'payouts')).toBe(false);
+  expect(can(null, 'x')).toBe(false);
+  expect([await limit('k', 2, 1000), await limit('k', 2, 1000), await limit('k', 2, 1000)]).toEqual([true, true, false]);
+  await audit('me', 'did it');
+  expect((await store.all('audit')).map(r => r.text)).toEqual(['did it']);
+  expect(await checkChallenge({ website: 'spam' })).toBe('Request blocked.');
+  await store.put('chal', 'c1', { a: '5', exp: t + 1000 });
+  expect(await checkChallenge({ chalId: 'c1', chalAns: '5' })).toBeNull();
+  expect(await checkChallenge({ chalId: 'c1', chalAns: '5' })).toBe('The verification question expired. Please answer the new one.');
 });
