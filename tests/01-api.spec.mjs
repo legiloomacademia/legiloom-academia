@@ -1,6 +1,6 @@
 // Backend rules, checked through the HTTP API (no browser).
 import { test } from '@playwright/test';
-import { maskContact } from '../public/core.mjs';
+import { maskContact } from '../functions/lib/core.mjs';
 import { api as h, check as T, resetData, adminToken, mentorToken, challenge as chal, firstOpenSlot, onlyDesktop, student, paperBody } from './helpers.mjs';
 
 onlyDesktop(test);

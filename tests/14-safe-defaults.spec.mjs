@@ -1,6 +1,6 @@
 // Safe defaults: without DEMO_MODE=true the core never writes sample data and never resets.
 import { test, expect } from '@playwright/test';
-import { createCore, HOURS, DEGREES, SEMS, LANGS, PTYPES } from '../public/core.mjs';
+import { createCore, HOURS, DEGREES, SEMS, LANGS, PTYPES } from '../functions/lib/core.mjs';
 import { onlyDesktop, BASE, api, resetData, firstOpenSlot, student as apiStudent } from './helpers.mjs';
 import { memoryStore } from './memory-store.mjs';
 
