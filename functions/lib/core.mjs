@@ -1,11 +1,12 @@
 // Shared demo core: the Cloudflare Pages Function runs it with D1.
 // The page imports only its constants and form checks.
 import { PATHS, PERMS, PERM_IDS, DEFAULT_SETTINGS, DURATIONS, REPLY_HOURS, DEGREES, SEMS, LANGS, PTYPES, HOURS, BLOCKING, demoMode } from '../../public/config.mjs';
-import { IST, DAY, DOW, MON, istParts, pad, dateKey, slotKey, slotMs, hourLabel, slotLabel, nextDays, stamp, monthStart, weekStart, weekKey, weekLabel } from '../../public/time.mjs';
+import { DAY, DOW, MON, istParts, pad, dateKey, slotKey, slotMs, hourLabel, slotLabel, nextDays, stamp, monthStart, weekStart, weekKey, weekLabel } from '../../public/time.mjs';
 import { rnd, digits, clean, num, maskContact, maskAcc } from './util.mjs';
 import { createFiles } from './files.mjs';
 import { createSeed, defaultAvail } from './seed.mjs';
 import { createAuth } from './auth.mjs';
+import { createMail } from './mail.mjs';
 import { SUGG, classify } from './ai.mjs';
 import { validateForm, validEmail, validName, normPhone, showPhone, txt } from '../../public/validate.mjs';
 export { validateForm, validEmail, validName, normPhone, showPhone, txt, PATHS, PERMS, DURATIONS, REPLY_HOURS, DEGREES, SEMS, LANGS, PTYPES, HOURS, demoMode, slotKey, slotMs, hourLabel, slotLabel, maskContact };
@@ -42,6 +43,7 @@ export function createCore(opts) {
   const NO_PAY = 'Payments are not open yet. Please check back soon.';
 
   const { fileRows, checkFile, saveFile, loadFile } = createFiles({ store, now, env });
+  const { mailCtx, compose, sendMail, bookingMails, processMail, MAIL_CAP, MAIL_LABEL } = createMail({ store, now, env, settings, MAIL_TICK });
   const { ensureSeed, seedOnce } = createSeed({ store, now, env, fileRows, compose });
   const { limit, newSession, actor, can, audit, checkChallenge } = createAuth({ store, now });
 
@@ -54,107 +56,6 @@ export function createCore(opts) {
     return u.toString().slice(0, 300);
   }
   async function settings() { return Object.assign({}, DEFAULT_SETTINGS, (await store.get('meta', 'settings')) || {}); }
-
-  // ----- email: every notification, confirmation and login code goes by email -----
-  // The demo records each email in an outbox the admin can read (nothing leaves the site). At launch a mail
-  // provider sends the same messages. Reminders are scheduled and checked when they fall due; if the booking
-  // changed in the meantime (accepted, moved, cancelled) the reminder is dropped, so no stale mail goes out.
-  const SITE = String(env.SITE_URL || '').replace(/\/+$/, '');
-  const MAIL_CAP = Number(env.MAIL_DAILY_CAP) || 280;   // stay under a free provider's daily limit (e.g. 300/day)
-  const SIGN = '\n\nLegiloom Academia\nEvery aspiration deserves a direction';
-  const first = n => String(n || '').trim().replace(/^(Adv\.?|CS|Dr\.?|Prof\.?)\s+/i, '').split(/\s+/)[0] || 'there';
-  const timeOnly = key => hourLabel(+String(key).split('@')[1]);
-  async function mailCtx(bookingId) {
-    const b = await store.get('booking', bookingId); if (!b || b.reserved) return null;
-    const m = (await store.get('mentor', b.mentorId)) || {}; const sets = await settings();
-    return { b, m, wa: sets.waGroup, when: slotLabel(b.slot) + ' IST', dur: (b.duration || 20) + '-minute', fee: b.amount ? '₹' + b.amount : 'Free' };
-  }
-  // Builds the subject and text of one email. `c` comes from mailCtx (bookings) or is passed directly.
-  function compose(kind, c) {
-    const b = c.b || {}, m = c.m || {}; const help = c.wa ? '\n\nQuestions or a payment problem? Join our WhatsApp help group: ' + c.wa : '';
-    const track = '\n\nTrack your booking any time: ' + SITE + '/#track (booking ID ' + b.id + ' + your mobile number).';
-    const T = {
-      student_paid: [b.pay === 'free' ? 'Request received: ' + b.id + ' with ' + m.name : 'Payment received: ' + b.id + ' with ' + m.name,
-        'Hi ' + first(b.student) + ',\n\n' + (b.pay === 'free' ? 'Your free ' + c.dur + ' session request' : 'We have received your payment of ' + c.fee + ' for a ' + c.dur + ' session') + ' with ' + m.name + ' on ' + c.when + '.\n\nYour mentor will reply within ' + REPLY_HOURS + ' hours. As soon as they confirm and add the meeting link, we will email it to you.' + track + help],
-      student_link: ['Your session is confirmed: meeting link for ' + c.when,
-        'Hi ' + first(b.student) + ',\n\n' + m.name + ' has confirmed your ' + c.dur + ' session on ' + c.when + '.\n\nJoin the meeting: ' + (b.link ? b.link.url : '(link coming soon)') + '\n\nBefore you join:\n- Join with your first name only. Your phone number is never shared.\n- Keep your questions ready so you make the most of the time.\n- You can also open the link from your booking page.' + track + help],
-      student_reminder: ['Reminder: your session with ' + m.name + ' is at ' + timeOnly(b.slot) + ' today',
-        'Hi ' + first(b.student) + ',\n\nYour ' + c.dur + ' session with ' + m.name + ' starts in about 2 hours, at ' + c.when + '.\n\nJoin the meeting: ' + (b.link ? b.link.url : 'your mentor will add the link on your booking page before the session') + track + help],
-      student_newtimes: [m.name + ' offered new times for ' + b.id,
-        'Hi ' + first(b.student) + ',\n\n' + m.name + ' cannot make your original time and has offered these instead:\n' + (b.alts || []).map(k => '- ' + slotLabel(k) + ' IST').join('\n') + '\n\nPick one on your booking page to confirm. There is no extra cost.' + track + help],
-      student_refund: ['Refund processed for ' + b.id, 'Hi ' + first(b.student) + ',\n\nWe have refunded ' + c.fee + ' for booking ' + b.id + ' with ' + m.name + '. It usually reaches your account in 5 to 7 working days.' + help],
-      mentor_request: ['New session request from ' + b.student,
-        'Hi ' + first(m.name) + ',\n\n' + b.student + ' has booked a ' + c.dur + ' session with you for ' + c.when + '.\n\nPlease open your mentor portal and accept it, or offer other times, within ' + REPLY_HOURS + ' hours:\n' + SITE + '/#/mentor\n\nYou will see their college, degree and question there.'],
-      mentor_pending: ['Reminder: ' + b.student + ' is waiting for your reply',
-        'Hi ' + first(m.name) + ',\n\nThe session request from ' + b.student + ' for ' + c.when + ' is still waiting for your reply. Please accept it or offer other times on your portal:\n' + SITE + '/#/mentor'],
-      mentor_confirmed: ['Booking confirmed: ' + b.student + ', ' + c.when,
-        'Hi ' + first(m.name) + ',\n\nYou have confirmed a ' + c.dur + ' session with ' + b.student + ' on ' + c.when + ' (booking ' + b.id + ').\n\n' + (b.link ? 'Your meeting link is saved and the student has it.' : 'Next step: create a new Zoom meeting for this session and paste the link on the booking in your portal. The student gets it by email straight away.') + '\n\n' + SITE + '/#/mentor'],
-      mentor_today: ['Today: session with ' + b.student + ' at ' + timeOnly(b.slot),
-        'Hi ' + first(m.name) + ',\n\nYou have a ' + c.dur + ' session today with ' + b.student + ' at ' + c.when + '.\n\n' + (b.link ? 'Meeting link: ' + b.link.url : 'You have not added the meeting link yet. Please add it on your portal now so the student can join.') + '\n\n' + SITE + '/#/mentor'],
-      login_code: ['Your Legiloom Academia login code', 'Hi ' + first(c.name) + ',\n\nYour one-time login code is: ' + (c.code || '••••••') + '\n\nIt works for 10 minutes. If you did not ask for it, you can ignore this email.'],
-      research_paid: ['We have received your paper: ' + c.r?.id, 'Hi ' + first(c.r?.name) + ',\n\nWe have received your payment of ₹' + c.r?.fee + ' and your paper "' + c.r?.title + '".\n\nYour plagiarism and AI-content report will be ready within 48 hours. Track it any time: ' + SITE + '/#research (submission ID ' + c.r?.id + ' + your mobile number).' + help],
-      research_result: ['Your report is ready: ' + c.r?.id, 'Hi ' + first(c.r?.name) + ',\n\nYour plagiarism and AI-content report for "' + c.r?.title + '" is ready.\n\nSimilarity: ' + (c.r?.result || {}).plag + '%\nAI-content indicator: ' + (c.r?.result || {}).ai + '%\n\nRead the reviewer\'s notes and download the full report: ' + SITE + '/#research (submission ID ' + c.r?.id + ' + your mobile number).' + help]
-    };
-    const t = T[kind] || [kind, ''];
-    return { subject: t[0], body: t[1] + SIGN };
-  }
-  const MAIL_LABEL = { student_paid: 'Payment received', student_link: 'Meeting link', student_reminder: '2-hour reminder', student_newtimes: 'New times offered', student_refund: 'Refund', mentor_request: 'New request', mentor_pending: 'Reply reminder', mentor_confirmed: 'Booking confirmed', mentor_today: 'Session today', login_code: 'Login code', research_paid: 'Paper received', research_result: 'Report ready' };
-  // Sends (records) an email now, or schedules it for `opts.at`. `opts.cond` = what the booking must still look like when it falls due.
-  async function sendMail(kind, to, ctx, opts) {
-    opts = opts || {}; if (!to || !validEmail(to.email)) return;
-    const t = now(); const due = opts.at && opts.at > t;
-    const rec = { id: 'ML' + t + rnd(4), kind, to: to.email, toName: to.name, role: to.role, bookingId: (ctx && ctx.b && ctx.b.id) || (ctx && ctx.r && ctx.r.id) || '', created: t, at: due ? opts.at : t, status: due ? 'scheduled' : 'sent', cond: opts.cond || null };
-    if (!due) { if (!(await mailQuota(kind))) { rec.status = 'skipped'; rec.why = 'daily email limit reached'; } const c = compose(kind, ctx); rec.subject = c.subject; rec.body = c.body; }
-    else rec.subject = compose(kind, ctx).subject;
-    await store.put('mail', rec.id, rec);
-  }
-  // Counts today's emails; reminders give way first when close to the provider's daily limit.
-  async function mailQuota(kind) {
-    const id = dateKey(istParts(now())); const r = (await store.get('mailcount', id)) || { n: 0 };
-    const reminder = /pending|reminder|today/.test(kind);
-    if (r.n >= MAIL_CAP || (reminder && r.n >= MAIL_CAP * 0.9)) return false;
-    r.n++; await store.put('mailcount', id, r); return true;
-  }
-  // Booking emails in one place: who gets what at each step.
-  async function bookingMails(event, bookingId) {
-    const c = await mailCtx(bookingId); if (!c) return; const { b, m } = c;
-    // drop scheduled reminders that no longer fit this booking (accepted, moved, cancelled...)
-    for (const x of await store.all('mail')) {
-      if (x.bookingId !== b.id || x.status !== 'scheduled' || !x.cond) continue;
-      const k = x.cond; if ((k.status && k.status !== b.status) || (k.slot && k.slot !== b.slot) || (k.mentorId && k.mentorId !== b.mentorId)) { x.status = 'cancelled'; x.why = 'no longer needed: the booking changed'; await store.put('mail', x.id, x); }
-    }
-    const student = { email: b.email, name: b.student, role: 'student' }, mentor = { email: m.email, name: m.name, role: 'mentor' };
-    if (event === 'booked') {
-      await sendMail('student_paid', student, c); await sendMail('mentor_request', mentor, c);
-      // up to 2 reply reminders, only if the request is still waiting by then
-      for (const h of [4, 9]) await sendMail('mentor_pending', mentor, c, { at: b.createdAt + h * 3600000, cond: { status: 'await', mentorId: b.mentorId, slot: b.slot } });
-    }
-    if (event === 'confirmed') {
-      await sendMail('mentor_confirmed', mentor, c);
-      if (b.link && b.link.url) await sendMail('student_link', student, c);
-      const cond = { status: 'confirmed', mentorId: b.mentorId, slot: b.slot };
-      const start = slotMs(b.slot); const p = istParts(start);
-      await sendMail('student_reminder', student, c, { at: start - 2 * 3600000, cond });
-      await sendMail('mentor_today', mentor, c, { at: Math.min(Date.UTC(p.y, p.m, p.d, 8) - IST, start - 2 * 3600000), cond });
-    }
-    if (event === 'link') await sendMail('student_link', student, c);
-    if (event === 'newtimes') await sendMail('student_newtimes', student, c);
-    if (event === 'refund') await sendMail('student_refund', student, c);
-  }
-  // Sends scheduled emails that have fallen due (checked at most every 20 seconds per server instance).
-  async function processMail() {
-    const t = now(); if (t - MAIL_TICK.at < 20000) return; MAIL_TICK.at = t;
-    const due = (await store.all('mail')).filter(x => x.status === 'scheduled' && x.at <= t);
-    for (const x of due) {
-      const c = x.bookingId ? await mailCtx(x.bookingId) : null;
-      const k = x.cond || {}; const b = c && c.b;
-      const still = b && (!k.status || b.status === k.status) && (!k.slot || b.slot === k.slot) && (!k.mentorId || b.mentorId === k.mentorId);
-      if (!still) { x.status = 'cancelled'; x.why = 'booking changed before it was due'; }
-      else if (!(await mailQuota(x.kind))) { x.status = 'skipped'; x.why = 'daily email limit reached'; }
-      else { const m = compose(x.kind, c); x.subject = m.subject; x.body = m.body; x.status = 'sent'; x.at = t; }
-      await store.put('mail', x.id, x);
-    }
-  }
 
   // Settings shown in the admin console, limited to what each person's sections use.
   function settingsFor(a, sets) {

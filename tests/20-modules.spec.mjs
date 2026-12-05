@@ -9,6 +9,7 @@ import { createFiles } from '../functions/lib/files.mjs';
 import { classify, geminiClient } from '../functions/lib/ai.mjs';
 import { createSeed, SEED_VERSION } from '../functions/lib/seed.mjs';
 import { createAuth } from '../functions/lib/auth.mjs';
+import { createMail } from '../functions/lib/mail.mjs';
 import { memoryStore } from './memory-store.mjs';
 import { onlyDesktop } from './helpers.mjs';
 
@@ -88,4 +89,20 @@ test('auth.mjs', async () => {
   await store.put('chal', 'c1', { a: '5', exp: t + 1000 });
   expect(await checkChallenge({ chalId: 'c1', chalAns: '5' })).toBeNull();
   expect(await checkChallenge({ chalId: 'c1', chalAns: '5' })).toBe('The verification question expired. Please answer the new one.');
+});
+
+test('mail.mjs', async () => {
+  const store = memoryStore(); let t = Date.UTC(2026, 11, 5, 6); const now = () => t;
+  const settings = async () => ({});
+  const { compose, sendMail, processMail, mailCtx } = createMail({ store, now, env: {}, settings, MAIL_TICK: { at: 0 } });
+  expect(compose('login_code', { name: 'Asha' }).body).toContain('••••••');
+  const b = { id: 'BK-1', mentorId: 'm1', student: 'Asha', email: 'a@x.in', slot: '2026-12-13@17', status: 'confirmed', createdAt: t };
+  await store.put('mentor', 'm1', { id: 'm1', name: 'Mentor', email: 'm@x.in' });
+  await store.put('booking', b.id, b);
+  await sendMail('student_reminder', { email: b.email, name: b.student, role: 'student' }, await mailCtx(b.id), { at: t + 1000, cond: { status: 'confirmed', mentorId: 'm1', slot: b.slot } });
+  expect((await store.all('mail'))[0].status).toBe('scheduled');
+  await store.put('booking', b.id, { ...b, status: 'cancelled' });
+  t += 30000;
+  await processMail();
+  expect((await store.all('mail'))[0].status).toBe('cancelled');
 });
