@@ -30,9 +30,11 @@ export function memoryStore({ lag = false } = {}) {
     async saveBooked(b) {
       await wait(); const cur = slots[b.mentorId + '|' + b.slot];
       if (!cur || cur.bookingId !== b.id) return false;
-      cur.state = 'booked'; cur.expiresAt = null; (data.booking = data.booking || {})[b.id] = cp(b); return true;
+      cur.state = 'booked'; cur.expiresAt = null; (data.booking = data.booking || {})[b.id] = cp(b);
+      for (const k in slots) if (slots[k].bookingId === b.id && slots[k] !== cur) delete slots[k];
+      return true;
     },
-    async slotRelease(bookingId, exceptSlot = '') { await wait(); for (const k in slots) if (slots[k].bookingId === bookingId && slots[k].slot !== exceptSlot) delete slots[k]; },
+    async slotRelease(bookingId, keep = []) { await wait(); const k2 = [].concat(keep); for (const k in slots) if (slots[k].bookingId === bookingId && !k2.includes(slots[k].slot)) delete slots[k]; },
     async slotsTaken(mentorId, now, exceptBookingId = '') {
       await wait();
       return Object.values(slots).filter(r => r.mentorId === mentorId && r.bookingId !== exceptBookingId && (r.state !== 'held' || r.expiresAt > now)).map(r => r.slot);

@@ -81,6 +81,27 @@ for (const [kind, make] of Object.entries(STORES)) {
     expect(await s.slotsTaken('m1', 0)).toEqual(['2026-12-20@15']);
   });
 
+  test(`${kind}: saveBooked moves the booking to its one time and frees its other rows in the same write`, async () => {
+    const s = await make();
+    await claim(s, 'BK-1', { slot: '2026-12-20@10', state: 'offered', expiresAt: null });
+    await claim(s, 'BK-1', { slot: '2026-12-20@12', state: 'offered', expiresAt: null });
+    await claim(s, 'BK-1', { mentorId: 'm2', slot: '2026-12-20@12', state: 'booked', expiresAt: null });
+    await claim(s, 'BK-2', { slot: '2026-12-20@15', state: 'booked', expiresAt: null });
+    expect(await s.saveBooked({ ...doc('BK-1'), slot: '2026-12-20@12' })).toBe(true);
+    expect((await s.slotsTaken('m1', 0)).sort()).toEqual(['2026-12-20@12', '2026-12-20@15']);
+    expect(await s.slotsTaken('m2', 0)).toEqual([]);
+    // a lost hold frees nothing
+    expect(await s.saveBooked({ ...doc('BK-3'), slot: '2026-12-20@15' })).toBe(false);
+    expect((await s.slotsTaken('m1', 0)).sort()).toEqual(['2026-12-20@12', '2026-12-20@15']);
+  });
+
+  test(`${kind}: slotRelease can keep a list of times`, async () => {
+    const s = await make();
+    for (const h of [10, 12, 15]) await claim(s, 'BK-1', { slot: '2026-12-20@' + h, state: 'offered', expiresAt: null });
+    await s.slotRelease('BK-1', ['2026-12-20@10', '2026-12-20@15']);
+    expect((await s.slotsTaken('m1', 0)).sort()).toEqual(['2026-12-20@10', '2026-12-20@15']);
+  });
+
   test(`${kind}: replaceAll swaps documents and slot rows together`, async () => {
     const s = await make();
     await claim(s, 'BK-9', { slot: '2026-12-21@10' });
@@ -146,4 +167,134 @@ test('a claim whose booking is not saved yet still blocks everyone else', async 
   await store.add('booking', 'BK-1', { reserved: true, createdAt: t });
   expect(await claimSlot('m1', '2026-12-13@17', 'BK-1')).toBe(true);
   expect(await claimSlot('m1', '2026-12-13@17', 'BK-2')).toBe(false);
+});
+
+// ---- Task 19: the slot follows the booking through decline, pick, refund, reassign and verify ----
+// Three free mentors with the same hours, an owner session and a session for Asha (m7).
+async function desk() {
+  const store = memoryStore();
+  for (const [id, name] of [['m7', 'Asha Rao'], ['m8', 'Bina Shah'], ['m9', 'Kiran Iyer']]) await store.put('mentor', id, { ...asha, id, name, email: id + '@example.com' });
+  const exp = Date.now() + 400 * 86400000;
+  for (const [tok, role, sub] of [['own', 'owner', 'x'], ['tm7', 'mentor', 'm7']]) await store.put('sess', tok, { role, sub, tok, exp });
+  const core = createCore({ store, env: {} });
+  const call = (method, path, body, tok = '') => core.handle(method, path, body, tok, '1.1.1.1');
+  const grid = async mentor => (await call('GET', '/api/slots', { mentor })).data.days.flatMap(d => d.slots);
+  let n = 0;
+  return {
+    store, call,
+    open: (await grid('m7')).filter(s => s.state === 'open').map(s => s.key),
+    stateOf: async (slot, mentor = 'm7') => (await grid(mentor)).find(s => s.key === slot).state,
+    async book(slot, mentorId = 'm7') { const phone = '97' + String(10000000 + n++); const r = await call('POST', '/api/bookings', { ...form(slot, phone), mentorId }); return { ...r, phone, id: r.data.booking && r.data.booking.id }; },
+    decline: (id, alts) => call('POST', `/api/mentor/bookings/${id}/action`, { action: 'decline', alts }, 'tm7'),
+    admin: (id, body) => call('POST', `/api/admin/bookings/${id}/action`, body, 'own'),
+    edit: async (id, x) => store.put('booking', id, { ...(await store.get('booking', id)), ...x }),
+  };
+}
+const later = async (ms, fn) => { const clock = Date.now; const t = clock(); try { Date.now = () => t + ms; return await fn(); } finally { Date.now = clock; } };
+// A booking document written straight to the store, with no slot row: older data, or a failed payment (which never holds a time).
+let seq = 0;
+const putBooking = async (d, slot, x) => { const id = 'BK-' + (700 + seq++); await d.store.put('booking', id, { id, mentorId: 'm7', slot, duration: 20, student: 'Old Booking', phone: '9700099999', email: 'old@example.com', createdAt: Date.now(), alts: [], calls: [], ...x }); return { id }; };
+const failedPayment = (d, slot) => putBooking(d, slot, { pay: 'failed', status: 'none', amount: 199, utr: '123456789012' });
+
+test('declining claims the offered times and frees the declined one; another student gets 409 on an offered time', async () => {
+  const d = await desk(); const [S, A, B] = d.open;
+  const b = await d.book(S);
+  expect((await d.decline(b.id, [A, B])).status).toBe(200);
+  expect((await d.book(A)).status).toBe(409);
+  expect(await d.stateOf(B)).toBe('taken');
+  expect(await d.stateOf(S)).toBe('open');
+});
+
+test('an offered time lost to someone else is dropped; fewer than 2 left answers 400 and changes nothing', async () => {
+  const d = await desk(); const [S, A, B, C, S2, E, F] = d.open;
+  const b = await d.book(S); await d.book(B);
+  expect((await d.decline(b.id, [A, B, C])).status).toBe(200);
+  expect((await d.store.get('booking', b.id)).alts).toEqual([A, C]);
+  // E is held by a booking still being written, but this read of the table missed it: the claim must still lose
+  const b2 = await d.book(S2);
+  expect(await d.store.slotClaim({ mentorId: 'm7', slot: E, bookingId: 'BK-X', state: 'held', expiresAt: Date.now() + 60000, now: Date.now() })).toBe(true);
+  const taken = d.store.slotsTaken; d.store.slotsTaken = async () => [];
+  const r = await d.decline(b2.id, [F, E]);
+  d.store.slotsTaken = taken;
+  expect(r.status).toBe(400);
+  const after = await d.store.get('booking', b2.id);
+  expect([after.status, after.alts]).toEqual(['await', []]);
+  expect(await d.stateOf(F)).toBe('open');
+  expect(await d.stateOf(S2)).toBe('taken');
+});
+
+test('picking an offered time books it and frees the other offered times and the original', async () => {
+  const d = await desk(); const [S, A, B] = d.open;
+  const b = await d.book(S); await d.decline(b.id, [A, B]);
+  const r = await d.call('POST', `/api/bookings/${b.id}/pick`, { phone: b.phone, slot: A });
+  expect(r.status).toBe(200);
+  expect(r.data.booking.status).toBe('confirmed');
+  expect(await d.store.slotsTaken('m7', Date.now())).toEqual([A]);
+  expect([await d.stateOf(S), await d.stateOf(B)]).toEqual(['open', 'open']);
+});
+
+test('a refund frees the time for a new booking', async () => {
+  const d = await desk(); const [S] = d.open;
+  const b = await d.book(S); await d.edit(b.id, { pay: 'paid', amount: 199 });
+  expect((await d.admin(b.id, { action: 'refund' })).status).toBe(200);
+  expect((await d.book(S)).status).toBe(200);
+});
+
+test('reassign claims the new mentor\'s time, then frees the old one; a failed claim leaves the old one held', async () => {
+  const d = await desk(); const [S] = d.open;
+  const b = await d.book(S); await d.book(S, 'm8');
+  expect((await d.admin(b.id, { action: 'reassign', mentorId: 'm8' })).status).toBe(409);
+  expect((await d.store.get('booking', b.id)).mentorId).toBe('m7');
+  expect(await d.stateOf(S)).toBe('taken');
+  expect((await d.admin(b.id, { action: 'reassign', mentorId: 'm9' })).status).toBe(200);
+  expect([await d.stateOf(S), await d.stateOf(S, 'm9')]).toEqual(['open', 'taken']);
+  expect(await d.store.slotsTaken('m7', Date.now())).toEqual([]);
+});
+
+test('reassign writes the time and the booking together: a crash keeps the old booking and frees the new time after 120 s', async () => {
+  const d = await desk(); const [S] = d.open;
+  const b = await d.book(S);
+  const save = d.store.saveBooked; d.store.saveBooked = async () => { throw new Error('worker died mid-save'); };
+  expect((await d.admin(b.id, { action: 'reassign', mentorId: 'm9' })).status).toBe(500);
+  d.store.saveBooked = save;
+  expect((await d.store.get('booking', b.id)).mentorId).toBe('m7');
+  expect(await d.stateOf(S)).toBe('taken');
+  expect(await later(120000, () => d.stateOf(S, 'm9'))).toBe('open');
+});
+
+test('verify writes the time and the booking together: a crash leaves the payment unsettled and frees the time after 120 s', async () => {
+  const d = await desk(); const [V] = d.open;
+  const b = await failedPayment(d, V);
+  const save = d.store.saveBooked; d.store.saveBooked = async () => { throw new Error('worker died mid-save'); };
+  expect((await d.admin(b.id, { action: 'verify', proof: 'UPI matched' })).status).toBe(500);
+  d.store.saveBooked = save;
+  expect((await d.store.get('booking', b.id)).pay).toBe('failed');
+  expect(await later(120000, () => d.stateOf(V))).toBe('open');
+  expect((await d.admin(b.id, { action: 'verify', proof: 'UPI matched' })).status).toBe(200);
+  expect((await d.store.get('booking', b.id)).status).toBe('await');
+  expect(await d.stateOf(V)).toBe('taken');
+});
+
+test('verifying a failed payment whose time is gone claims its 4 new times as offered', async () => {
+  const d = await desk(); const [V] = d.open;
+  const b = await failedPayment(d, V); await d.book(V);
+  expect((await d.admin(b.id, { action: 'verify', proof: 'UPI matched' })).status).toBe(200);
+  const after = await d.store.get('booking', b.id);
+  expect(after.status).toBe('repick');
+  expect(after.alts.length).toBe(4);
+  for (const k of after.alts) expect(await d.stateOf(k)).toBe('taken');
+  expect((await d.book(after.alts[0])).status).toBe(409);
+});
+
+test('a waiting or confirmed booking with no slot row still blocks its time', async () => {
+  const d = await desk(); const [L, M] = d.open;
+  await putBooking(d, L, { status: 'confirmed', pay: 'free', amount: 0 });
+  await putBooking(d, M, { status: 'await', pay: 'free', amount: 0 });
+  expect([await d.stateOf(L), await d.stateOf(M)]).toEqual(['taken', 'taken']);
+  expect((await d.book(L)).status).toBe(409);
+  const other = await d.book(L, 'm8');
+  expect((await d.admin(other.id, { action: 'reassign', mentorId: 'm7' })).status).toBe(409);
+  const failed = await failedPayment(d, M);
+  expect((await d.admin(failed.id, { action: 'verify', proof: 'UPI matched' })).status).toBe(200);
+  expect((await d.store.get('booking', failed.id)).status).toBe('repick');
 });
