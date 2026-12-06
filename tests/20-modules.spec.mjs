@@ -10,6 +10,7 @@ import { classify, geminiClient } from '../functions/lib/ai.mjs';
 import { createSeed, SEED_VERSION } from '../functions/lib/seed.mjs';
 import { createAuth } from '../functions/lib/auth.mjs';
 import { createMail } from '../functions/lib/mail.mjs';
+import { mentorFees, createBookings } from '../functions/lib/bookings.mjs';
 import { createSlots } from '../functions/lib/slots.mjs';
 import { memoryStore } from './memory-store.mjs';
 import { onlyDesktop } from './helpers.mjs';
@@ -123,4 +124,15 @@ test('slots.mjs', async () => {
   expect(await claimSlot('m1', slot, 'BK-1')).toBe(true);
   await store.put('booking', 'BK-2', { id: 'BK-2', mentorId: 'm1', slot, status: 'await' });
   expect(await claimSlot('m1', slot, 'BK-2')).toBe(false);
+});
+
+test('bookings.mjs', async () => {
+  expect(mentorFees({ cat: 'research' })).toEqual({ p10: 0, p20: 0 });
+  expect(mentorFees({})).toEqual({ p10: 199, p20: 349 });
+  const store = memoryStore(); const now = () => Date.UTC(2026, 11, 5, 6);
+  const { cleanLink, msgsFor } = createBookings({ store, now, can: () => false });
+  expect(cleanLink('https://evil.com/zoom.us')).toBe('');
+  expect(cleanLink('zoom.us/j/123')).toBe('https://zoom.us/j/123');
+  await store.put('msg', 'BK-1:1', { b: 'BK-1', from: 'student', text: 'hi', at: now() });
+  expect((await msgsFor('BK-1')).map(m => m.text)).toEqual(['hi']);
 });
