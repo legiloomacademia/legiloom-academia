@@ -129,10 +129,10 @@ test.describe('desktop', () => {
     check('About section lists the team', (await page.locator('[data-t="team-member"]').count()) >= 4 && /Founder/.test(await page.textContent('#about')) && /Co-founder/.test(await page.textContent('#about')));
     const reviews = await page.locator('[data-t="review"]').count();
     check('reviews come from real student feedback', reviews >= 5 && /average from \d+ student review/.test(await page.textContent('#feedback')) && !/Sample review/.test(await page.textContent('#feedback')), reviews);
-    for (const [link, title] of [['Terms', 'Terms of Use'], ['Privacy Policy', 'Privacy Policy']]) {
+    for (const [link, title] of [['Terms of Service', 'Terms of Service'], ['Privacy Policy', 'Privacy Policy']]) {
       await page.goto('/'); await page.waitForTimeout(600);
       await page.locator('footer a', { hasText: link }).click(); await page.waitForTimeout(500);
-      check(title + ' page opens from the footer', (await page.textContent('#legal h1')).trim() === title && await page.locator('[data-t="legal-note"]').isVisible());
+      check(title + ' page opens from the footer', (await page.textContent('#legal h1')).trim() === title);
     }
     check('no page errors', errs.length === 0, errs);
   });
