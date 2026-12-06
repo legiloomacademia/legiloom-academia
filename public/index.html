@@ -521,6 +521,7 @@ body.noscroll{overflow:hidden}
     <div class="card" style="padding:18px;display:flex;flex-direction:column;gap:12px;box-shadow:0 18px 40px -28px rgba(11,108,173,.55);">
       <label for="q" style="font-weight:800;font-size:14px;color:var(--ink2);">Your question</label>
       <textarea id="q" v-model="query" maxlength="800" placeholder="e.g. I'm in 3rd year LLB and confused between judiciary prep and starting litigation…" style="font:400 17px 'Nunito',sans-serif;color:var(--ink);border:1.5px solid var(--line2);border-radius:14px;padding:14px;min-height:96px;resize:vertical;box-sizing:border-box;width:100%;"></textarea>
+      <p style="margin:0;font-size:14px;color:var(--soft);">Don't include your name, phone number, email or college. Your question is sent to Google's Gemini to write the answer.</p>
       <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;">
         <div style="display:flex;flex-wrap:wrap;gap:8px;">
           <button v-for="ex in examples" type="button" class="pill" @click="query=ex.q" style="font-size:13px;padding:8px 14px;">{{ ex.label }}</button>

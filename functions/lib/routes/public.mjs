@@ -3,7 +3,7 @@ import { PATHS } from '../../../public/config.mjs';
 import { DAY, stamp } from '../../../public/time.mjs';
 import { rnd, clean, maskContact } from '../util.mjs';
 import { mentorFees } from '../bookings.mjs';
-import { SUGG, classify } from '../ai.mjs';
+import { SUGG, classify, redactForAi } from '../ai.mjs';
 import { validateForm, normPhone } from '../../../public/validate.mjs';
 
 export async function handle(ctx, req) {
@@ -41,7 +41,7 @@ export async function handle(ctx, req) {
       if (q.length < 12) return err(400, 'Write a little more (at least a sentence) so the guide can help.');
       if (!(await limit('guide:' + (ip || 'x'), 40, DAY))) return err(429, 'Too many questions today. Please try again tomorrow.');
       let cat = null, res = null, source = 'demo';
-      if (ai) { try { const r = await ai(q); if (r && PATHS.some(x => x.id === r.category) && r.summary) { cat = r.category; res = { summary: clean(r.summary, 1500), steps: (Array.isArray(r.steps) ? r.steps : []).map(s => clean(s, 300)).filter(Boolean).slice(0, 6), mentor: clean(r.mentor, 500) }; source = 'gemini'; } } catch (e) { /* fall back */ } }
+      if (ai) { try { const r = await ai(redactForAi(q)); if (r && PATHS.some(x => x.id === r.category) && r.summary) { cat = r.category; res = { summary: clean(r.summary, 1500), steps: (Array.isArray(r.steps) ? r.steps : []).map(s => clean(s, 300)).filter(Boolean).slice(0, 6), mentor: clean(r.mentor, 500) }; source = 'gemini'; } } catch (e) { /* fall back */ } }
       if (!cat) { cat = classify(q); res = SUGG[cat]; }
       const p = (await pathsLive()).find(x => x.id === cat);
       // aiStatus: which Gemini models were tried and their HTTP status (429 = free-tier limit, 503 = busy), only when the built-in answer was used
