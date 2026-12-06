@@ -96,7 +96,8 @@ If your `.dev.vars` sets a different admin login, run with `ADMIN_EMAIL=... ADMI
 ## Files
 
 - `public/index.html`: the whole app (Vue 3, no build step)
-- `functions/lib/core.mjs`: the booking rules, logins, and Gemini call, used by the server (the page imports its constants and form checks)
+- `functions/lib/core.mjs`: builds the shared context and hands each request to a route file (the page imports its constants and form checks)
+- `functions/lib/routes/`: one file per area: `public`, `student`, `research`, `login`, `mentor`, `admin`. Each exports `handle(ctx, req)` and returns `null` for paths that are not its own
 - `functions/api/[[path]].js`: the Cloudflare Pages Function that serves `/api/*`, backed by D1
 
 ## Free limits that matter

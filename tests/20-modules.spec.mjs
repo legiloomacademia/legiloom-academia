@@ -144,3 +144,13 @@ test('routes: public, student and research leave other paths alone', async () =>
     expect(await handle({}, req), f).toBeNull();
   }
 });
+
+test('routes: login, mentor and admin leave other paths alone; core stays small', async () => {
+  const req = { method: 'GET', seg: ['mentors'], body: {}, token: '', ip: '1.1.1.1' };
+  for (const f of ['login', 'mentor', 'admin']) {
+    const { handle } = await import(`../functions/lib/routes/${f}.mjs`);
+    expect(await handle({}, req), f).toBeNull();
+  }
+  const { readFileSync } = await import('node:fs');
+  expect(readFileSync(new URL('../functions/lib/core.mjs', import.meta.url), 'utf8').split('\n').length).toBeLessThan(120);
+});
