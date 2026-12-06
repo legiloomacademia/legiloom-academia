@@ -45,17 +45,22 @@ export function d1Store(db) {
         "WHERE slots.booking_id = excluded.booking_id OR (slots.state = 'held' AND slots.expires_at <= ?)").bind(mentorId, slot, bookingId, state, expiresAt ?? null, now).run();
       return !!(r.meta && r.meta.changes === 1);
     },
-    // Turns this booking's hold into 'booked' and writes the booking, in one transaction. False: the hold was lost and nothing was written.
+    // Turns this booking's hold into 'booked', writes the booking and frees its other rows (offered times, a former mentor's time), in one transaction.
+    // False: the hold was lost and nothing was written.
     async saveBooked(b) {
+      const won = "EXISTS (SELECT 1 FROM slots WHERE mentor_id = ? AND slot = ? AND booking_id = ? AND state = 'booked')";
       const [, ins] = await db.batch([
         db.prepare("UPDATE slots SET state = 'booked', expires_at = NULL WHERE mentor_id = ? AND slot = ? AND booking_id = ?").bind(b.mentorId, b.slot, b.id),
-        db.prepare("INSERT INTO docs (tbl, id, data) SELECT 'booking', ?, ? WHERE EXISTS (SELECT 1 FROM slots WHERE mentor_id = ? AND slot = ? AND booking_id = ? AND state = 'booked') ON CONFLICT(tbl, id) DO UPDATE SET data = excluded.data")
+        db.prepare("INSERT INTO docs (tbl, id, data) SELECT 'booking', ?, ? WHERE " + won + " ON CONFLICT(tbl, id) DO UPDATE SET data = excluded.data")
           .bind(b.id, JSON.stringify(b), b.mentorId, b.slot, b.id),
+        db.prepare('DELETE FROM slots WHERE booking_id = ? AND NOT (mentor_id = ? AND slot = ?) AND ' + won).bind(b.id, b.mentorId, b.slot, b.mentorId, b.slot, b.id),
       ]);
       return !!(ins.meta && ins.meta.changes === 1);
     },
-    async slotRelease(bookingId, exceptSlot = '') {
-      await db.prepare('DELETE FROM slots WHERE booking_id = ? AND slot <> ?').bind(bookingId, exceptSlot).run();
+    // Frees this booking's rows, except the times in keep (one time or a list).
+    async slotRelease(bookingId, keep = []) {
+      const k = [].concat(keep);
+      await db.prepare('DELETE FROM slots WHERE booking_id = ?' + (k.length ? ' AND slot NOT IN (' + k.map(() => '?').join(', ') + ')' : '')).bind(bookingId, ...k).run();
     },
     async slotsTaken(mentorId, now, exceptBookingId = '') {
       const r = await db.prepare("SELECT slot FROM slots WHERE mentor_id = ? AND booking_id <> ? AND (state <> 'held' OR expires_at > ?)").bind(mentorId, exceptBookingId, now).all();

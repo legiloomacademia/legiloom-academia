@@ -4,7 +4,7 @@ import { rnd, clean, maskContact } from '../util.mjs';
 import { mentorFees } from '../bookings.mjs';
 
 export async function handle(ctx, req) {
-  const { store, now, ok, err, audit, bookingMails, actor, settings, bookings, declinesThisMonth, msgsFor, mentorView, altChoicesFor, takenSet, cleanLink, loadFile } = ctx;
+  const { store, now, ok, err, audit, bookingMails, actor, settings, bookings, declinesThisMonth, msgsFor, mentorView, altChoicesFor, takenSet, offerSlots, cleanLink, loadFile } = ctx;
   const { method, seg, body, token, ip } = req;
   const p0 = seg[0], p1 = seg[1], p2 = seg[2], p3 = seg[3];
     if (p0 === 'mentor') {
@@ -55,9 +55,14 @@ export async function handle(ctx, req) {
           const act = body.action; let warn = null;
           if (act === 'accept' && b.status === 'await') b.status = 'confirmed';
           else if (act === 'decline' && b.status === 'await') {
-            const taken = await takenSet(m.id, b.id); const alts = [...new Set((body.alts || []).filter(k => /^\d{4}-\d\d-\d\d@\d\d$/.test(k) && slotMs(k) >= now() + DAY - 3600000 && k !== b.slot && !taken.has(k)))];
-            if (alts.length < 2) return err(400, 'Pick at least 2 free slots that are at least 24 hours away.');
-            b.alts = alts.slice(0, 8); b.status = 'repick';
+            const taken = await takenSet(m.id, b.id); const asked = [...new Set((body.alts || []).filter(k => /^\d{4}-\d\d-\d\d@\d\d$/.test(k) && slotMs(k) >= now() + DAY - 3600000 && k !== b.slot && !taken.has(k)))];
+            const few = () => err(400, 'Pick at least 2 free slots that are at least 24 hours away.');
+            if (asked.length < 2) return few();
+            // Claim each time before the booking offers it, so no other student can book it; a time lost meanwhile is dropped.
+            const alts = await offerSlots(m.id, asked, b.id, 8);
+            if (alts.length < 2) { await store.slotRelease(b.id, b.slot); return few(); }
+            await store.slotRelease(b.id, alts);   // the declined time is free again
+            b.alts = alts; b.status = 'repick';
             await store.put('declog', m.id + ':' + now() + ':' + rnd(3), { mentorId: m.id, bookingId: b.id, at: now() });
           }
           else if (act === 'done' && b.status === 'confirmed') { b.status = 'done'; b.mentorMarked = true; b.verify = b.verify || { mentor: false, student: false }; }

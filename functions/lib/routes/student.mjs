@@ -5,7 +5,7 @@ import { mentorFees } from '../bookings.mjs';
 import { validateForm, normPhone, txt } from '../../../public/validate.mjs';
 
 export async function handle(ctx, req) {
-  const { store, now, DEMO, NO_PAY, ok, err, badFields, limit, audit, checkFile, saveFile, newId, msgsFor, studentView, isOpen, claimSlot, holdSlot, takenSet, bookingMails } = ctx;
+  const { store, now, DEMO, NO_PAY, ok, err, badFields, limit, audit, checkFile, saveFile, newId, msgsFor, studentView, isOpen, holdSlot, bookingMails } = ctx;
   const TAKEN = 'That slot was just taken or is less than 24 hours away. Please pick another.';
   const { method, seg, body, token, ip } = req;
   const p0 = seg[0], p1 = seg[1], p2 = seg[2], p3 = seg[3];
@@ -43,11 +43,12 @@ export async function handle(ctx, req) {
       if (!b || b.reserved || b.phone !== phone) return err(404, 'Booking not found');
       if (p2 === 'pick' && method === 'POST') {
         if (b.status !== 'repick' || !(b.alts || []).includes(body.slot)) return err(400, 'That slot is no longer offered.');
-        if ((await takenSet(b.mentorId, b.id)).has(body.slot) || !(await claimSlot(b.mentorId, body.slot, b.id))) { b.alts = b.alts.filter(k => k !== body.slot); await store.put('booking', b.id, b); return err(409, 'Sorry, that time was just taken. Please pick another of the offered slots.'); }
-        b.slot = body.slot; b.status = 'confirmed'; b.alts = []; await store.put('booking', b.id, b);
+        const picked = { ...b, slot: body.slot, status: 'confirmed', alts: [] };
+        // saveBooked books the picked time, writes the booking and frees the other offered times in one write
+        if (!(await holdSlot(b.mentorId, body.slot, b.id)) || !(await store.saveBooked(picked))) { b.alts = b.alts.filter(k => k !== body.slot); await store.put('booking', b.id, b); return err(409, 'Sorry, that time was just taken. Please pick another of the offered slots.'); }
         await audit(b.student, b.id + ' picked a new slot');
         await bookingMails('confirmed', b.id);
-        return ok({ booking: await studentView(b) });
+        return ok({ booking: await studentView(picked) });
       }
       if (p2 === 'msgs' && method === 'POST') return ok({ messages: await msgsFor(b.id, Number(body.since) || 0), status: b.status });
       if (p2 === 'msg' && method === 'POST') {

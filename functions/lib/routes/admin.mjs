@@ -9,7 +9,7 @@ import { defaultAvail } from '../seed.mjs';
 const DEMAND_BASE = { corporate: { count: 15, price: '₹299' } };
 
 export async function handle(ctx, req) {
-  const { store, env, now, ok, err, limit, audit, sendMail, bookingMails, newSession, actor, can, settings, settingsFor, mentors, bookings, pathsLive, adminView, altChoicesFor, claimSlot, mailCtx, compose, MAIL_LABEL, MAIL_CAP, seedOnce, loadFile, checkFile, saveFile, SHOW_OTP, ADMIN_EMAIL, ADMIN_PASSWORD } = ctx;
+  const { store, env, now, ok, err, limit, audit, sendMail, bookingMails, newSession, actor, can, settings, settingsFor, mentors, bookings, pathsLive, adminView, altChoicesFor, holdSlot, offerSlots, mailCtx, compose, MAIL_LABEL, MAIL_CAP, seedOnce, loadFile, checkFile, saveFile, SHOW_OTP, ADMIN_EMAIL, ADMIN_PASSWORD } = ctx;
   const { method, seg, body, token, ip } = req;
   const p0 = seg[0], p1 = seg[1], p2 = seg[2], p3 = seg[3];
     if (p0 === 'admin' && p1 === 'login' && method === 'POST') {
@@ -91,9 +91,14 @@ export async function handle(ctx, req) {
       if (p1 === 'bookings' && p3 === 'action' && method === 'POST') {
         const b = await store.get('booking', p2); if (!b || b.reserved) return err(404, 'Booking not found');
         const act = body.action; let msg = '';
+        // save: the booking takes its held time in one write with saveBooked; release: it gives up every time it holds
+        let save = false, release = false;
         const needs = { verify: 'transactions', refund: 'transactions' }[act] || 'bookings';
         if (!can(a, needs) && !(needs === 'transactions' && can(a, 'bookings'))) return deny();
-        if (act === 'reassign') { const m = await store.get('mentor', body.mentorId); if (!m || m.active === false) return err(400, 'Pick an active mentor'); if (m.id === b.mentorId) return err(400, 'Already with ' + m.name + '.'); if (BLOCKING.includes(b.status) && b.status !== 'done' && slotMs(b.slot) > now() && !(await claimSlot(m.id, b.slot, b.id))) return err(409, m.name + ' already has a session at ' + slotLabel(b.slot) + '. Pick another mentor.'); b.mentorId = m.id; if (b.status !== 'none' && b.status !== 'done') b.status = 'await'; msg = 'reassigned to ' + m.name; b._mail = b.status === 'await' ? 'booked' : ''; }
+        if (act === 'reassign') { const m = await store.get('mentor', body.mentorId); if (!m || m.active === false) return err(400, 'Pick an active mentor'); if (m.id === b.mentorId) return err(400, 'Already with ' + m.name + '.');
+          const next = b.status !== 'none' && b.status !== 'done' ? 'await' : b.status;
+          if (BLOCKING.includes(next) && next !== 'done' && slotMs(b.slot) > now()) { if (!(await holdSlot(m.id, b.slot, b.id))) return err(409, m.name + ' already has a session at ' + slotLabel(b.slot) + '. Pick another mentor.'); save = true; } else release = true;
+          b.mentorId = m.id; b.status = next; msg = 'reassigned to ' + m.name; b._mail = b.status === 'await' ? 'booked' : ''; }
         else if (act === 'done') { b.status = 'done'; b.verify = b.verify || { mentor: false, student: false }; msg = 'marked completed'; }
         else if (act === 'held') {
           if (b.status !== 'done' && b.status !== 'confirmed') return err(400, 'Only confirmed or completed sessions can be verified.');
@@ -101,12 +106,15 @@ export async function handle(ctx, req) {
           b.verified = b.verify.mentor && b.verify.student;
           msg = b.verified ? 'verified as held (mentor and student confirmed on call): counts for payout' : 'verification saved (' + (b.verify.mentor ? 'mentor confirmed' : 'mentor not confirmed') + ', ' + (b.verify.student ? 'student confirmed' : 'student not confirmed') + ')';
         }
-        else if (act === 'refund') { if (b.pay !== 'paid' && b.pay !== 'manual') return err(400, 'Only paid bookings can be refunded.'); b.pay = 'refunded'; b.status = 'cancelled'; msg = 'refunded ₹' + (b.amount || 0); b._mail = 'refund'; }
+        else if (act === 'refund') { if (b.pay !== 'paid' && b.pay !== 'manual') return err(400, 'Only paid bookings can be refunded.'); b.pay = 'refunded'; b.status = 'cancelled'; release = true; msg = 'refunded ₹' + (b.amount || 0); b._mail = 'refund'; }
         else if (act === 'resend') { msg = 'confirmation emails resent'; b._mail = b.status === 'confirmed' ? 'resend' : b.status === 'await' ? 'resendreq' : ''; }
-        else if (act === 'verify') { if (b.pay !== 'failed' && b.pay !== 'pending') return err(400, 'This payment is already settled.'); if (!clean(body.proof, 200)) return err(400, 'Note what proof you checked.'); b.pay = 'manual'; b.proof = clean(body.proof, 200); if (slotMs(b.slot) > now() + 3600000 && await claimSlot(b.mentorId, b.slot, b.id)) { b.status = 'await'; b.createdAt = now(); msg = 'manually booked after matching UPI ' + b.utr + ' (' + b.proof + ')'; b._mail = 'booked'; } else { b.alts = (await altChoicesFor(b.mentorId)).slice(0, 4).map(x => x.key); b.status = 'repick'; msg = 'payment verified (UPI ' + b.utr + '); original slot was taken, so the student was sent ' + b.alts.length + ' new slots to pick from'; b._mail = 'newtimes'; } }
+        else if (act === 'verify') { if (b.pay !== 'failed' && b.pay !== 'pending') return err(400, 'This payment is already settled.'); if (!clean(body.proof, 200)) return err(400, 'Note what proof you checked.'); b.pay = 'manual'; b.proof = clean(body.proof, 200); if (slotMs(b.slot) > now() + 3600000 && await holdSlot(b.mentorId, b.slot, b.id)) { b.status = 'await'; b.createdAt = now(); save = true; msg = 'manually booked after matching UPI ' + b.utr + ' (' + b.proof + ')'; b._mail = 'booked'; } else { b.alts = await offerSlots(b.mentorId, (await altChoicesFor(b.mentorId)).map(x => x.key), b.id, 4); b.status = 'repick'; msg = 'payment verified (UPI ' + b.utr + '); original slot was taken, so the student was sent ' + b.alts.length + ' new slots to pick from'; b._mail = 'newtimes'; } }
         else return err(400, 'Unknown action');
         const mailEv = b._mail; delete b._mail;
-        await store.put('booking', b.id, b); await audit(a.name, b.id + ' ' + msg);
+        if (release) await store.slotRelease(b.id);
+        if (save) { if (!(await store.saveBooked(b))) return err(409, 'That time was just taken. Please try again.'); }
+        else await store.put('booking', b.id, b);
+        await audit(a.name, b.id + ' ' + msg);
         if (mailEv === 'resend') { const c = await mailCtx(b.id); await sendMail('student_link', { email: b.email, name: b.student, role: 'student' }, c); await sendMail('mentor_confirmed', { email: c.m.email, name: c.m.name, role: 'mentor' }, c); }
         else if (mailEv === 'resendreq') { const c = await mailCtx(b.id); await sendMail('student_paid', { email: b.email, name: b.student, role: 'student' }, c); await sendMail('mentor_request', { email: c.m.email, name: c.m.name, role: 'mentor' }, c); }
         else await bookingMails(mailEv || 'changed', b.id);
