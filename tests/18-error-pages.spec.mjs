@@ -116,7 +116,7 @@ test('not found: an unknown path still loads the script and the module', async (
 });
 
 test('known routes and plain anchors are not "not found"', async ({ page }) => {
-  for (const [hash, h1] of [['#track', null], ['#research', null], ['#/mentor', 'Mentor login'], ['#/terms', 'Terms of Use'], ['#/privacy', 'Privacy Policy'], ['#/admin', 'Admin login']]) {
+  for (const [hash, h1] of [['#track', null], ['#research', null], ['#/mentor', 'Mentor login'], ['#/terms', 'Terms of Service'], ['#/privacy', 'Privacy Policy'], ['#/admin', 'Admin login']]) {
     await page.goto('about:blank'); await page.goto('/' + hash);
     if (h1) await expect(page.getByRole('heading', { level: 1, name: h1 })).toBeVisible();
     else await expect(page.locator(hash)).toBeVisible();
@@ -212,7 +212,7 @@ test('a hashchange clears the page', async ({ page }) => {
   await page.goto('/#/nope');
   await expectPage(page, 'notfound');
   await page.evaluate(() => { location.hash = '#/terms'; });
-  await expect(page.getByRole('heading', { level: 1, name: 'Terms of Use' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Terms of Service' })).toBeVisible();
   await expect(anyProblem(page)).toHaveCount(0);
 });
 
@@ -360,7 +360,7 @@ test('after a full admin reload, polls refresh the settings form again', async (
   await wa.fill('https://chat.whatsapp.com/TypedButNotSaved');
   // Leaving the screen and coming back replaces the whole form from the server.
   await page.evaluate(() => { location.hash = '#/terms'; });
-  await expect(page.getByRole('heading', { level: 1, name: 'Terms of Use' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Terms of Service' })).toBeVisible();
   await page.evaluate(() => { location.hash = '#/admin'; });
   await expect(wa).toHaveValue('');
   await save('https://chat.whatsapp.com/FromAnotherAdmin');
