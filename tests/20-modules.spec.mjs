@@ -10,6 +10,7 @@ import { classify, geminiClient } from '../functions/lib/ai.mjs';
 import { createSeed, SEED_VERSION } from '../functions/lib/seed.mjs';
 import { createAuth } from '../functions/lib/auth.mjs';
 import { createMail } from '../functions/lib/mail.mjs';
+import { createSlots } from '../functions/lib/slots.mjs';
 import { memoryStore } from './memory-store.mjs';
 import { onlyDesktop } from './helpers.mjs';
 
@@ -105,4 +106,21 @@ test('mail.mjs', async () => {
   t += 30000;
   await processMail();
   expect((await store.all('mail'))[0].status).toBe('cancelled');
+});
+
+test('slots.mjs', async () => {
+  const store = memoryStore(); const t = Date.UTC(2026, 11, 5, 6); const now = () => t;
+  const bookings = async () => (await store.all('booking')).filter(b => !b.reserved);
+  const { slotsFor, claimSlot } = createSlots({ store, now, bookings });
+  await store.put('mentor', 'm1', { id: 'm1', active: false, avail: [] });
+  expect(await slotsFor('m1')).toBeNull();
+  await store.put('mentor', 'm1', { id: 'm1', active: true, avail: [] });
+  const days = await slotsFor('m1');
+  expect(days[0].slots.some(s => s.state === 'soon')).toBe(true);
+  const slot = '2026-12-13@17';
+  await store.put('booking', 'BK-1', { id: 'BK-1', mentorId: 'm1', slot, status: 'await' });
+  expect(await claimSlot('m1', slot, 'BK-1')).toBe(true);
+  expect(await claimSlot('m1', slot, 'BK-1')).toBe(true);
+  await store.put('booking', 'BK-2', { id: 'BK-2', mentorId: 'm1', slot, status: 'await' });
+  expect(await claimSlot('m1', slot, 'BK-2')).toBe(false);
 });

@@ -1,12 +1,13 @@
 // Shared demo core: the Cloudflare Pages Function runs it with D1.
 // The page imports only its constants and form checks.
 import { PATHS, PERMS, PERM_IDS, DEFAULT_SETTINGS, DURATIONS, REPLY_HOURS, DEGREES, SEMS, LANGS, PTYPES, HOURS, BLOCKING, demoMode } from '../../public/config.mjs';
-import { DAY, DOW, MON, istParts, pad, dateKey, slotKey, slotMs, hourLabel, slotLabel, nextDays, stamp, monthStart, weekStart, weekKey, weekLabel } from '../../public/time.mjs';
+import { DAY, DOW, MON, istParts, pad, dateKey, slotKey, slotMs, hourLabel, slotLabel, stamp, monthStart, weekStart, weekKey, weekLabel } from '../../public/time.mjs';
 import { rnd, digits, clean, num, maskContact, maskAcc } from './util.mjs';
 import { createFiles } from './files.mjs';
 import { createSeed, defaultAvail } from './seed.mjs';
 import { createAuth } from './auth.mjs';
 import { createMail } from './mail.mjs';
+import { createSlots } from './slots.mjs';
 import { SUGG, classify } from './ai.mjs';
 import { validateForm, validEmail, validName, normPhone, showPhone, txt } from '../../public/validate.mjs';
 export { validateForm, validEmail, validName, normPhone, showPhone, txt, PATHS, PERMS, DURATIONS, REPLY_HOURS, DEGREES, SEMS, LANGS, PTYPES, HOURS, demoMode, slotKey, slotMs, hourLabel, slotLabel, maskContact };
@@ -45,6 +46,7 @@ export function createCore(opts) {
   const { fileRows, checkFile, saveFile, loadFile } = createFiles({ store, now, env });
   const { mailCtx, compose, sendMail, bookingMails, processMail, MAIL_CAP, MAIL_LABEL } = createMail({ store, now, env, settings, MAIL_TICK });
   const { ensureSeed, seedOnce } = createSeed({ store, now, env, fileRows, compose });
+  const { slotsFor, claimSlot, takenSet, altChoicesFor, isOpen } = createSlots({ store, now, bookings });
   const { limit, newSession, actor, can, audit, checkChallenge } = createAuth({ store, now });
 
   // Sessions run on Zoom: the mentor pastes a Zoom meeting link on the confirmed booking; only the booked student sees it.
@@ -73,23 +75,6 @@ export function createCore(opts) {
     return PATHS.map(p => Object.assign({}, p, { avail: !p.other && (p.avail || !!live[p.id] || ms.some(m => m.cat === p.id && m.active !== false)) }));
   }
 
-  async function slotsFor(mentorId) {
-    const m = await store.get('mentor', mentorId); if (!m || m.active === false) return null;
-    const taken = await takenSet(mentorId);
-    const earliest = now() + DAY; const av = new Set(m.avail || []);
-    return nextDays(now(), 6, 1).map(d => ({
-      key: d.key, dow: d.dowLabel, label: d.label,
-      slots: HOURS.map(h => { const k = slotKey(d.key, h); const state = slotMs(k) < earliest ? 'soon' : !av.has(d.dow + '-' + h) ? 'closed' : taken.has(k) ? 'taken' : 'open'; return { key: k, label: hourLabel(h), state }; })
-    }));
-  }
-  async function claimSlot(mentorId, slot, bookingId) {
-    const id = mentorId + '|' + slot;
-    if ((await takenSet(mentorId, bookingId)).has(slot)) return false;
-    if (await store.add('lock', id, { b: bookingId })) return true;
-    const l = await store.get('lock', id); const holder = l && (await store.get('booking', l.b));
-    if (!holder || holder.id === bookingId || holder.mentorId !== mentorId || holder.slot !== slot || !BLOCKING.includes(holder.status)) { await store.put('lock', id, { b: bookingId }); return true; }
-    return false;
-  }
   async function newId(tbl, metaKey, prefix, start) {
     const seq = (await store.get('meta', metaKey)) || { n: start };
     for (let n = seq.n + 1; n < seq.n + 500; n++) {
@@ -97,21 +82,6 @@ export function createCore(opts) {
     }
     return prefix + Date.now();
   }
-  async function takenSet(mentorId, exceptId) {
-    const set = new Set();
-    for (const b of await bookings()) {
-      if (b.mentorId !== mentorId || b.id === exceptId) continue;
-      if (BLOCKING.includes(b.status)) set.add(b.slot);
-      if (b.status === 'repick') (b.alts || []).forEach(k => set.add(k));
-    }
-    return set;
-  }
-  async function altChoicesFor(mentorId, exceptSlot) {
-    const taken = await takenSet(mentorId); const earliest = now() + DAY; const out = [];
-    for (const d of nextDays(now(), 6, 1)) for (const h of HOURS) { const k = slotKey(d.key, h); if (slotMs(k) >= earliest && !taken.has(k) && k !== exceptSlot) out.push({ key: k, label: slotLabel(k) }); }
-    return out.slice(0, 12);
-  }
-  async function isOpen(mentorId, key) { const days = await slotsFor(mentorId); if (!days) return false; for (const d of days) for (const s of d.slots) if (s.key === key) return s.state === 'open'; return false; }
   async function declinesThisMonth(mentorId, m) { m = m || await store.get('mentor', mentorId); const from = Math.max(monthStart(now()), (m && m.declineReset) || 0); return (await store.all('declog')).filter(d => d.mentorId === mentorId && d.at >= from); }
   // Messages of one booking (keys start with "<bookingId>:"), optionally only those newer than `since` (ms).
   async function msgsFor(bookingId, since) {
