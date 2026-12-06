@@ -5,7 +5,8 @@ import { mentorFees } from '../bookings.mjs';
 import { validateForm, normPhone, txt } from '../../../public/validate.mjs';
 
 export async function handle(ctx, req) {
-  const { store, now, DEMO, NO_PAY, ok, err, badFields, limit, audit, checkFile, saveFile, newId, msgsFor, studentView, isOpen, claimSlot, takenSet, bookingMails } = ctx;
+  const { store, now, DEMO, NO_PAY, ok, err, badFields, limit, audit, checkFile, saveFile, newId, msgsFor, studentView, isOpen, claimSlot, holdSlot, takenSet, bookingMails } = ctx;
+  const TAKEN = 'That slot was just taken or is less than 24 hours away. Please pick another.';
   const { method, seg, body, token, ip } = req;
   const p0 = seg[0], p1 = seg[1], p2 = seg[2], p3 = seg[3];
     if (p0 === 'bookings' && !p1 && method === 'POST') {
@@ -18,15 +19,17 @@ export async function handle(ctx, req) {
       if (!free && !DEMO) return err(503, NO_PAY);
       let paper = null;
       if (free && body.paper && body.paper.data) { const c = checkFile(body.paper, 'paper'); if (c.error) return err(400, c.error); paper = c.file; }
-      if (!(await isOpen(m.id, body.slot))) return err(409, 'That slot was just taken or is less than 24 hours away. Please pick another.');
+      if (!(await isOpen(m.id, body.slot))) return err(409, TAKEN);
       if (!(await limit('book:' + phone, 25, DAY))) return err(429, 'Too many booking attempts from this number today.');
       const fail = !free && !!body.simulateFail;
       const bid = await newId('booking', 'seq', 'BK-', 1042);
-      if (!fail && !(await claimSlot(m.id, body.slot, bid))) { await store.del('booking', bid); return err(409, 'That slot was just taken or is less than 24 hours away. Please pick another.'); }
+      if (!fail && !(await holdSlot(m.id, body.slot, bid))) { await store.del('booking', bid); return err(409, TAKEN); }
       const b = { id: bid, mentorId: m.id, duration, amount, student: name, phone, email: clean(body.email, 120).toLowerCase(), college: clean(body.college, 120), degree: clean(body.degree, 40), sem: clean(body.sem, 20), lang: clean(body.lang, 20), doubt: clean(body.doubt, 600), challenge: clean(body.challenge, 600),
         slot: body.slot, pay: free ? 'free' : fail ? 'failed' : 'paid', status: fail ? 'none' : 'await', createdAt: now(), order: free ? '' : 'order_' + rnd(14), pid: free || fail ? '' : 'pay_' + rnd(14), utr: free ? '' : digits(12), alts: [], pin: digits(4), calls: [] };
       if (paper) b.paper = await saveFile(paper, { type: 'booking', id: bid });
-      await store.put('booking', b.id, b);
+      if (fail) await store.put('booking', b.id, b);
+      // the hold ran out and someone else took the time while this booking was being written
+      else if (!(await store.saveBooked(b))) { await store.del('booking', bid); return err(409, TAKEN); }
       if (!fail) await bookingMails('booked', b.id);
       return ok({ booking: await studentView(b) });
     }
