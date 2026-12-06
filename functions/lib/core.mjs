@@ -10,6 +10,9 @@ import { createMail } from './mail.mjs';
 import { createSlots } from './slots.mjs';
 import { createBookings, mentorFees } from './bookings.mjs';
 import { SUGG, classify } from './ai.mjs';
+import * as publicRoutes from './routes/public.mjs';
+import * as studentRoutes from './routes/student.mjs';
+import * as researchRoutes from './routes/research.mjs';
 import { validateForm, validEmail, validName, normPhone, showPhone, txt } from '../../public/validate.mjs';
 export { validateForm, validEmail, validName, normPhone, showPhone, txt, PATHS, PERMS, DURATIONS, REPLY_HOURS, DEGREES, SEMS, LANGS, PTYPES, HOURS, demoMode, slotKey, slotMs, hourLabel, slotLabel, maskContact, mentorFees };
 
@@ -50,160 +53,17 @@ export function createCore(opts) {
   const err = (status, error) => ({ status, data: { error } });
   const badFields = fe => ({ status: 400, data: { error: Object.values(fe)[0], fields: fe } });
 
+  const ctx = { store, ai, now, DEMO, NO_PAY, ok, err, badFields, limit, audit, checkChallenge, checkFile, saveFile, loadFile, sendMail, bookingMails,
+    settings, mentors, pathsLive, newId, msgsFor, studentView, researchStudentView, slotsFor, claimSlot, takenSet, isOpen };
+
   async function route(method, path, body, token, ip) {
     body = body || {};
     const seg = path.replace(/^\/api\/?/, '').split('/').filter(Boolean);
     const p0 = seg[0], p1 = seg[1], p2 = seg[2], p3 = seg[3];
 
-    // ================= public =================
-    if (p0 === 'mentors' && method === 'GET') {
-      const ms = await mentors(); const sets = await settings();
-      return ok({ paths: await pathsLive(ms), fees: { check: sets.checkFee, remove: sets.removeFee }, waGroup: sets.waGroup || '',
-        mentors: ms.filter(m => m.active !== false).map(m => ({ id: m.id, cat: m.cat, name: m.name, role: m.role, about: m.about, exp: m.exp, langs: m.langs, fees: mentorFees(m) })) });
-    }
-    // Public reviews: every rating students left after a session (first name and initial only).
-    if (p0 === 'reviews' && method === 'GET') {
-      const ms = await mentors(); const mmap = {}; ms.forEach(m => { mmap[m.id] = m; });
-      const fbs = (await store.all('feedback')).filter(f => f.held !== 'no').sort((x, y) => y.at - x.at);
-      const list = [];
-      for (const f of fbs) {
-        const b = await store.get('booking', f.bookingId); if (!b) continue; const mm = mmap[f.mentorId] || {};
-        const parts = String(b.student || 'Student').trim().split(/\s+/);
-        list.push({ rating: f.rating, text: maskContact(f.text || ''), who: parts[0] + (parts[1] ? ' ' + parts[1][0] + '.' : ''), college: b.college || '', mentor: mm.name || '', path: (PATHS.find(x => x.id === mm.cat) || {}).name || '', at: stamp(f.at).split(',')[0] });
-      }
-      const avg = list.length ? Math.round(list.reduce((a, x) => a + x.rating, 0) / list.length * 10) / 10 : 0;
-      return ok({ count: list.length, avg, reviews: list });
-    }
-    if (p0 === 'slots' && method === 'GET') { const d = await slotsFor(body.mentor); return d ? ok({ days: d }) : err(404, 'Mentor not found'); }
-    if (p0 === 'challenge' && method === 'GET') {
-      if (!(await limit('chal:' + (ip || 'x'), 60, 3600000))) return err(429, 'Too many requests. Try again later.');
-      const a = 2 + Math.floor(Math.random() * 8), b = 1 + Math.floor(Math.random() * 9); const id = rnd(16);
-      await store.put('chal', id, { a: a + b, exp: now() + 15 * 60000 });
-      return ok({ id, q: 'What is ' + a + ' + ' + b + '?' });
-    }
-
-    if (p0 === 'guide' && method === 'POST') {
-      const q = clean(body.q, 800);
-      if (q.length < 12) return err(400, 'Write a little more (at least a sentence) so the guide can help.');
-      if (!(await limit('guide:' + (ip || 'x'), 40, DAY))) return err(429, 'Too many questions today. Please try again tomorrow.');
-      let cat = null, res = null, source = 'demo';
-      if (ai) { try { const r = await ai(q); if (r && PATHS.some(x => x.id === r.category) && r.summary) { cat = r.category; res = { summary: clean(r.summary, 1500), steps: (Array.isArray(r.steps) ? r.steps : []).map(s => clean(s, 300)).filter(Boolean).slice(0, 6), mentor: clean(r.mentor, 500) }; source = 'gemini'; } } catch (e) { /* fall back */ } }
-      if (!cat) { cat = classify(q); res = SUGG[cat]; }
-      const p = (await pathsLive()).find(x => x.id === cat);
-      // aiStatus: which Gemini models were tried and their HTTP status (429 = free-tier limit, 503 = busy), only when the built-in answer was used
-      return ok({ category: cat, name: p.name, avail: p.avail, other: !!p.other, free: !!p.free, summary: res.summary, steps: res.steps, mentor: res.mentor, answer: res.summary, source, aiStatus: source === 'demo' && ai && ai.last ? ai.last.tries : undefined });
-    }
-
-    if (p0 === 'interest' && method === 'POST') {
-      const phone = normPhone(body.phone); const path2 = (await pathsLive()).find(x => x.id === body.path);
-      if (!path2) return err(400, 'Unknown career path');
-      if (path2.avail) return err(400, 'We already have ' + path2.name + ' mentors. Book one in the Book my mentor section.');
-      const fe = validateForm(path2.other ? 'other' : 'interest', body);
-      if (Object.keys(fe).length) return badFields(fe);
-      if (!(await limit('int:' + phone, 5, DAY))) return err(429, 'Too many requests from this number today.');
-      const bad = await checkChallenge(body); if (bad) return err(400, bad);
-      const id = path2.id + ':' + phone;
-      if (await store.get('interest', id)) return ok({ duplicate: true });
-      await store.put('interest', id, { path: path2.id, phone, name: clean(body.name, 80), email: clean(body.email, 120), price: clean(body.price, 30), note: clean(body.note, 800), at: now() });
-      return ok({ saved: true });
-    }
-
-    if (p0 === 'bookings' && !p1 && method === 'POST') {
-      const m = await store.get('mentor', body.mentorId); if (!m || m.active === false) return err(400, 'Pick a mentor');
-      const fe = validateForm('booking', body); if (Object.keys(fe).length) return badFields(fe);
-      const phone = normPhone(body.phone); const name = clean(body.name, 80).replace(/\s+/g, ' ');
-      if (!body.agree) return err(400, 'Please accept the privacy note and terms.');
-      const duration = Number(body.duration); const amount = mentorFees(m)['p' + duration];
-      const free = amount === 0;
-      if (!free && !DEMO) return err(503, NO_PAY);
-      let paper = null;
-      if (free && body.paper && body.paper.data) { const c = checkFile(body.paper, 'paper'); if (c.error) return err(400, c.error); paper = c.file; }
-      if (!(await isOpen(m.id, body.slot))) return err(409, 'That slot was just taken or is less than 24 hours away. Please pick another.');
-      if (!(await limit('book:' + phone, 25, DAY))) return err(429, 'Too many booking attempts from this number today.');
-      const fail = !free && !!body.simulateFail;
-      const bid = await newId('booking', 'seq', 'BK-', 1042);
-      if (!fail && !(await claimSlot(m.id, body.slot, bid))) { await store.del('booking', bid); return err(409, 'That slot was just taken or is less than 24 hours away. Please pick another.'); }
-      const b = { id: bid, mentorId: m.id, duration, amount, student: name, phone, email: clean(body.email, 120).toLowerCase(), college: clean(body.college, 120), degree: clean(body.degree, 40), sem: clean(body.sem, 20), lang: clean(body.lang, 20), doubt: clean(body.doubt, 600), challenge: clean(body.challenge, 600),
-        slot: body.slot, pay: free ? 'free' : fail ? 'failed' : 'paid', status: fail ? 'none' : 'await', createdAt: now(), order: free ? '' : 'order_' + rnd(14), pid: free || fail ? '' : 'pay_' + rnd(14), utr: free ? '' : digits(12), alts: [], pin: digits(4), calls: [] };
-      if (paper) b.paper = await saveFile(paper, { type: 'booking', id: bid });
-      await store.put('booking', b.id, b);
-      if (!fail) await bookingMails('booked', b.id);
-      return ok({ booking: await studentView(b) });
-    }
-    if (p0 === 'bookings' && p1 === 'lookup' && method === 'POST') {
-      const b = await store.get('booking', clean(body.id, 20).toUpperCase()); const phone = normPhone(body.phone);
-      if (!b || b.reserved || !phone || b.phone !== phone) return err(404, 'No booking found for that ID and mobile number.');
-      return ok({ booking: await studentView(b) });
-    }
-    if (p0 === 'bookings' && p1 && p2) {
-      const b = await store.get('booking', String(p1).toUpperCase()); const phone = normPhone(body.phone);
-      if (!b || b.reserved || b.phone !== phone) return err(404, 'Booking not found');
-      if (p2 === 'pick' && method === 'POST') {
-        if (b.status !== 'repick' || !(b.alts || []).includes(body.slot)) return err(400, 'That slot is no longer offered.');
-        if ((await takenSet(b.mentorId, b.id)).has(body.slot) || !(await claimSlot(b.mentorId, body.slot, b.id))) { b.alts = b.alts.filter(k => k !== body.slot); await store.put('booking', b.id, b); return err(409, 'Sorry, that time was just taken. Please pick another of the offered slots.'); }
-        b.slot = body.slot; b.status = 'confirmed'; b.alts = []; await store.put('booking', b.id, b);
-        await audit(b.student, b.id + ' picked a new slot');
-        await bookingMails('confirmed', b.id);
-        return ok({ booking: await studentView(b) });
-      }
-      if (p2 === 'msgs' && method === 'POST') return ok({ messages: await msgsFor(b.id, Number(body.since) || 0), status: b.status });
-      if (p2 === 'msg' && method === 'POST') {
-        const text = maskContact(clean(body.text, 600)); if (text.length < 1) return err(400, 'Type a message first.');
-        if (['none', 'cancelled'].includes(b.status)) return err(400, 'Chat opens once the booking is confirmed.');
-        if (!(await limit('msg:' + b.id, 60, DAY))) return err(429, 'Too many messages today.');
-        await store.put('msg', b.id + ':' + now() + ':' + rnd(3), { b: b.id, from: 'student', text, at: now() });
-        return ok({ booking: await studentView(b), masked: text !== clean(body.text, 600) });
-      }
-      if (p2 === 'room' && method === 'POST') {
-        if (b.status === 'done') return err(400, 'This session is over, so the Zoom link is closed.');
-        if (b.status !== 'confirmed') return err(400, 'The session link opens once your mentor confirms the session.');
-        if (!(b.link && b.link.url)) return err(400, 'Your mentor has not added the Zoom link yet. It will appear here before the session.');
-        b.calls = (b.calls || []).concat([{ by: 'student', at: now(), via: 'zoom' }]).slice(-20); await store.put('booking', b.id, b);
-        await audit(b.student, b.id + ' opened the Zoom link');
-        return ok({ mode: 'link', url: b.link.url });
-      }
-      if (p2 === 'feedback' && method === 'POST') {
-        if (b.status !== 'done') return err(400, 'Feedback opens after the session is completed.');
-        const rating = num(body.rating, 1, 5); if (!rating || rating !== Math.round(rating)) return err(400, 'Choose a rating from 1 to 5 stars.');
-        if (txt(body.text).length > 800) return err(400, 'Keep your comment under 800 characters.');
-        const held = body.held === 'no' ? 'no' : 'yes';
-        await store.put('feedback', b.id, { bookingId: b.id, mentorId: b.mentorId, rating, text: clean(body.text, 800), held, at: now() });
-        await audit(b.student, b.id + ' left ' + rating + '-star feedback');
-        return ok({ booking: await studentView(b) });
-      }
-      return err(404, 'Not found');
-    }
-
-    // ----- research: plagiarism & AI check submissions -----
-    if (p0 === 'research' && !p1 && method === 'POST') {
-      const fe = validateForm('research', body); if (Object.keys(fe).length) return badFields(fe);
-      const phone = normPhone(body.phone); const name = clean(body.name, 80).replace(/\s+/g, ' '); const title = clean(body.title, 200);
-      if (!['check', 'remove'].includes(body.service)) return err(400, 'Choose a service.');
-      if (!body.agree) return err(400, 'Please read and accept the disclaimer and agreement.');
-      const c = checkFile(body.file, 'research paper'); if (c.error) return err(400, c.error);
-      if (!DEMO) return err(503, NO_PAY);
-      if (!(await limit('rs:' + phone, 10, DAY))) return err(429, 'Too many submissions from this number today.');
-      const bad = await checkChallenge(body); if (bad) return err(400, bad);
-      const sets = await settings(); const fee = body.service === 'remove' ? sets.removeFee : sets.checkFee;
-      const fail = !!body.simulateFail;
-      const id = await newId('research', 'rseq', 'RS-', 1000);
-      const file = await saveFile(c.file, { type: 'research', id });
-      const t = now();
-      const rec = { id, name, phone, email: clean(body.email, 120).toLowerCase(), college: clean(body.college, 120), title, ptype: clean(body.ptype, 40) || 'Research paper', service: body.service, fee, pay: fail ? 'failed' : 'paid', utr: digits(12), status: fail ? 'unpaid' : 'received', createdAt: t, dueAt: t + 2 * DAY, file, assignee: null, result: null, notes: clean(body.notes, 600) };
-      await store.put('research', id, rec);
-      if (!fail) await sendMail('research_paid', { email: rec.email, name, role: 'student' }, { r: rec, wa: sets.waGroup });
-      await audit(name, id + (fail ? ' submitted (payment failed)' : ' submitted for ' + (body.service === 'remove' ? 'check + removal help' : 'plagiarism & AI check')));
-      return ok({ submission: researchStudentView(rec) });
-    }
-    if (p0 === 'research' && (p1 === 'lookup' || p1 === 'report' || p1 === 'retry') && method === 'POST') {
-      const r = await store.get('research', clean(body.id, 20).toUpperCase()); const phone = normPhone(body.phone);
-      if (!r || r.reserved || !phone || r.phone !== phone) return err(404, 'No submission found for that ID and mobile number.');
-      if (p1 === 'lookup') return ok({ submission: researchStudentView(r) });
-      if (p1 === 'retry') { if (r.pay !== 'failed') return err(400, 'This submission is already paid.'); if (!DEMO) return err(503, NO_PAY); if (body.simulateFail) return err(402, 'Payment failed again. Please try another UPI app or card.'); r.pay = 'paid'; r.status = 'received'; r.createdAt = now(); r.dueAt = now() + 2 * DAY; await store.put('research', r.id, r); await audit(r.name, r.id + ' payment completed'); await sendMail('research_paid', { email: r.email, name: r.name, role: 'student' }, { r, wa: (await settings()).waGroup }); return ok({ submission: researchStudentView(r) }); }
-      if (!r.result || !r.result.report) return err(404, 'The report is not ready yet.');
-      const f = await loadFile(r.result.report.id); if (!f) return err(404, 'Report file missing.');
-      return ok({ file: { name: f.name, mime: f.mime, data: f.data } });
-    }
+    // Moved route files return null for paths that are not theirs.
+    const req = { method, seg, body, token, ip };
+    for (const r of [publicRoutes, studentRoutes, researchRoutes]) { const out = await r.handle(ctx, req); if (out) return out; }
 
     // ================= team & mentor logins =================
     const loginKinds = { mentor: 'mentor', team: 'staff' };

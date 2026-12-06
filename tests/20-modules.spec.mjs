@@ -136,3 +136,11 @@ test('bookings.mjs', async () => {
   await store.put('msg', 'BK-1:1', { b: 'BK-1', from: 'student', text: 'hi', at: now() });
   expect((await msgsFor('BK-1')).map(m => m.text)).toEqual(['hi']);
 });
+
+test('routes: public, student and research leave other paths alone', async () => {
+  const req = { method: 'GET', seg: ['admin', 'data'], body: {}, token: '', ip: '1.1.1.1' };
+  for (const f of ['public', 'student', 'research']) {
+    const { handle } = await import(`../functions/lib/routes/${f}.mjs`);
+    expect(await handle({}, req), f).toBeNull();
+  }
+});
