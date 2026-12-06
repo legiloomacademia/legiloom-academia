@@ -28,6 +28,17 @@ export function classify(q) {
   return 'counsel';
 }
 
+// Everything Gemini may see of a student's text. Order matters: links first (they hold digits and @), then emails, ids, numbers.
+// shortcut: names and colleges in free text are not removed; upgrade if the client wants a stricter filter or a paid tier without training use (Q20)
+export function redactForAi(q) {
+  return String(q == null ? '' : q)
+    .replace(/(?:https?:\/\/|www\.)\S+/gi, '[link]')
+    .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, '[email]')
+    .replace(/\b(?:BK|RS)-\d+\b/gi, '[id]')
+    .replace(/\+?\d[\d\s().-]{6,}\d/g, m => (m.replace(/\D/g, '').length >= 8 ? '[number]' : m))
+    .replace(/\d{8,}/g, '[number]');
+}
+
 // ---------- Gemini (server side only; the key never reaches the browser) ----------
 export function geminiClient(apiKey, model) {
   if (!apiKey) return null;
@@ -48,7 +59,7 @@ export function geminiClient(apiKey, model) {
         headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
         body: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: 'user', parts: [{ text: q }] }], generationConfig: { temperature: 0.5, maxOutputTokens: 2048, responseMimeType: 'application/json' } })
       });
-      if (!r.ok) { let msg = ''; try { const raw = await r.text(); try { msg = (JSON.parse(raw).error || {}).message || raw; } catch (e) { msg = raw; } } catch (e) {} return { status: r.status, msg: String(msg).replace(/\s+/g, ' ').slice(0, 90) || 'empty body' }; }
+      if (!r.ok) return { status: r.status };
       const j = await r.json();
       const txt = (((j.candidates || [])[0] || {}).content || {}).parts?.map(p => p.text || '').join('') || '';
       const mm = txt.match(/\{[\s\S]*\}/); if (!mm) return { status: 502 };
@@ -62,7 +73,7 @@ export function geminiClient(apiKey, model) {
     let r = { status: 0 }; const start = Date.now(); const tries = [];
     for (const m of models) {
       if (tries.length && Date.now() - start > 12000) break;
-      r = await ask(m, q); tries.push(m + ':' + (r.data ? 200 : r.status + (r.msg ? ' (' + r.msg + ')' : '')));
+      r = await ask(m, q); tries.push(m + ':' + (r.data ? 200 : r.status));
       if (r.data || ![400, 404, 429, 500, 502, 503].includes(r.status)) break;
     }
     fn.last = { tries: tries.join(' '), status: r.data ? 200 : r.status };
