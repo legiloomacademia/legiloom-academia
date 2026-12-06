@@ -1,5 +1,5 @@
 // The sample data for the demo and staging sites, and the code that loads it.
-import { DEFAULT_SETTINGS, HOURS, demoMode } from '../../public/config.mjs';
+import { DEFAULT_SETTINGS, HOURS, BLOCKING, demoMode } from '../../public/config.mjs';
 import { IST, DAY, istParts, dateKey, slotKey, slotMs, slotLabel, monthStart, weekKey } from '../../public/time.mjs';
 import { rnd, digits, maskContact } from './util.mjs';
 
@@ -102,7 +102,7 @@ const SEED_RESEARCH = [
   ['Shreya Kulkarni', '9890567342', 'Symbiosis Law School, Pune', 'Climate litigation and Article 21: a comparative study', 'Dissertation chapter', 'check', 'received', 8, null, null],
   ['Imran Shaikh', '9763890124', 'Siddharth College of Law, Mumbai', 'Bail jurisprudence after Satender Kumar Antil', 'Journal article', 'check', 'received', 51, null, null]
 ];
-export const SEED_VERSION = 8;   // bump when the sample data changes: the site reloads it once on next start
+export const SEED_VERSION = 9;   // bump when the sample data changes: the site reloads it once on next start
 
 function seedAll(now) {
   const avail = new Set(defaultAvail());
@@ -212,7 +212,13 @@ export function createSeed({ store, now, env, fileRows, compose }) {
     const rows = [];
     for (const m of MENTORS) rows.push(['mentor', m.id, Object.assign({}, m, { avail: defaultAvail(), active: true, perms: [], joined: t - 120 * DAY })]);
     for (const s of STAFF) rows.push(['staff', s.id, Object.assign({}, s, { active: true, joined: t - 60 * DAY })]);
-    for (const b of S.bookings) { rows.push(['booking', b.id, b]); if (['await', 'confirmed', 'done'].includes(b.status)) rows.push(['lock', b.mentorId + '|' + b.slot, { b: b.id }]); }
+    const slotRows = [];
+    const slotRow = (b, slot, state) => slotRows.push({ mentorId: b.mentorId, slot, bookingId: b.id, state, expiresAt: null });
+    for (const b of S.bookings) {
+      rows.push(['booking', b.id, b]);
+      if (BLOCKING.includes(b.status)) slotRow(b, b.slot, 'booked');
+      if (b.status === 'repick') (b.alts || []).forEach(k => slotRow(b, k, 'offered'));
+    }
     for (const f of S.files) rows.push(...fileRows(f));
     S.feedback.forEach(f => rows.push(['feedback', f.bookingId, f]));
     S.msgs.forEach((m, k) => rows.push(['msg', m.b + ':' + m.at + ':' + k, m]));
@@ -257,8 +263,7 @@ export function createSeed({ store, now, env, fileRows, compose }) {
     // owner logins survive a reset, so a second admin device (client and co-founder) stays signed in
     try { for (const x of await store.all('sess')) if (x && x.tok && x.role === 'owner' && x.exp > t) rows.push(['sess', x.tok, x]); } catch (e) {}
     rows.push(...seedMails(t, S, rows));
-    if (store.replaceAll) await store.replaceAll(rows);
-    else { await store.clear(); await store.putMany(rows); }
+    await store.replaceAll(rows, slotRows);
   }
   let seeding = null; // one seed at a time per server instance
   async function seedOnce() {

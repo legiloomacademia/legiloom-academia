@@ -1,12 +1,13 @@
-// In-memory store for core-level specs. Mirrors the D1 store in functions/api/[[path]].js.
-// lag: random 1-5 ms delay per operation, like D1 over the network. replaceAll: one atomic step, like a D1 batch.
+// In-memory store for core-level specs. Mirrors the D1 store in functions/lib/store.mjs.
+// lag: random 1-5 ms delay per operation, like D1 over the network. replaceAll, slotClaim and saveBooked: one atomic step each, like D1.
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-export function memoryStore({ lag = false, replaceAll = true } = {}) {
+export function memoryStore({ lag = false } = {}) {
   let data = {};
+  let slots = {};   // 'mentorId|slot' -> { mentorId, slot, bookingId, state, expiresAt }
   const wait = () => (lag ? sleep(1 + Math.random() * 4) : undefined);
   const cp = o => JSON.parse(JSON.stringify(o));
-  const s = {
+  return {
     async ping() { await wait(); },
     async all(t) { await wait(); return Object.values(data[t] || {}).map(cp); },
     async prefix(t, p) { await wait(); return Object.entries(data[t] || {}).filter(([k]) => k.startsWith(p)).map(([, v]) => cp(v)); },
@@ -17,7 +18,24 @@ export function memoryStore({ lag = false, replaceAll = true } = {}) {
     async del(t, id) { await wait(); if (data[t]) delete data[t][id]; },
     async clear() { await wait(); data = {}; },
     count(t) { return Object.keys(data[t] || {}).length; },
+    async replaceAll(rows, slotRows = []) {
+      await wait(); const next = {}; rows.forEach(r => { (next[r[0]] = next[r[0]] || {})[r[1]] = cp(r[2]); }); data = next;
+      slots = {}; slotRows.forEach(r => { slots[r.mentorId + '|' + r.slot] = { ...r, expiresAt: r.expiresAt ?? null }; });
+    },
+    async slotClaim({ mentorId, slot, bookingId, state, expiresAt, now }) {
+      await wait(); const k = mentorId + '|' + slot; const cur = slots[k];
+      if (cur && cur.bookingId !== bookingId && !(cur.state === 'held' && cur.expiresAt !== null && cur.expiresAt <= now)) return false;
+      slots[k] = { mentorId, slot, bookingId, state, expiresAt: expiresAt ?? null }; return true;
+    },
+    async saveBooked(b) {
+      await wait(); const cur = slots[b.mentorId + '|' + b.slot];
+      if (!cur || cur.bookingId !== b.id) return false;
+      cur.state = 'booked'; cur.expiresAt = null; (data.booking = data.booking || {})[b.id] = cp(b); return true;
+    },
+    async slotRelease(bookingId, exceptSlot = '') { await wait(); for (const k in slots) if (slots[k].bookingId === bookingId && slots[k].slot !== exceptSlot) delete slots[k]; },
+    async slotsTaken(mentorId, now, exceptBookingId = '') {
+      await wait();
+      return Object.values(slots).filter(r => r.mentorId === mentorId && r.bookingId !== exceptBookingId && (r.state !== 'held' || r.expiresAt > now)).map(r => r.slot);
+    },
   };
-  if (replaceAll) s.replaceAll = async rows => { await wait(); const next = {}; rows.forEach(r => { (next[r[0]] = next[r[0]] || {})[r[1]] = cp(r[2]); }); data = next; };
-  return s;
 }

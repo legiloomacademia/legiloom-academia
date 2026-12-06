@@ -105,14 +105,15 @@ for (const simulateFail of [false, true]) {
   test(`without demo mode a paid booking is refused and nothing is stored: simulateFail=${simulateFail}`, async () => {
     const { store, call } = mk({}); await store.put('mentor', 'm1', { ...asha, avail });
     expect(await call('POST', '/api/bookings', { ...(await booking(call, 'm1')), simulateFail })).toEqual(NO_PAY);
-    for (const t of ['booking', 'lock', 'meta', 'rate']) expect(store.count(t), t).toBe(0);
+    for (const t of ['booking', 'meta', 'rate']) expect(store.count(t), t).toBe(0);
+    expect(await store.slotsTaken('m1', 0)).toEqual([]);
   });
 }
 test('without demo mode a free booking still works', async () => {
   const { store, call } = mk({}); await store.put('mentor', 'm7', { ...asha, id: 'm7', cat: 'research', avail });
   const r = await call('POST', '/api/bookings', await booking(call, 'm7'));
   expect(r.status).toBe(200); expect(r.data.booking.pay).toBe('free');
-  expect(store.count('booking')).toBe(1); expect(store.count('lock')).toBe(1);
+  expect(store.count('booking')).toBe(1); expect((await store.slotsTaken('m7', 0)).length).toBe(1);
 });
 test('without demo mode a research submission is refused and nothing is stored', async () => {
   const { store, call } = mk({});

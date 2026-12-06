@@ -49,14 +49,14 @@ export function createCore(opts) {
   const { settings, settingsFor, mentors, bookings, pathsLive, newId, declinesThisMonth, msgsFor, adminView, mentorView, studentView, researchStudentView, cleanLink } = createBookings({ store, now, can });
   const { mailCtx, compose, sendMail, bookingMails, processMail, MAIL_CAP, MAIL_LABEL } = createMail({ store, now, env, settings, MAIL_TICK });
   const { ensureSeed, seedOnce } = createSeed({ store, now, env, fileRows, compose });
-  const { slotsFor, claimSlot, takenSet, altChoicesFor, isOpen } = createSlots({ store, now, bookings });
+  const { slotsFor, claimSlot, holdSlot, takenSet, altChoicesFor, isOpen } = createSlots({ store, now });
 
   const ok = data => ({ status: 200, data });
   const err = (status, error) => ({ status, data: { error } });
   const badFields = fe => ({ status: 400, data: { error: Object.values(fe)[0], fields: fe } });
 
   const ctx = { store, ai, now, DEMO, NO_PAY, ok, err, badFields, limit, audit, checkChallenge, checkFile, saveFile, loadFile, sendMail, bookingMails,
-    settings, mentors, pathsLive, newId, msgsFor, studentView, researchStudentView, slotsFor, claimSlot, takenSet, isOpen,
+    settings, mentors, pathsLive, newId, msgsFor, studentView, researchStudentView, slotsFor, claimSlot, holdSlot, takenSet, isOpen,
     env, newSession, actor, can, bookings, settingsFor, declinesThisMonth, mentorView, adminView, altChoicesFor, cleanLink, mailCtx, compose, MAIL_LABEL, MAIL_CAP, seedOnce, SHOW_OTP, ADMIN_EMAIL, ADMIN_PASSWORD };
 
   async function route(method, path, body, token, ip) {
