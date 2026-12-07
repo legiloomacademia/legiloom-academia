@@ -13,6 +13,8 @@ const SENT_EMAIL = { sent: true, message: "If this email is registered, we've se
 const SENT_PHONE = { sent: true, message: "If this phone number is registered, we've sent a code." };
 const WRONG = { status: 400, data: { error: 'Wrong code. Check and try again.' } };
 const LOCKED = { status: 429, data: { error: 'Too many wrong codes. Request a new one.' } };
+// Compare a login reply without its session token, so a failing test never prints one.
+const noToken = ({ status, data }) => ({ status, data });
 const other = code => String((Number(code) + 1) % 1e6).padStart(6, '0');
 const noCode = ({ demoCode, ...rest }) => rest;
 
@@ -118,7 +120,7 @@ test.describe('login routes', () => {
 
   test('a wrong code never reveals whether the account exists', async () => {
     for (const [kind, real] of [['mentor', 'meera.kulkarni@example.com'], ['team', 'sneha.pillai@example.com']]) {
-      const login = (email, code) => api('POST', `/api/${kind}/login`, { email, code });
+      const login = (email, code) => api('POST', `/api/${kind}/login`, { email, code }).then(noToken);
       const fake = 'nobody.' + kind + '@example.com';
       expect(await login(fake, '000000'), 'no code requested').toEqual(await login(real, '000000'));
       const code = (await api('POST', `/api/${kind}/otp`, { email: real })).data.demoCode;
@@ -136,7 +138,7 @@ test.describe('login routes', () => {
     const code = (await api('POST', '/api/mentor/otp', { email: 'meera.kulkarni@example.com' })).data.demoCode;
     const first = await api('POST', '/api/mentor/login', { email: 'meera.kulkarni@example.com', code });
     expect(first.status).toBe(200); expect(first.token).toBeTruthy();
-    expect(await api('POST', '/api/mentor/login', { email: 'meera.kulkarni@example.com', code })).toEqual({ status: 400, data: { error: 'Code expired. Request a new one.' } });
+    expect(noToken(await api('POST', '/api/mentor/login', { email: 'meera.kulkarni@example.com', code }))).toEqual({ status: 400, data: { error: 'Code expired. Request a new one.' } });
   });
 
   test('20 parallel wrong codes: at most 5 answer "Wrong code", then the right code is refused', async () => {
@@ -144,7 +146,7 @@ test.describe('login routes', () => {
     const out = await Promise.all(Array.from({ length: 20 }, () => api('POST', '/api/mentor/login', { email: 'meera.kulkarni@example.com', code: other(code) })));
     expect(out.filter(r => r.status === 400).length).toBeLessThanOrEqual(5);
     expect(out.filter(r => r.status === 429).length).toBeGreaterThanOrEqual(15);
-    expect(await api('POST', '/api/mentor/login', { email: 'meera.kulkarni@example.com', code })).toEqual(LOCKED);
+    expect(noToken(await api('POST', '/api/mentor/login', { email: 'meera.kulkarni@example.com', code }))).toEqual(LOCKED);
   });
 
   test('five fresh codes allow at most 25 wrong guesses in 15 minutes, then 429', async () => {
