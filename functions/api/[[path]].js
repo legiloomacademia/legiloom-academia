@@ -29,6 +29,10 @@ export async function onRequest({ request, env }) {
   const auth = request.headers.get('authorization') || '';
   const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
   const ip = request.headers.get('cf-connecting-ip') || '';
-  const r = await core.handle(request.method, url.pathname, body, token, ip);
-  return new Response(JSON.stringify(r.data), { status: r.status, headers: HEADERS });
+  const jar = Object.fromEntries((request.headers.get('cookie') || '').split(';').map(c => c.trim().split('=')));
+  const cookies = { admin: jar['__Host-lg_admin'] || '', mentor: jar['__Host-lg_mentor'] || '' };
+  const r = await core.handle(request.method, url.pathname, body, token, ip, cookies);
+  const headers = new Headers(HEADERS);
+  for (const c of r.cookies || []) headers.append('set-cookie', c);   // one header per cookie
+  return new Response(JSON.stringify(r.data), { status: r.status, headers });
 }

@@ -8,7 +8,7 @@ export async function handle(ctx, req) {
   const { method, seg, body, token, ip } = req;
   const p0 = seg[0], p1 = seg[1], p2 = seg[2], p3 = seg[3];
     if (p0 === 'mentor') {
-      const a = await actor(token); if (!a || a.kind !== 'mentor') return err(401, 'Please log in again.');
+      const a = await actor(token || req.cookies.mentor); if (!a || a.kind !== 'mentor') return err(401, 'Please log in again.');
       const m = a.mentor; const sets = await settings();
       const declines = async () => { const n = (await declinesThisMonth(m.id, m)).length; return { count: n, limit: sets.declineLimit, autoPause: sets.autoPause !== false, level: n === 0 ? 'none' : n < sets.declineLimit ? 'warning' : n === sets.declineLimit ? 'final' : 'over' }; };
       if (p1 === 'me' && method === 'GET') {

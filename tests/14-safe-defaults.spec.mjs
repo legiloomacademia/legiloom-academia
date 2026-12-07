@@ -1,7 +1,7 @@
 // Safe defaults: without DEMO_MODE=true the core never writes sample data and never resets.
 import { test, expect } from '@playwright/test';
 import { createCore, HOURS, DEGREES, SEMS, LANGS, PTYPES } from '../functions/lib/core.mjs';
-import { onlyDesktop, BASE, api, resetData, firstOpenSlot, student as apiStudent } from './helpers.mjs';
+import { onlyDesktop, BASE, api, resetData, firstOpenSlot, student as apiStudent, sessKey } from './helpers.mjs';
 import { memoryStore } from './memory-store.mjs';
 
 onlyDesktop(test);
@@ -19,7 +19,7 @@ test('real data survives a newer sample-data version', async () => {
   expect(store.count('booking')).toBe(1);
 });
 test('reset is refused without demo mode', async () => {
-  const store = memoryStore(); await store.put('sess', 'tok', { role: 'owner', sub: 'x', tok: 'tok', exp: Date.now() + 1e6 });
+  const store = memoryStore(); await store.put('sess', sessKey('tok'), { role: 'owner', sub: 'x', exp: Date.now() + 1e6 });
   await store.put('booking', 'BK-1', { id: 'BK-1', createdAt: 1 });
   const r = await createCore({ store, env: {} }).handle('POST', '/api/admin/reset', {}, 'tok', '1.1.1.1');
   expect(r.status).toBe(403); expect(store.count('booking')).toBe(1);

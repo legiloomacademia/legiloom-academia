@@ -4,6 +4,9 @@ import { rnd, digits, clean } from './util.mjs';
 
 const enc = new TextEncoder();
 const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+const sha = async t => hex(await crypto.subtle.digest('SHA-256', enc.encode(t)));
+// name: 'admin' (owner and team) or 'mentor'. An empty token with hours 0 clears the cookie.
+export const sessionCookie = (name, tok, hours) => `__Host-lg_${name}=${tok}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${hours * 3600}`;
 
 export function createAuth({ store, now, pepper }) {
   async function audit(who, text) { const t = now(); await store.put('audit', 'a' + t + rnd(3), { at: t, who, text }); }
@@ -38,10 +41,12 @@ export function createAuth({ store, now, pepper }) {
     await store.del('otp', okey);
     return 'ok';
   }
-  async function newSession(role, sub, hours) { const tok = rnd(32); await store.put('sess', tok, { role, sub, tok, exp: now() + hours * 3600000 }); return tok; }
+  // The row is keyed by the token's SHA-256 and never holds the token, so a database copy opens no session.
+  async function newSession(role, sub, hours) { const tok = rnd(32), id = await sha(tok); await store.put('sess', id, { id, role, sub, exp: now() + hours * 3600000 }); return tok; }
+  async function endSession(token) { if (token) await store.del('sess', await sha(token)); }
   // Who is calling? owner (full access), staff (granted features), or mentor (+ any granted features)
   async function actor(token) {
-    if (!token) return null; const s = await store.get('sess', token);
+    if (!token) return null; const s = await store.get('sess', await sha(token));
     if (!s || s.exp < now()) return null;
     if (s.role === 'admin' || s.role === 'owner') return { kind: 'owner', id: 'owner', name: 'Admin', owner: true, perms: PERM_IDS.slice() };
     if (s.role === 'staff') { const st = await store.get('staff', s.sub); if (!st || !st.active) return null; return { kind: 'staff', id: st.id, name: st.name, perms: (st.perms || []).filter(p => PERM_IDS.includes(p)) }; }
@@ -57,5 +62,5 @@ export function createAuth({ store, now, pepper }) {
     if (String(body.chalAns || '').trim() !== String(c.a)) return 'The verification answer is wrong. Please try the new question.';
     return null;
   }
-  return { limit, take, issueCode, checkCode, newSession, actor, can, audit, checkChallenge };
+  return { limit, take, issueCode, checkCode, newSession, endSession, actor, can, audit, checkChallenge };
 }
