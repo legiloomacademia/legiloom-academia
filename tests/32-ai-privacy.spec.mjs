@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import * as aiMod from '../functions/lib/ai.mjs';
 import { createCore } from '../functions/lib/core.mjs';
 import { memoryStore } from './memory-store.mjs';
-import { onlyDesktop } from './helpers.mjs';
+import { onlyDesktop, cookieToken } from './helpers.mjs';
 
 onlyDesktop(test);
 
@@ -24,7 +24,7 @@ async function withFetch(reply, fn) {
 }
 const mkCore = (env = {}, store = memoryStore()) => {
   const core = createCore({ store, env, ai: aiMod.geminiClient(KEY) });
-  return { store, call: (m, p, b, t = '') => core.handle(m, p, b || {}, t, '1.1.1.1') };
+  return { store, call: (m, p, b, t = '') => core.handle(m, p, b || {}, '1.1.1.1', { admin: t, mentor: t }) };
 };
 
 test('the one request to Gemini carries only the redacted question', async () => {
@@ -60,10 +60,10 @@ test('no booking, login or token detail ever reaches Gemini, and the prompt neve
   await store.put('booking', bk.id, bk);
   await withFetch(() => ({ status: 200, body: GOOD }), async calls => {
     const { call } = mkCore({ DEMO_MODE: 'true' }, store);
-    const admin = (await call('POST', '/api/admin/login', { email: 'admin@demo.in', password: 'Demo@2026' })).data.token;
+    const admin = cookieToken(await call('POST', '/api/admin/login', { email: 'admin@demo.in', password: 'Demo@2026' }));
     expect(admin).toBeTruthy();
     const mo = await call('POST', '/api/mentor/otp', { phone: '9811100001' });
-    const mentor = mo.data.demoCode ? (await call('POST', '/api/mentor/login', { phone: '9811100001', code: mo.data.demoCode })).data.token : 'mentor-token';
+    const mentor = mo.data.demoCode ? cookieToken(await call('POST', '/api/mentor/login', { phone: '9811100001', code: mo.data.demoCode })) : 'mentor-token';
     for (const t of [admin, mentor, bk.token, '']) await call('POST', '/api/guide', { q: 'How do I prepare for CLAT in my third year?' }, t);
     expect(calls.length).toBeGreaterThanOrEqual(4);
     const secrets = [bk.student, bk.email, bk.phone, bk.college, bk.id, bk.token, bk.slot, admin, mentor].filter(Boolean);

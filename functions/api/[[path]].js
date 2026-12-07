@@ -26,12 +26,11 @@ export async function onRequest({ request, env }) {
   let body = {};
   if (request.method === 'GET') url.searchParams.forEach((v, k) => { body[k] = v; });
   else { try { body = await request.json(); } catch (e) { body = {}; } }
-  const auth = request.headers.get('authorization') || '';
-  const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
   const ip = request.headers.get('cf-connecting-ip') || '';
   const jar = Object.fromEntries((request.headers.get('cookie') || '').split(';').map(c => c.trim().split('=')));
   const cookies = { admin: jar['__Host-lg_admin'] || '', mentor: jar['__Host-lg_mentor'] || '' };
-  const r = await core.handle(request.method, url.pathname, body, token, ip, cookies);
+  // Sessions travel only in these HttpOnly cookies; an Authorization header is ignored.
+  const r = await core.handle(request.method, url.pathname, body, ip, cookies);
   const headers = new Headers(HEADERS);
   for (const c of r.cookies || []) headers.append('set-cookie', c);   // one header per cookie
   return new Response(JSON.stringify(r.data), { status: r.status, headers });

@@ -8,7 +8,7 @@ import { validateForm, normPhone } from '../../../public/validate.mjs';
 
 export async function handle(ctx, req) {
   const { store, ai, now, ok, err, badFields, limit, checkChallenge, settings, mentors, pathsLive, slotsFor } = ctx;
-  const { method, seg, body, token, ip } = req;
+  const { method, seg, body, ip } = req;
   const p0 = seg[0], p1 = seg[1], p2 = seg[2], p3 = seg[3];
     if (p0 === 'mentors' && method === 'GET') {
       const ms = await mentors(); const sets = await settings();

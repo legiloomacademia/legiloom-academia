@@ -138,7 +138,7 @@ test('bookings.mjs', async () => {
 });
 
 test('routes: public, student and research leave other paths alone', async () => {
-  const req = { method: 'GET', seg: ['admin', 'data'], body: {}, token: '', ip: '1.1.1.1' };
+  const req = { method: 'GET', seg: ['admin', 'data'], body: {}, ip: '1.1.1.1', cookies: {} };
   for (const f of ['public', 'student', 'research']) {
     const { handle } = await import(`../functions/lib/routes/${f}.mjs`);
     expect(await handle({}, req), f).toBeNull();
@@ -146,7 +146,7 @@ test('routes: public, student and research leave other paths alone', async () =>
 });
 
 test('routes: login, mentor and admin leave other paths alone; core stays small', async () => {
-  const req = { method: 'GET', seg: ['mentors'], body: {}, token: '', ip: '1.1.1.1' };
+  const req = { method: 'GET', seg: ['mentors'], body: {}, ip: '1.1.1.1', cookies: {} };
   for (const f of ['login', 'mentor', 'admin']) {
     const { handle } = await import(`../functions/lib/routes/${f}.mjs`);
     expect(await handle({}, req), f).toBeNull();

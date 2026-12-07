@@ -1,6 +1,6 @@
 // Keyboard use and motion: skip link, dialogs, focus, pointer cursor, hero animation.
 import { test } from '@playwright/test';
-import { check as T, adminToken, watchErrors } from './helpers.mjs';
+import { check as T, adminToken, watchErrors, signIn } from './helpers.mjs';
 
 test.describe('desktop', () => {
   test.skip(({ isMobile }) => isMobile, 'Desktop checks');
@@ -8,7 +8,7 @@ test.describe('desktop', () => {
   test('keyboard and motion on desktop', async ({ page }) => {
     const errs = watchErrors(page);
     const at = await adminToken();
-    await page.addInitScript(a => localStorage.setItem('mb_atoken', a), at);
+    await signIn(page.context(), { admin: at });
     await page.goto('/'); await page.waitForSelector('.hc-photo');
     // the hero intro (photo, bubble, chips) plays once, in about 1.5 seconds
     const runningAtStart = await page.evaluate(() => document.getAnimations().filter(a => a.playState === 'running').length);
@@ -44,7 +44,7 @@ test.describe('phone', () => {
   test('keyboard on phone admin cards', async ({ page }) => {
     const errs = watchErrors(page);
     const at = await adminToken();
-    await page.addInitScript(a => localStorage.setItem('mb_atoken', a), at);
+    await signIn(page.context(), { admin: at });
     await page.goto('/#/admin'); await page.waitForSelector('.m-card .m-open');
     await page.focus('.m-card .m-open'); await page.keyboard.press('Enter'); await page.waitForTimeout(600);
     T('booking card opens from the keyboard', await page.isVisible('.sheet'));

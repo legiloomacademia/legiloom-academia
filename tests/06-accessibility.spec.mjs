@@ -2,14 +2,14 @@
 // Runs in both projects (desktop and phone).
 import { test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { api, check, resetData, mentorToken, firstOpenSlot, student} from './helpers.mjs';
+import { api, check, resetData, mentorToken, firstOpenSlot, student, signIn } from './helpers.mjs';
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
 
 test('no accessibility violations on any screen', async ({ page, isMobile }) => {
   const at = await resetData();
   const mt = await mentorToken('9876543210');
-  await page.addInitScript(([a, m]) => { localStorage.setItem('mb_atoken', a); localStorage.setItem('mb_mtoken', m); localStorage.setItem('mb_mname', 'Adv. Meera Kulkarni'); }, [at, mt]);
+  await signIn(page.context(), { admin: at, mentor: mt });
 
   const scan = async (name) => {
     await page.waitForTimeout(900);

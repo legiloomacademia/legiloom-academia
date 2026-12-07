@@ -5,7 +5,7 @@ import { validateForm, normPhone } from '../../../public/validate.mjs';
 
 export async function handle(ctx, req) {
   const { store, now, DEMO, NO_PAY, ok, err, badFields, limit, audit, checkChallenge, checkFile, saveFile, loadFile, settings, newId, sendMail, researchStudentView } = ctx;
-  const { method, seg, body, token, ip } = req;
+  const { method, seg, body, ip } = req;
   const p0 = seg[0], p1 = seg[1], p2 = seg[2], p3 = seg[3];
     if (p0 === 'research' && !p1 && method === 'POST') {
       const fe = validateForm('research', body); if (Object.keys(fe).length) return badFields(fe);

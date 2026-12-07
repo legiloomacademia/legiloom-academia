@@ -81,7 +81,7 @@ test('backend rules: paths, research desk, team access, mentors, declines, chat,
     const sid = r.data.id;
     r = await h('POST', '/api/team/otp', { email: 'qa.team@example.com' });
     T('team login code request gets the uniform reply, no address', r.status === 200 && r.data.message === "If this email is registered, we've sent a code." && !('to' in r.data), r.status);
-    const tt = (await h('POST', '/api/team/login', { email: 'qa.team@example.com', code: r.data.demoCode })).data.token;
+    const tt = (await h('POST', '/api/team/login', { email: 'qa.team@example.com', code: r.data.demoCode })).token;
     d = (await h('GET', '/api/admin/data', null, tt)).data;
     T('team member sees only research', d.research && !d.bookings && !d.payouts && !d.mentorsFull && !d.staff && d.me.perms.join() === 'research', Object.keys(d));
     T('team member sees only research fees, not payout rate or decline rules', d.settings.checkFee > 0 && d.settings.removeFee > 0 && !('basePrice' in d.settings) && !('sessionFee' in d.settings) && !('declineLimit' in d.settings), d.settings);

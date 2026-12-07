@@ -7,7 +7,7 @@ import { validateForm, normPhone, txt } from '../../../public/validate.mjs';
 export async function handle(ctx, req) {
   const { store, now, DEMO, NO_PAY, ok, err, badFields, limit, audit, checkFile, saveFile, newId, msgsFor, studentView, isOpen, holdSlot, bookingMails } = ctx;
   const TAKEN = 'That slot was just taken or is less than 24 hours away. Please pick another.';
-  const { method, seg, body, token, ip } = req;
+  const { method, seg, body, ip } = req;
   const p0 = seg[0], p1 = seg[1], p2 = seg[2], p3 = seg[3];
     if (p0 === 'bookings' && !p1 && method === 'POST') {
       const m = await store.get('mentor', body.mentorId); if (!m || m.active === false) return err(400, 'Pick a mentor');

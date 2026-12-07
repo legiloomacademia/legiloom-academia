@@ -1,7 +1,7 @@
 // Branding: Legiloom Academia name, tagline and logo on every screen; the old name never appears.
 // Runs in both projects (desktop and phone).
 import { test } from '@playwright/test';
-import { check, adminToken, mentorToken, watchErrors } from './helpers.mjs';
+import { check, adminToken, mentorToken, watchErrors, signIn } from './helpers.mjs';
 
 const NAME = 'Legiloom Academia';
 const TAGLINE = 'Every aspiration deserves a direction';
@@ -9,7 +9,7 @@ const TAGLINE = 'Every aspiration deserves a direction';
 test('name, tagline and logo everywhere; no old name', async ({ page, request, isMobile }) => {
   const errs = watchErrors(page);
   const at = await adminToken(); const mt = await mentorToken('9876543210');
-  await page.addInitScript(([a, m]) => { localStorage.setItem('mb_atoken', a); localStorage.setItem('mb_mtoken', m); localStorage.setItem('mb_mname', 'Adv. Meera Kulkarni'); }, [at, mt]);
+  await signIn(page.context(), { admin: at, mentor: mt });
 
   const logosLoaded = () => page.evaluate(() => [...document.querySelectorAll('img.brand-logo')].filter(i => i.offsetParent).map(i => ({ src: i.getAttribute('src'), ok: i.complete && i.naturalWidth > 0, w: i.width, h: i.height })));
   const noOldName = async (where) => check(`${where}: old name never shown`, !/nyay\s?path/i.test(await page.evaluate(() => document.body.innerText + document.title)));
