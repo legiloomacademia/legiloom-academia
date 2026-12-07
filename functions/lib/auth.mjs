@@ -42,7 +42,18 @@ export function createAuth({ store, now, pepper }) {
     return 'ok';
   }
   // The row is keyed by the token's SHA-256 and never holds the token, so a database copy opens no session.
-  async function newSession(role, sub, hours) { const tok = rnd(32), id = await sha(tok); await store.put('sess', id, { id, role, sub, exp: now() + hours * 3600000 }); return tok; }
+  // An owner login keeps two devices: the oldest unexpired owner rows beyond that are closed. Team and mentor sessions are not capped.
+  // shortcut: two owner logins at the same moment can both skip the trim and leave three rows; the next login trims them (owner logins are 8 per 15 minutes).
+  async function newSession(role, sub, hours) {
+    const tok = rnd(32), id = await sha(tok), t = now();
+    await store.put('sess', id, { id, role, sub, at: t, exp: t + hours * 3600000 });
+    if (role === 'owner') {
+      // the new row always stays; rows from before "at" count as oldest
+      const others = (await store.all('sess')).filter(s => s.id && s.id !== id && s.role === 'owner' && s.exp > t).sort((a, b) => (a.at || 0) - (b.at || 0));
+      for (const s of others.slice(0, -1)) { await store.del('sess', s.id); await audit('admin', 'oldest admin session closed (2-device limit)'); }
+    }
+    return tok;
+  }
   async function endSession(token) { if (token) await store.del('sess', await sha(token)); }
   // Who is calling? owner (full access), staff (granted features), or mentor (+ any granted features)
   async function actor(token) {
