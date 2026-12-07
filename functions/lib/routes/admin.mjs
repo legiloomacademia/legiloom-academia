@@ -9,12 +9,12 @@ import { defaultAvail } from '../seed.mjs';
 const DEMAND_BASE = { corporate: { count: 15, price: '₹299' } };
 
 export async function handle(ctx, req) {
-  const { store, env, now, ok, err, limit, audit, sendMail, bookingMails, newSession, actor, can, settings, settingsFor, mentors, bookings, pathsLive, adminView, altChoicesFor, holdSlot, offerSlots, mailCtx, compose, MAIL_LABEL, MAIL_CAP, seedOnce, loadFile, checkFile, saveFile, SHOW_OTP, ADMIN_EMAIL, ADMIN_PASSWORD } = ctx;
+  const { store, env, now, ok, err, take, audit, sendMail, bookingMails, newSession, actor, can, settings, settingsFor, mentors, bookings, pathsLive, adminView, altChoicesFor, holdSlot, offerSlots, mailCtx, compose, MAIL_LABEL, MAIL_CAP, seedOnce, loadFile, checkFile, saveFile, SHOW_OTP, ADMIN_EMAIL, ADMIN_PASSWORD } = ctx;
   const { method, seg, body, token, ip } = req;
   const p0 = seg[0], p1 = seg[1], p2 = seg[2], p3 = seg[3];
     if (p0 === 'admin' && p1 === 'login' && method === 'POST') {
       if (!ADMIN_EMAIL || !ADMIN_PASSWORD) return err(503, 'Admin login is not set up yet.');
-      if (!(await limit('alogin:' + (ip || 'x'), 8, 900000))) return err(429, 'Too many attempts. Wait 15 minutes.');
+      if (!(await take('alogin:' + (ip || 'x'), 8, 900000))) return err(429, 'Too many attempts. Wait 15 minutes.');
       if (String(body.email || '').trim().toLowerCase() !== ADMIN_EMAIL || String(body.password || '') !== ADMIN_PASSWORD) return err(401, 'Wrong email or password.');
       await audit('admin', 'logged in');
       return ok({ token: await newSession('owner', ADMIN_EMAIL, 12) });

@@ -1,12 +1,42 @@
-// Sessions, who is calling, what they may do, the audit log, rate limits and the bot challenge.
+// Sessions, who is calling, what they may do, the audit log, rate limits, login codes and the bot challenge.
 import { PERM_IDS } from '../../public/config.mjs';
-import { rnd, clean } from './util.mjs';
+import { rnd, digits, clean } from './util.mjs';
 
-export function createAuth({ store, now }) {
+const enc = new TextEncoder();
+const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+
+export function createAuth({ store, now, pepper }) {
   async function audit(who, text) { const t = now(); await store.put('audit', 'a' + t + rnd(3), { at: t, who, text }); }
   async function limit(key, max, windowMs) {
     const t = now(); const id = key + ':' + Math.floor(t / windowMs);
     const r = (await store.get('rate', id)) || { n: 0 }; r.n++; await store.put('rate', id, r); return r.n <= max;
+  }
+  // Like limit(), but parallel calls cannot share a count: each call must win one of max insert-only rows.
+  // shortcut: rate, otptry and otpused rows are never deleted; clean them up with the rate table (Task 17 audit #6).
+  async function take(key, max, windowMs) {
+    const w = key + ':' + Math.floor(now() / windowMs);
+    for (let n = 1; n <= max; n++) if (await store.add('rate', w + ':' + n, { at: now() })) return true;
+    return false;
+  }
+  const hmacKey = () => crypto.subtle.importKey('raw', enc.encode(pepper), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
+  const codeMsg = (okey, nonce, code) => enc.encode(okey + ':' + nonce + ':' + code);
+  // The stored row holds only an HMAC of the code; the code itself exists only in the email (and the demo reply).
+  async function issueCode(okey) {
+    const code = digits(6), nonce = rnd(24);
+    const hash = hex(await crypto.subtle.sign('HMAC', await hmacKey(), codeMsg(okey, nonce, code)));
+    await store.put('otp', okey, { nonce, hash, exp: now() + 600000 });
+    return code;
+  }
+  async function checkCode(okey, code) {
+    const o = await store.get('otp', okey);
+    if (!o || !o.hash || o.exp < now()) return 'expired';   // !o.hash: a row from before hashing
+    let n = 1; while (n <= 5 && !(await store.add('otptry', o.nonce + ':' + n, { at: now() }))) n++;   // every guess, right or wrong, uses one of 5
+    if (n > 5) return 'locked';
+    const sig = Uint8Array.from(o.hash.match(/../g), h => parseInt(h, 16));
+    if (!(await crypto.subtle.verify('HMAC', await hmacKey(), sig, codeMsg(okey, o.nonce, code)))) return 'wrong';
+    if (!(await store.add('otpused', o.nonce, { at: now() }))) return 'expired';   // the same right code sent twice at once: one wins
+    await store.del('otp', okey);
+    return 'ok';
   }
   async function newSession(role, sub, hours) { const tok = rnd(32); await store.put('sess', tok, { role, sub, tok, exp: now() + hours * 3600000 }); return tok; }
   // Who is calling? owner (full access), staff (granted features), or mentor (+ any granted features)
@@ -27,5 +57,5 @@ export function createAuth({ store, now }) {
     if (String(body.chalAns || '').trim() !== String(c.a)) return 'The verification answer is wrong. Please try the new question.';
     return null;
   }
-  return { limit, newSession, actor, can, audit, checkChallenge };
+  return { limit, take, issueCode, checkCode, newSession, actor, can, audit, checkChallenge };
 }

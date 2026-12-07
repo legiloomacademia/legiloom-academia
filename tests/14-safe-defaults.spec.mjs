@@ -46,7 +46,7 @@ test('without demo mode the admin hint and demo accounts show nothing', async ()
   expect((await call('GET', '/api/team/demo-accounts')).data).toEqual({ show: false, accounts: [] });
 });
 test('without demo mode a mentor code is never returned', async () => {
-  const { store, call } = mk({}); await store.put('mentor', 'm1', asha);
+  const { store, call } = mk({ SESSION_PEPPER: 'test-only' }); await store.put('mentor', 'm1', asha);
   const r = await call('POST', '/api/mentor/otp', { email: 'asha@example.com' });
   expect(r.status).toBe(200); expect(r.data.demoCode).toBeUndefined();
 });

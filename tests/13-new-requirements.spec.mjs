@@ -37,8 +37,12 @@ test.describe('desktop', () => {
 
     // mentor logs in by email, accepts, adds the link
     const o = (await api('POST', '/api/mentor/otp', { email: 'meera.kulkarni@example.com' })).data;
-    check('login code is emailed (masked address shown)', o.sent && o.to === 'm•••@example.com' && /^\d{6}$/.test(o.demoCode), o);
-    check('unknown email cannot get a code', (await api('POST', '/api/mentor/otp', { email: 'nobody@example.com' })).status === 404);
+    const SENT = "If this email is registered, we've sent a code.";
+    check('login code is emailed (uniform message, no address)', o.sent && o.message === SENT && !('to' in o) && /^\d{6}$/.test(o.demoCode), o.message);
+    const nobody = await api('POST', '/api/mentor/otp', { email: 'nobody@example.com' });
+    check('unknown email gets the same reply and no code', nobody.status === 200 && nobody.data.message === SENT && !('demoCode' in nobody.data), nobody.status);
+    const nl = await api('POST', '/api/mentor/login', { email: 'nobody@example.com', code: '123456' });
+    check('login with the unknown email fails with the generic wrong-code reply', nl.status === 400 && nl.data.error === 'Wrong code. Check and try again.', nl.data);
     const mt = (await api('POST', '/api/mentor/login', { email: 'meera.kulkarni@example.com', code: o.demoCode })).data.token;
     check('mentor logs in with email + code', !!mt);
     const code = (await mails(own)).find(m => m.kind === 'login_code' && m.to === 'meera.kulkarni@example.com');
