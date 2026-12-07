@@ -18,6 +18,7 @@ export function memoryStore({ lag = false } = {}) {
     async del(t, id) { await wait(); if (data[t]) delete data[t][id]; },
     async clear() { await wait(); data = {}; },
     count(t) { return Object.keys(data[t] || {}).length; },
+    dump() { return JSON.stringify(data); },
     async replaceAll(rows, slotRows = []) {
       await wait(); const next = {}; rows.forEach(r => { (next[r[0]] = next[r[0]] || {})[r[1]] = cp(r[2]); }); data = next;
       slots = {}; slotRows.forEach(r => { slots[r.mentorId + '|' + r.slot] = { ...r, expiresAt: r.expiresAt ?? null }; });

@@ -1,6 +1,8 @@
 // Cloudflare Pages Function: every /api/* request lands here.
 // Needs a D1 binding named DB. Optional secrets: GEMINI_API_KEY, GEMINI_MODEL,
-// ADMIN_EMAIL, ADMIN_PASSWORD, DEMO_SHOW_OTP ("false" hides demo codes), SITE_URL, MAIL_DAILY_CAP.
+// ADMIN_EMAIL, ADMIN_PASSWORD, DEMO_SHOW_OTP ("false" hides demo codes), SITE_URL, MAIL_DAILY_CAP,
+// OTP_IP_LIMIT (login-code requests per IP per 15 minutes, default 20).
+// Required outside demo mode: SESSION_PEPPER (a secret; login codes are hashed with it). Without it, mentor and team logins answer 503.
 import { d1Store } from '../lib/store.mjs';
 import { createCore, DOWN, isHealth } from '../lib/core.mjs';
 import { geminiClient } from '../lib/ai.mjs';

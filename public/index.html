@@ -900,7 +900,7 @@ body.noscroll{overflow:hidden}
       </label>
       <label class="fld">Email<input type="email" v-model="mEmail" autocomplete="email" placeholder="you@example.com" data-t="m-email"></label>
       <template v-if="mOtpSent">
-        <div v-if="mDemoCode" class="hint">Code emailed to {{ mSentTo }}. Demo code: <b class="mono" style="font-size:16px;">{{ mDemoCode }}</b><br>On launch the code arrives only by email and is not shown here.</div>
+        <div class="hint"><span data-t="m-sent">{{ mSentMsg }}</span><template v-if="mDemoCode"> Demo code: <b class="mono" style="font-size:16px;">{{ mDemoCode }}</b><br>On launch the code arrives only by email and is not shown here.</template></div>
         <label class="fld">6-digit code<input type="text" v-model="mCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></label>
         <button type="button" class="btn" @click="mLogin">Verify &amp; log in</button>
         <button type="button" class="btn-ghost" @click="mOtpSent=false;mCode=''">Use a different email</button>
@@ -1073,7 +1073,7 @@ body.noscroll{overflow:hidden}
         <label v-if="tAccounts.length" class="fld">Demo: log in as<select v-model="tEmail" data-t="t-demo"><option value="">Choose a team member…</option><option v-for="a in tAccounts" :value="a.email">{{ a.name }} ({{ a.email }})</option></select></label>
         <label class="fld">Email<input type="email" v-model="tEmail" autocomplete="email" placeholder="you@example.com" data-t="t-email"></label>
         <template v-if="tOtpSent">
-          <div v-if="tDemoCode" class="hint">Code emailed to {{ tSentTo }}. Demo code: <b class="mono" style="font-size:16px;">{{ tDemoCode }}</b></div>
+          <div class="hint"><span data-t="t-sent">{{ tSentMsg }}</span><template v-if="tDemoCode"> Demo code: <b class="mono" style="font-size:16px;">{{ tDemoCode }}</b></template></div>
           <label class="fld">6-digit code<input type="text" v-model="tCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></label>
           <button type="button" class="btn" @click="tLogin">Verify &amp; log in</button>
         </template>
@@ -1641,12 +1641,12 @@ const app = Vue.createApp({
       howSteps: [['Ask or pick a path', 'Type your doubt for the AI guide, or go straight to a career path.'], ['Book in two minutes', 'Choose a 10 or 20 minute session and pay only the mentor\'s fee shown. Research guidance is free.'], ['Talk privately', 'Chat and video-call on Legiloom Academia. Neither you nor your mentor sees the other\'s number.'], ['Grow with feedback', 'Rate your session so we keep quality high.']],
       maxMB: 4,
       // mentor
-      mtoken: ls.get('mb_mtoken'), mName: ls.get('mb_mname'), menuOpen: false, mEmail: '', mSentTo: '', mFees: null, mLinkDraft: {}, mSeen: (() => { try { return JSON.parse(ls.get('mb_seen') || '{}') || {}; } catch (e) { return {}; } })(), _polling: false, mCode: '', mOtpSent: false, mDemoCode: '', mErr: '', mAccounts: [],
+      mtoken: ls.get('mb_mtoken'), mName: ls.get('mb_mname'), menuOpen: false, mEmail: '', mSentMsg: '', mFees: null, mLinkDraft: {}, mSeen: (() => { try { return JSON.parse(ls.get('mb_seen') || '{}') || {}; } catch (e) { return {}; } })(), _polling: false, mCode: '', mOtpSent: false, mDemoCode: '', mErr: '', mAccounts: [],
       mLoaded: false, mBookings: [], mAvail: [], mAltChoices: [], mSel: null, mDeclining: false, mPicked: [], mTab: 'req', mDeclines: null, mPerms: [], mChat: '', mReview: '',
       hours: HOURS, dows: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
       // admin
       atoken: ls.get('mb_atoken'), aMode: 'owner', aEmail: '', aPass: '', aErr: '', aHint: { show: false },
-      tEmail: '', tSentTo: '', tCode: '', tOtpSent: false, tDemoCode: '', tAccounts: [], feeEdit: {}, mailFilter: 'all', mailQ: '',
+      tEmail: '', tSentMsg: '', tCode: '', tOtpSent: false, tDemoCode: '', tAccounts: [], feeEdit: {}, mailFilter: 'all', mailQ: '',
       A: {}, aLoaded: false, aTab: 'bookings', aFilter: 'all', aSel: null, reassignTo: 'm2', txQ: '', proof: '', verified: false, resetArmed: false, vMentor: false, vStudent: false,
       rsFilter: 'open', modal: null, rf: { assign: '', plag: null, ai: null, summary: '', report: null, proof: '' },
       mf: {}, tf: {}, permEdit: [], payRef: {}, wkIdx: 1, setf: {}
@@ -1987,7 +1987,7 @@ const app = Vue.createApp({
     async loadAccounts() { try { const r = await api('GET', '/api/mentor/demo-accounts'); this.mAccounts = r.accounts; } catch (e) {} },
     async mSendOtp() {
       this.mErr = '';
-      try { const r = await api('POST', '/api/mentor/otp', { email: this.mEmail.trim() }, null, PAGE); this.mOtpSent = true; this.mDemoCode = r.demoCode || ''; this.mSentTo = r.to || ''; this.mCode = ''; this.flash('Code sent to ' + (r.to || 'your email')); }
+      try { const r = await api('POST', '/api/mentor/otp', { email: this.mEmail.trim() }, null, PAGE); this.mOtpSent = true; this.mDemoCode = r.demoCode || ''; this.mSentMsg = r.message || ''; this.mCode = ''; }
       catch (e) { this.mErr = e.message; }
     },
     async mLogin() {
@@ -2038,7 +2038,7 @@ const app = Vue.createApp({
       catch (e) { this.aErr = e.message; }
     },
     async loadTeamAccounts() { try { const r = await api('GET', '/api/team/demo-accounts'); this.tAccounts = r.accounts; } catch (e) {} },
-    async tSendOtp() { this.aErr = ''; try { const r = await api('POST', '/api/team/otp', { email: this.tEmail.trim() }, null, PAGE); this.tOtpSent = true; this.tDemoCode = r.demoCode || ''; this.tSentTo = r.to || ''; this.tCode = ''; } catch (e) { this.aErr = e.message; } },
+    async tSendOtp() { this.aErr = ''; try { const r = await api('POST', '/api/team/otp', { email: this.tEmail.trim() }, null, PAGE); this.tOtpSent = true; this.tDemoCode = r.demoCode || ''; this.tSentMsg = r.message || ''; this.tCode = ''; } catch (e) { this.aErr = e.message; } },
     async tLogin() { this.aErr = ''; try { const r = await api('POST', '/api/team/login', { email: this.tEmail.trim(), code: this.tCode }, null, PAGE); this.atoken = r.token; ls.set('mb_atoken', r.token); this.tOtpSent = false; this.tDemoCode = ''; this.loadAdmin(false, true); } catch (e) { this.aErr = e.message; } },
     aLogout(msg) { this.atoken = ''; this.aLoaded = false; this.A = {}; this.modal = null; ls.set('mb_atoken', ''); if (typeof msg === 'string') this.aErr = msg; this.onScreen(); },
     // quiet and page as in loadMentor.

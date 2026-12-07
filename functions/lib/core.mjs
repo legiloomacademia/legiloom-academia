@@ -41,11 +41,13 @@ export function createCore(opts) {
   const ADMIN_EMAIL = (env.ADMIN_EMAIL || (DEMO ? 'admin@demo.in' : '')).toLowerCase();
   const ADMIN_PASSWORD = env.ADMIN_PASSWORD || (DEMO ? 'Demo@2026' : '');
   const SHOW_OTP = DEMO && String(env.DEMO_SHOW_OTP || 'true') !== 'false';
+  // Login codes are hashed with this secret. Without it, outside demo mode, mentor and team logins answer 503.
+  const PEPPER = env.SESSION_PEPPER || (DEMO ? 'demo-pepper' : '');
   // There is no payment gateway yet, so only demo mode may pretend a payment happened.
   const NO_PAY = 'Payments are not open yet. Please check back soon.';
 
   const { fileRows, checkFile, saveFile, loadFile } = createFiles({ store, now, env });
-  const { limit, newSession, actor, can, audit, checkChallenge } = createAuth({ store, now });
+  const { limit, take, issueCode, checkCode, newSession, actor, can, audit, checkChallenge } = createAuth({ store, now, pepper: PEPPER });
   const { settings, settingsFor, mentors, bookings, pathsLive, newId, declinesThisMonth, msgsFor, adminView, mentorView, studentView, researchStudentView, cleanLink } = createBookings({ store, now, can });
   const { mailCtx, compose, sendMail, bookingMails, processMail, MAIL_CAP, MAIL_LABEL } = createMail({ store, now, env, settings, MAIL_TICK });
   const { ensureSeed, seedOnce } = createSeed({ store, now, env, fileRows, compose });
@@ -55,7 +57,7 @@ export function createCore(opts) {
   const err = (status, error) => ({ status, data: { error } });
   const badFields = fe => ({ status: 400, data: { error: Object.values(fe)[0], fields: fe } });
 
-  const ctx = { store, ai, now, DEMO, NO_PAY, ok, err, badFields, limit, audit, checkChallenge, checkFile, saveFile, loadFile, sendMail, bookingMails,
+  const ctx = { store, ai, now, DEMO, NO_PAY, ok, err, badFields, limit, take, issueCode, checkCode, PEPPER, audit, checkChallenge, checkFile, saveFile, loadFile, sendMail, bookingMails,
     settings, mentors, pathsLive, newId, msgsFor, studentView, researchStudentView, slotsFor, claimSlot, holdSlot, offerSlots, takenSet, isOpen,
     env, newSession, actor, can, bookings, settingsFor, declinesThisMonth, mentorView, adminView, altChoicesFor, cleanLink, mailCtx, compose, MAIL_LABEL, MAIL_CAP, seedOnce, SHOW_OTP, ADMIN_EMAIL, ADMIN_PASSWORD };
 
