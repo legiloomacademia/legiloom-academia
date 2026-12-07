@@ -22,7 +22,10 @@ export function createMail({ store, now, env, settings, MAIL_TICK }) {
   // Builds the subject and text of one email. `c` comes from mailCtx (bookings) or is passed directly.
   function compose(kind, c) {
     const b = c.b || {}, m = c.m || {}; const help = c.wa ? '\n\nQuestions or a payment problem? Join our WhatsApp help group: ' + c.wa : '';
-    const track = '\n\nTrack your booking any time: ' + SITE + '/#track (booking ID ' + b.id + ' + your mobile number).';
+    // shortcut: the outbox only records mail, so the token is always masked here. When a mail provider sends the
+    // booking email (Phase 2), pass the token to the sender only and keep this masked copy in the outbox.
+    const link = id => SITE + '/#track?id=' + id + '&t=••••••';
+    const track = '\n\nTrack your booking any time: ' + link(b.id);
     const T = {
       student_paid: [b.pay === 'free' ? 'Request received: ' + b.id + ' with ' + m.name : 'Payment received: ' + b.id + ' with ' + m.name,
         'Hi ' + first(b.student) + ',\n\n' + (b.pay === 'free' ? 'Your free ' + c.dur + ' session request' : 'We have received your payment of ' + c.fee + ' for a ' + c.dur + ' session') + ' with ' + m.name + ' on ' + c.when + '.\n\nYour mentor will reply within ' + REPLY_HOURS + ' hours. As soon as they confirm and add the meeting link, we will email it to you.' + track + help],
@@ -42,8 +45,8 @@ export function createMail({ store, now, env, settings, MAIL_TICK }) {
       mentor_today: ['Today: session with ' + b.student + ' at ' + timeOnly(b.slot),
         'Hi ' + first(m.name) + ',\n\nYou have a ' + c.dur + ' session today with ' + b.student + ' at ' + c.when + '.\n\n' + (b.link ? 'Meeting link: ' + b.link.url : 'You have not added the meeting link yet. Please add it on your portal now so the student can join.') + '\n\n' + SITE + '/#/mentor'],
       login_code: ['Your Legiloom Academia login code', 'Hi ' + first(c.name) + ',\n\nYour one-time login code is: ' + (c.code || '••••••') + '\n\nIt works for 10 minutes. If you did not ask for it, you can ignore this email.'],
-      research_paid: ['We have received your paper: ' + c.r?.id, 'Hi ' + first(c.r?.name) + ',\n\nWe have received your payment of ₹' + c.r?.fee + ' and your paper "' + c.r?.title + '".\n\nYour plagiarism and AI-content report will be ready within 48 hours. Track it any time: ' + SITE + '/#research (submission ID ' + c.r?.id + ' + your mobile number).' + help],
-      research_result: ['Your report is ready: ' + c.r?.id, 'Hi ' + first(c.r?.name) + ',\n\nYour plagiarism and AI-content report for "' + c.r?.title + '" is ready.\n\nSimilarity: ' + (c.r?.result || {}).plag + '%\nAI-content indicator: ' + (c.r?.result || {}).ai + '%\n\nRead the reviewer\'s notes and download the full report: ' + SITE + '/#research (submission ID ' + c.r?.id + ' + your mobile number).' + help]
+      research_paid: ['We have received your paper: ' + c.r?.id, 'Hi ' + first(c.r?.name) + ',\n\nWe have received your payment of ₹' + c.r?.fee + ' and your paper "' + c.r?.title + '".\n\nYour plagiarism and AI-content report will be ready within 48 hours. Track it any time: ' + link(c.r?.id) + help],
+      research_result: ['Your report is ready: ' + c.r?.id, 'Hi ' + first(c.r?.name) + ',\n\nYour plagiarism and AI-content report for "' + c.r?.title + '" is ready.\n\nSimilarity: ' + (c.r?.result || {}).plag + '%\nAI-content indicator: ' + (c.r?.result || {}).ai + '%\n\nRead the reviewer\'s notes and download the full report: ' + link(c.r?.id) + help]
     };
     const t = T[kind] || [kind, ''];
     return { subject: t[0], body: t[1] + SIGN };

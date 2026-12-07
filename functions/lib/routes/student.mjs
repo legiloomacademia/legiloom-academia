@@ -5,7 +5,9 @@ import { mentorFees } from '../bookings.mjs';
 import { validateForm, normPhone, txt } from '../../../public/validate.mjs';
 
 export async function handle(ctx, req) {
-  const { store, now, DEMO, NO_PAY, ok, err, badFields, limit, audit, checkFile, saveFile, newId, msgsFor, studentView, isOpen, holdSlot, bookingMails } = ctx;
+  const { store, now, DEMO, NO_PAY, PEPPER, ok, err, badFields, limit, audit, checkAccessToken, grantAccess, checkFile, saveFile, newId, msgsFor, studentView, isOpen, holdSlot, bookingMails } = ctx;
+  // One reply for an unknown ID and for a missing, wrong or another booking's token, so neither tells the caller anything.
+  const NO_LINK = 'That link did not work. It may be wrong or replaced by a newer one.';
   const TAKEN = 'That slot was just taken or is less than 24 hours away. Please pick another.';
   const { method, seg, body, ip } = req;
   const p0 = seg[0], p1 = seg[1], p2 = seg[2], p3 = seg[3];
@@ -17,6 +19,7 @@ export async function handle(ctx, req) {
       const duration = Number(body.duration); const amount = mentorFees(m)['p' + duration];
       const free = amount === 0;
       if (!free && !DEMO) return err(503, NO_PAY);
+      if (!PEPPER) return err(503, 'Booking is not set up yet.');   // the access token is hashed with SESSION_PEPPER
       let paper = null;
       if (free && body.paper && body.paper.data) { const c = checkFile(body.paper, 'paper'); if (c.error) return err(400, c.error); paper = c.file; }
       if (!(await isOpen(m.id, body.slot))) return err(409, TAKEN);
@@ -26,21 +29,22 @@ export async function handle(ctx, req) {
       if (!fail && !(await holdSlot(m.id, body.slot, bid))) { await store.del('booking', bid); return err(409, TAKEN); }
       const b = { id: bid, mentorId: m.id, duration, amount, student: name, phone, email: clean(body.email, 120).toLowerCase(), college: clean(body.college, 120), degree: clean(body.degree, 40), sem: clean(body.sem, 20), lang: clean(body.lang, 20), doubt: clean(body.doubt, 600), challenge: clean(body.challenge, 600),
         slot: body.slot, pay: free ? 'free' : fail ? 'failed' : 'paid', status: fail ? 'none' : 'await', createdAt: now(), order: free ? '' : 'order_' + rnd(14), pid: free || fail ? '' : 'pay_' + rnd(14), utr: free ? '' : digits(12), alts: [], pin: digits(4), calls: [] };
+      const accessToken = await grantAccess(b);
       if (paper) b.paper = await saveFile(paper, { type: 'booking', id: bid });
       if (fail) await store.put('booking', b.id, b);
       // the hold ran out and someone else took the time while this booking was being written
       else if (!(await store.saveBooked(b))) { await store.del('booking', bid); return err(409, TAKEN); }
       if (!fail) await bookingMails('booked', b.id);
-      return ok({ booking: await studentView(b) });
+      return ok({ booking: await studentView(b), accessToken });   // the only time the token is sent
     }
     if (p0 === 'bookings' && p1 === 'lookup' && method === 'POST') {
-      const b = await store.get('booking', clean(body.id, 20).toUpperCase()); const phone = normPhone(body.phone);
-      if (!b || b.reserved || !phone || b.phone !== phone) return err(404, 'No booking found for that ID and mobile number.');
+      const b = await store.get('booking', clean(body.id, 20).toUpperCase());
+      if (!b || b.reserved || !(await checkAccessToken(b, body.token))) return err(404, NO_LINK);
       return ok({ booking: await studentView(b) });
     }
     if (p0 === 'bookings' && p1 && p2) {
-      const b = await store.get('booking', String(p1).toUpperCase()); const phone = normPhone(body.phone);
-      if (!b || b.reserved || b.phone !== phone) return err(404, 'Booking not found');
+      const b = await store.get('booking', String(p1).toUpperCase());
+      if (!b || b.reserved || !(await checkAccessToken(b, body.token))) return err(404, NO_LINK);
       if (p2 === 'pick' && method === 'POST') {
         if (b.status !== 'repick' || !(b.alts || []).includes(body.slot)) return err(400, 'That slot is no longer offered.');
         const picked = { ...b, slot: body.slot, status: 'confirmed', alts: [] };

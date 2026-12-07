@@ -36,10 +36,13 @@ function count(page, method, re) {
 
 const phone = () => '98' + String(Date.now()).slice(-8);
 
-async function trackLookup(page, id = 'BK-1001', ph = '9811100099') {
-  await page.goto('about:blank'); await page.goto('/#track');
-  await page.fill('[data-t="trk-id"]', id); await page.fill('[data-t="trk-phone"]', ph);
-  await page.click('#track button:has-text("Check status")');
+// The page follows a track link once its first load is done (the mentor list is its last step).
+const ready = page => page.waitForSelector('#book article');
+// Opens a track link in the loaded page: only the fragment changes, so the lookup is the one request it makes.
+const openLink = (page, id = 'BK-1001', t = 'x'.repeat(22)) => page.evaluate(h => { location.hash = h; }, `#track?id=${id}&t=${t}`);
+async function trackLookup(page, id, t) {
+  await page.goto('about:blank'); await page.goto('/#track'); await ready(page);
+  await openLink(page, id, t);
 }
 
 // The free research mentor, filled through the UI and ready to send.
@@ -134,10 +137,9 @@ test('broken: no reply, a reply that is not JSON, or a 500 on a marked call', as
 });
 
 test('offline: a marked call with no reply while the browser is offline', async ({ page, context }) => {
-  await page.goto('/#track');
-  await page.fill('[data-t="trk-id"]', 'BK-1001'); await page.fill('[data-t="trk-phone"]', '9811100099');
+  await page.goto('/#track'); await ready(page);
   await context.setOffline(true);
-  await page.click('#track button:has-text("Check status")');
+  await openLink(page);
   await expectPage(page, 'offline');
   await context.setOffline(false);
 });
@@ -168,7 +170,7 @@ test('each page fits 360x640, focuses its heading, and passes axe', async ({ pag
   const open = {
     notfound: async () => { await page.goto('/#/nope'); },
     broken: async () => { await page.route('**/api/bookings/lookup', r => r.abort()); await trackLookup(page); },
-    offline: async () => { await page.unrouteAll(); await page.goto('/#track'); await page.fill('[data-t="trk-id"]', 'BK-1'); await page.fill('[data-t="trk-phone"]', '9811100099'); await context.setOffline(true); await page.click('#track button:has-text("Check status")'); }
+    offline: async () => { await page.unrouteAll(); await page.goto('/#track'); await ready(page); await context.setOffline(true); await openLink(page, 'BK-1'); }
   };
   for (const kind of Object.keys(open)) {
     await page.goto('about:blank'); await open[kind]();
@@ -183,10 +185,9 @@ test('each page fits 360x640, focuses its heading, and passes axe', async ({ pag
 // ---------- leaving ----------
 
 test('Go to the home page works offline, without a page load', async ({ page, context }) => {
-  await page.goto('/#track');
-  await page.fill('[data-t="trk-id"]', 'BK-1001'); await page.fill('[data-t="trk-phone"]', '9811100099');
+  await page.goto('/#track'); await ready(page);
   await context.setOffline(true);
-  await page.click('#track button:has-text("Check status")');
+  await openLink(page);
   await expectPage(page, 'offline');
   const nav = []; page.on('request', r => { if (r.isNavigationRequest()) nav.push(r.url()); });
   await shown(page).getByRole('link', { name: 'Go to the home page' }).click();
@@ -502,10 +503,10 @@ test('a failing slots reload after a successful booking keeps the confirmation',
 });
 
 async function trackRealBooking(page, patch) {
-  const ph = phone();
-  const bk = (await api('POST', '/api/bookings', student({ mentorId: 'm1', slot: await firstOpenSlot('m1'), phone: ph }))).data.booking;
+  const made = (await api('POST', '/api/bookings', student({ mentorId: 'm1', slot: await firstOpenSlot('m1'), phone: phone() }))).data;
+  const bk = made.booking;
   if (patch) await page.route('**/api/bookings/lookup', async r => { const res = await r.fetch(); const j = await res.json(); Object.assign(j.booking, patch); await r.fulfill({ response: res, json: j }); });
-  await trackLookup(page, bk.id, ph);
+  await trackLookup(page, bk.id, made.accessToken);
   await expect(page.locator('[data-t="trk-res"]')).toContainText(bk.id);
   return bk;
 }

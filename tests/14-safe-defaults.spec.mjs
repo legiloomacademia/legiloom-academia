@@ -1,6 +1,7 @@
 // Safe defaults: without DEMO_MODE=true the core never writes sample data and never resets.
 import { test, expect } from '@playwright/test';
 import { createCore, HOURS, DEGREES, SEMS, LANGS, PTYPES } from '../functions/lib/core.mjs';
+import { createAuth } from '../functions/lib/auth.mjs';
 import { onlyDesktop, BASE, api, resetData, firstOpenSlot, student as apiStudent, sessKey, cookieToken } from './helpers.mjs';
 import { memoryStore } from './memory-store.mjs';
 
@@ -110,10 +111,16 @@ for (const simulateFail of [false, true]) {
   });
 }
 test('without demo mode a free booking still works', async () => {
-  const { store, call } = mk({}); await store.put('mentor', 'm7', { ...asha, id: 'm7', cat: 'research', avail });
+  const { store, call } = mk({ SESSION_PEPPER: 'test-only-pepper' }); await store.put('mentor', 'm7', { ...asha, id: 'm7', cat: 'research', avail });
   const r = await call('POST', '/api/bookings', await booking(call, 'm7'));
   expect(r.status).toBe(200); expect(r.data.booking.pay).toBe('free');
   expect(store.count('booking')).toBe(1); expect((await store.slotsTaken('m7', 0)).length).toBe(1);
+});
+test('without demo mode and without SESSION_PEPPER a free booking is refused and nothing is stored', async () => {
+  const { store, call } = mk({}); await store.put('mentor', 'm7', { ...asha, id: 'm7', cat: 'research', avail });
+  expect(await call('POST', '/api/bookings', await booking(call, 'm7'))).toEqual({ status: 503, data: { error: 'Booking is not set up yet.' } });
+  for (const t of ['booking', 'meta']) expect(store.count(t), t).toBe(0);
+  expect(await store.slotsTaken('m7', 0)).toEqual([]);
 });
 test('without demo mode a research submission is refused and nothing is stored', async () => {
   const { store, call } = mk({});
@@ -125,12 +132,14 @@ test('without demo mode a research submission is refused and nothing is stored',
   expect(store.count('rate')).toBe(1);   // the one row is the challenge request: refusals must not use the daily limit
 });
 test('without demo mode a failed research payment cannot be retried', async () => {
-  const { store, call } = mk({});
+  const pepper = 'test-only-pepper';
+  const { store, call } = mk({ SESSION_PEPPER: pepper });
   const rec = { id: 'RS-1001', name: student.name, phone: student.phone, email: student.email, title: 'Consent notices', pay: 'failed', status: 'unpaid', createdAt: 1, dueAt: 2 };
+  const token = await createAuth({ store, now: Date.now, pepper }).grantAccess(rec);
   await store.put('research', rec.id, rec);
-  for (const simulateFail of [false, true]) expect(await call('POST', '/api/research/retry', { id: rec.id, phone: rec.phone, simulateFail })).toEqual(NO_PAY);
+  for (const simulateFail of [false, true]) expect(await call('POST', '/api/research/retry', { id: rec.id, token, simulateFail })).toEqual(NO_PAY);
   expect(await store.get('research', rec.id)).toEqual(rec);
-  expect((await call('POST', '/api/research/retry', { id: rec.id, phone: '9800000002' })).status).toBe(404);
+  expect((await call('POST', '/api/research/retry', { id: rec.id, phone: rec.phone })).status).toBe(404);
 });
 
 // ---- email links point at the right site ----

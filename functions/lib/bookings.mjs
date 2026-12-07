@@ -2,6 +2,7 @@
 import { PATHS, DEFAULT_SETTINGS } from '../../public/config.mjs';
 import { slotMs, slotLabel, stamp, monthStart } from '../../public/time.mjs';
 import { showPhone } from '../../public/validate.mjs';
+import { withoutHash } from './auth.mjs';
 
 // A mentor's 10-min and 20-min fees (₹). 0 = free. Research mentors are free unless the admin sets a fee.
 export function mentorFees(m) {
@@ -51,7 +52,7 @@ export function createBookings({ store, now, can }) {
   }
 
   function adminView(b, mmap, fbmap, full) {
-    const v = Object.assign({}, b, { mentor: (mmap[b.mentorId] || {}).name || 'Unassigned', slotLabel: slotLabel(b.slot), created: stamp(b.createdAt), alts: (b.alts || []).map(k => ({ key: k, label: slotLabel(k) })), feedback: fbmap[b.id] || null, verify: b.verify || { mentor: false, student: false } });
+    const v = Object.assign(withoutHash(b), { mentor: (mmap[b.mentorId] || {}).name || 'Unassigned', slotLabel: slotLabel(b.slot), created: stamp(b.createdAt), alts: (b.alts || []).map(k => ({ key: k, label: slotLabel(k) })), feedback: fbmap[b.id] || null, verify: b.verify || { mentor: false, student: false } });
     if (full) v.phoneShown = showPhone(b.phone); else { v.phone = ''; v.phoneShown = 'hidden'; v.email = ''; }
     return v;
   }

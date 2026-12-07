@@ -102,7 +102,9 @@ const SEED_RESEARCH = [
   ['Shreya Kulkarni', '9890567342', 'Symbiosis Law School, Pune', 'Climate litigation and Article 21: a comparative study', 'Dissertation chapter', 'check', 'received', 8, null, null],
   ['Imran Shaikh', '9763890124', 'Siddharth College of Law, Mumbai', 'Bail jurisprudence after Satender Kumar Antil', 'Journal article', 'check', 'received', 51, null, null]
 ];
-export const SEED_VERSION = 9;   // bump when the sample data changes: the site reloads it once on next start
+// The known access token of a sample booking or submission (demo only), so the demo guide and the tests can open it.
+export const demoToken = id => ('demo-' + id + '-xxxxxxxxxxxxxxxxxxxxxx').slice(0, 22);
+export const SEED_VERSION = 10;   // bump when the sample data changes: the site reloads it once on next start
 
 function seedAll(now) {
   const avail = new Set(defaultAvail());
@@ -180,7 +182,7 @@ function seedAll(now) {
   return { bookings: rows, files, feedback, msgs, declog };
 }
 
-export function createSeed({ store, now, env, fileRows, compose }) {
+export function createSeed({ store, now, env, fileRows, compose, grantAccess }) {
   // Sample outbox for the showcase bookings, so the admin's Emails tab shows each kind of message.
   function seedMails(t, S, rows) {
     const out = []; const ms = {}; MENTORS.forEach(m => { ms[m.id] = m; });
@@ -264,6 +266,7 @@ export function createSeed({ store, now, env, fileRows, compose }) {
     // x.id is the row key (the token's hash); rows from before hashing have no id, hold a token, and are dropped
     try { for (const x of await store.all('sess')) if (x && x.id && x.role === 'owner' && x.exp > t) rows.push(['sess', x.id, x]); } catch (e) {}
     rows.push(...seedMails(t, S, rows));
+    for (const r of rows) if (r[0] === 'booking' || r[0] === 'research') await grantAccess(r[2], demoToken(r[1]));
     await store.replaceAll(rows, slotRows);
   }
   let seeding = null; // one seed at a time per server instance
