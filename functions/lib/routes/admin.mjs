@@ -9,7 +9,7 @@ import { defaultAvail } from '../seed.mjs';
 const DEMAND_BASE = { corporate: { count: 15, price: '₹299' } };
 
 export async function handle(ctx, req) {
-  const { store, env, now, ok, err, take, audit, sendMail, bookingMails, newSession, actor, can, settings, settingsFor, mentors, bookings, pathsLive, adminView, altChoicesFor, holdSlot, offerSlots, mailCtx, compose, MAIL_LABEL, MAIL_CAP, seedOnce, loadFile, checkFile, saveFile, SHOW_OTP, ADMIN_EMAIL, ADMIN_PASSWORD, sessionCookie } = ctx;
+  const { store, env, now, ok, err, take, audit, sendMail, bookingMails, newSession, endSession, actor, can, settings, settingsFor, mentors, bookings, pathsLive, adminView, altChoicesFor, holdSlot, offerSlots, mailCtx, compose, MAIL_LABEL, MAIL_CAP, seedOnce, loadFile, checkFile, saveFile, SHOW_OTP, ADMIN_EMAIL, ADMIN_PASSWORD, sessionCookie } = ctx;
   const { method, seg, body, ip, cookies } = req;
   const p0 = seg[0], p1 = seg[1], p2 = seg[2], p3 = seg[3];
     if (p0 === 'admin' && p1 === 'login' && method === 'POST') {
@@ -170,7 +170,7 @@ export async function handle(ctx, req) {
 
       // ----- owner-only: mentors, team, settings, reset -----
       if (['mentors', 'team', 'settings', 'reset'].includes(p1) && !a.owner) return err(403, 'Only the owner admin can do this.');
-      if (p1 === 'reset' && method === 'POST') { if (!demoMode(env)) return err(403, 'Reset is only available on the demo site.'); await seedOnce(); const tok = await newSession('owner', ADMIN_EMAIL, 12); await audit('admin', 'demo data reset'); return ok({ done: true }, [sessionCookie('admin', tok, 12)]); }
+      if (p1 === 'reset' && method === 'POST') { if (!demoMode(env)) return err(403, 'Reset is only available on the demo site.'); await seedOnce(); await endSession(cookies.admin); const tok = await newSession('owner', ADMIN_EMAIL, 12); await audit('admin', 'demo data reset'); return ok({ done: true }, [sessionCookie('admin', tok, 12)]); }
       if (p1 === 'settings' && method === 'PUT') {
         const v = { checkFee: num(body.checkFee, 0, 100000), removeFee: num(body.removeFee, 0, 100000), declineLimit: num(body.declineLimit, 1, 20) };
         for (const k in v) if (v[k] === null || v[k] !== Math.round(v[k])) return err(400, 'Check the value for ' + ({ checkFee: 'plagiarism check fee', removeFee: 'removal help fee', declineLimit: 'decline limit' })[k] + ' (whole numbers only).');

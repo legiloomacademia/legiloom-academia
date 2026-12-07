@@ -190,12 +190,59 @@ test('a session deleted on the server sends the next click to the login screen w
 });
 
 test('owner sessions survive a demo reset; mentor sessions do not', async () => {
+  // The early `owner` session is gone by now (the two-device limit), so this test signs in two devices of its own: 6 owner logins in this spec, under the limit of 8.
+  const caller = cookie(await call('POST', '/api/admin/login', ADMIN), 'admin');
   const keep = cookie(await call('POST', '/api/admin/login', ADMIN), 'admin');
   const m = cookie(await codeLogin('mentor', SANA), 'mentor');
-  const reset = await call('POST', '/api/admin/reset', {}, { cookies: { admin: owner } });
+  const reset = await call('POST', '/api/admin/reset', {}, { cookies: { admin: caller } });
   expect(reset.status).toBe(200);
   expect(cookie(reset, 'admin').length, 'reset signs the owner in with a cookie').toBe(32);
   expect('token' in reset.data, 'the reset JSON carries no token').toBe(false);
   expect((await call('GET', '/api/admin/data', null, { cookies: { admin: keep } })).status, 'the other owner device stays signed in').toBe(200);
   expect((await call('GET', '/api/mentor/me', null, { cookies: { mentor: m } })).status, 'mentor sessions end with the reset').toBe(401);
+});
+
+// ---- two admin devices ----
+// These run on the core with an in-memory store, so they spend none of the server's 8 owner logins per 15 minutes.
+
+/** A core on its own memory store, with owner / team / mentor login helpers. Tokens are returned, never printed. */
+async function freshCore() {
+  const store = memoryStore(); const core = createCore({ store, env: { DEMO_MODE: 'true' } });
+  const go = (m, path, body, cookies) => core.handle(m, path, body || {}, '1.1.1.1', cookies);
+  await go('GET', '/api/mentors');
+  const owner = async () => cookieToken(await go('POST', '/api/admin/login', { email: 'admin@demo.in', password: 'Demo@2026' }));
+  const byCode = async (kind, email) => { const o = await go('POST', `/api/${kind}/otp`, { email }); return cookieToken(await go('POST', `/api/${kind}/login`, { email, code: o.data.demoCode })); };
+  const dump = () => JSON.parse(store.dump());
+  return { go, owner, byCode, dump };
+}
+
+test('a third owner login closes the oldest owner session; team and mentor sessions are not capped', async () => {
+  const { go, owner: login, byCode, dump } = await freshCore();
+  const owners = [await login(), await login(), await login()];
+  const open = async t => (await go('GET', '/api/admin/data', {}, { admin: t })).status;
+  expect([await open(owners[0]), await open(owners[1]), await open(owners[2])], 'first 401, second and third 200').toEqual([401, 200, 200]);
+  const audit = () => Object.values(dump().audit || {}).filter(a => a.text === 'oldest admin session closed (2-device limit)');
+  expect(audit().length, 'one session closed, one audit line').toBe(1);
+  expect(Object.values(dump().sess).every(s => typeof s.at === 'number'), 'every session row has an "at"').toBe(true);
+
+  const team = [await byCode('team', RAHUL), await byCode('team', RAHUL), await byCode('team', RAHUL)];
+  const mentor = [await byCode('mentor', MEERA), await byCode('mentor', MEERA), await byCode('mentor', MEERA)];
+  for (const t of team) expect((await go('GET', '/api/session', {}, { admin: t })).data.admin, 'team session open').not.toBeNull();
+  for (const t of mentor) expect((await go('GET', '/api/mentor/me', {}, { mentor: t })).status, 'mentor session open').toBe(200);
+  expect([await open(owners[1]), await open(owners[2])], 'team and mentor logins leave the owner sessions alone').toEqual([200, 200]);
+  expect(audit().length, 'no audit line for team or mentor logins').toBe(1);
+
+  const fourth = await login();
+  expect([await open(owners[1]), await open(owners[2]), await open(fourth)], 'a fourth login closes the oldest left').toEqual([401, 200, 200]);
+  expect(audit().length).toBe(2);
+});
+
+test('a demo reset by the newer of two admin devices keeps the older device signed in', async () => {
+  const { go, owner: login } = await freshCore();
+  const older = await login(), newer = await login();
+  const reset = await go('POST', '/api/admin/reset', {}, { admin: newer });
+  expect(reset.status).toBe(200);
+  const fresh = cookieToken(reset);
+  const open = async t => (await go('GET', '/api/admin/data', {}, { admin: t })).status;
+  expect([await open(older), await open(fresh)], 'both devices open after the reset').toEqual([200, 200]);
 });
