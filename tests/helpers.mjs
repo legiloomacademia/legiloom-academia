@@ -1,5 +1,6 @@
 // Shared helpers for the Legiloom Academia Playwright suite.
 import { expect } from '@playwright/test';
+import { createHash } from 'node:crypto';
 
 export const BASE = `http://127.0.0.1:${process.env.PORT || 8788}`;
 // Local demo owner login. Override with ADMIN_EMAIL / ADMIN_PASSWORD if your .dev.vars changes them.
@@ -23,6 +24,9 @@ export async function api(method, path, body, token) {
   try { data = await r.json(); } catch (e) { data = { raw: true }; }
   return { status: r.status, data };
 }
+
+/** The sess row key for a session token: its SHA-256 hex. The row never holds the token. */
+export const sessKey = tok => createHash('sha256').update(tok).digest('hex');
 
 export async function adminToken() {
   const r = await api('POST', '/api/admin/login', ADMIN);

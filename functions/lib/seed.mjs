@@ -261,7 +261,8 @@ export function createSeed({ store, now, env, fileRows, compose }) {
     rows.push(['meta', 'settings', Object.assign({}, DEFAULT_SETTINGS)]);
     rows.push(['meta', 'seed', { at: t, v: SEED_VERSION }]);
     // owner logins survive a reset, so a second admin device (client and co-founder) stays signed in
-    try { for (const x of await store.all('sess')) if (x && x.tok && x.role === 'owner' && x.exp > t) rows.push(['sess', x.tok, x]); } catch (e) {}
+    // x.id is the row key (the token's hash); rows from before hashing have no id, hold a token, and are dropped
+    try { for (const x of await store.all('sess')) if (x && x.id && x.role === 'owner' && x.exp > t) rows.push(['sess', x.id, x]); } catch (e) {}
     rows.push(...seedMails(t, S, rows));
     await store.replaceAll(rows, slotRows);
   }

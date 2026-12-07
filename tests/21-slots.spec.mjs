@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { createCore, HOURS } from '../functions/lib/core.mjs';
 import { d1Store } from '../functions/lib/store.mjs';
 import { createSlots } from '../functions/lib/slots.mjs';
-import { onlyDesktop, api, resetData, firstOpenSlot, student } from './helpers.mjs';
+import { onlyDesktop, api, resetData, firstOpenSlot, student, sessKey } from './helpers.mjs';
 import { memoryStore } from './memory-store.mjs';
 
 onlyDesktop(test);
@@ -175,7 +175,7 @@ async function desk() {
   const store = memoryStore();
   for (const [id, name] of [['m7', 'Asha Rao'], ['m8', 'Bina Shah'], ['m9', 'Kiran Iyer']]) await store.put('mentor', id, { ...asha, id, name, email: id + '@example.com' });
   const exp = Date.now() + 400 * 86400000;
-  for (const [tok, role, sub] of [['own', 'owner', 'x'], ['tm7', 'mentor', 'm7']]) await store.put('sess', tok, { role, sub, tok, exp });
+  for (const [tok, role, sub] of [['own', 'owner', 'x'], ['tm7', 'mentor', 'm7']]) await store.put('sess', sessKey(tok), { role, sub, exp });
   const core = createCore({ store, env: {} });
   const call = (method, path, body, tok = '') => core.handle(method, path, body, tok, '1.1.1.1');
   const grid = async mentor => (await call('GET', '/api/slots', { mentor })).data.days.flatMap(d => d.slots);

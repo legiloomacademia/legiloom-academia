@@ -1,11 +1,21 @@
-// Login routes: mentor and team email codes.
+// Login routes: mentor and team email codes, who is signed in, and logout.
 // Replies never tell whether an account exists: unknown and paused accounts get the same reply and a code row nobody receives.
 import { validEmail, normPhone, showPhone, txt } from '../../../public/validate.mjs';
 
 export async function handle(ctx, req) {
-  const { store, env, ok, err, limit, take, issueCode, checkCode, PEPPER, audit, sendMail, newSession, mentors, SHOW_OTP } = ctx;
-  const { method, seg, body, token, ip } = req;
+  const { store, env, ok, err, badFields, limit, take, issueCode, checkCode, PEPPER, audit, sendMail, newSession, endSession, sessionCookie, actor, mentors, SHOW_OTP } = ctx;
+  const { method, seg, body, token, ip, cookies } = req;
   const p0 = seg[0], p1 = seg[1], p2 = seg[2], p3 = seg[3];
+    if (p0 === 'session' && !p1 && method === 'GET') {
+      const a = await actor(cookies.admin), m = await actor(cookies.mentor);
+      return ok({ admin: a ? { name: a.name, owner: !!a.owner } : null, mentor: m ? { name: m.name } : null });
+    }
+    // Ends only the named console's session: a mentor whose team console runs on the mentor cookie keeps it when leaving the team console.
+    if (p0 === 'logout' && !p1 && method === 'POST') {
+      if (body.as !== 'admin' && body.as !== 'mentor') return badFields({ as: 'Say which console to log out of: admin or mentor.' });
+      await endSession(cookies[body.as]);
+      return ok({ done: true }, [sessionCookie(body.as, '', 0)]);
+    }
     const loginKinds = { mentor: 'mentor', team: 'staff' };
     if (loginKinds[p0] && ['demo-accounts', 'otp', 'login'].includes(p1)) {
       const kind = loginKinds[p0];
@@ -33,7 +43,8 @@ export async function handle(ctx, req) {
         if (r !== 'ok' || !who) return err(400, 'Wrong code. Check and try again.');
         if (who.active === false) return err(403, 'Your access has been paused by the admin.');
         await audit(who.name, 'logged in');
-        return ok({ token: await newSession(kind, who.id, kind === 'mentor' ? 24 * 7 : 12), name: who.name });
+        const hours = kind === 'mentor' ? 24 * 7 : 12, tok = await newSession(kind, who.id, hours);
+        return ok({ token: tok, name: who.name }, [sessionCookie(kind === 'mentor' ? 'mentor' : 'admin', tok, hours)]);
       }
     }
   return null;
