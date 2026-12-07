@@ -2,7 +2,7 @@
 // email login codes, form validation, WhatsApp help group, About, Terms/Privacy, real student reviews,
 // two admin devices at once.
 import { test } from '@playwright/test';
-import { api, check, resetData, adminToken, mentorToken, firstOpenSlot, watchErrors, student } from './helpers.mjs';
+import { api, check, resetData, adminToken, mentorToken, firstOpenSlot, watchErrors, student, signIn } from './helpers.mjs';
 
 const mails = async (tok, bookingId) => ((await api('GET', '/api/admin/data', null, tok)).data.mail || []).filter(m => !bookingId || m.bookingId === bookingId);
 
@@ -43,7 +43,7 @@ test.describe('desktop', () => {
     check('unknown email gets the same reply and no code', nobody.status === 200 && nobody.data.message === SENT && !('demoCode' in nobody.data), nobody.status);
     const nl = await api('POST', '/api/mentor/login', { email: 'nobody@example.com', code: '123456' });
     check('login with the unknown email fails with the generic wrong-code reply', nl.status === 400 && nl.data.error === 'Wrong code. Check and try again.', nl.data);
-    const mt = (await api('POST', '/api/mentor/login', { email: 'meera.kulkarni@example.com', code: o.demoCode })).data.token;
+    const mt = (await api('POST', '/api/mentor/login', { email: 'meera.kulkarni@example.com', code: o.demoCode })).token;
     check('mentor logs in with email + code', !!mt);
     const code = (await mails(own)).find(m => m.kind === 'login_code' && m.to === 'meera.kulkarni@example.com');
     check('outbox keeps the login email but never the code', code && !code.body.includes(o.demoCode) && /••••••/.test(code.body), code && code.body);
@@ -67,7 +67,7 @@ test.describe('desktop', () => {
     const b2 = (await api('POST', '/api/bookings', student({ mentorId: 'm1', slot: await firstOpenSlot('m1'), duration: 20, phone: '9811190002', email: 'second.booking@gmail.com' }))).data.booking;
     check('new booking uses the new 20-minute fee', b2.amount === 450, b2);
     const so = (await api('POST', '/api/team/otp', { email: 'sneha.pillai@example.com' })).data;
-    const tm = (await api('POST', '/api/team/login', { email: 'sneha.pillai@example.com', code: so.demoCode })).data.token;
+    const tm = (await api('POST', '/api/team/login', { email: 'sneha.pillai@example.com', code: so.demoCode })).token;
     check('team member without bookings access does not see the outbox', !!tm && !(await api('GET', '/api/admin/data', null, tm)).data.mail);
 
     // reviews from real feedback
@@ -144,7 +144,7 @@ test.describe('desktop', () => {
   test('admin: fees table, help group setting and Emails tab', async ({ page }) => {
     const errs = watchErrors(page);
     const at = await resetData();
-    await page.addInitScript(a => localStorage.setItem('mb_atoken', a), at);
+    await signIn(page.context(), { admin: at });
     await page.goto('/#/admin'); await page.waitForSelector('[data-tab="settings"]');
     await page.click('[data-tab="settings"]');
     check('fees table lists all 12 mentors', (await page.locator('[data-fee]').count()) === 12);

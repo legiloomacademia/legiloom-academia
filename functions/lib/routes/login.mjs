@@ -4,7 +4,7 @@ import { validEmail, normPhone, showPhone, txt } from '../../../public/validate.
 
 export async function handle(ctx, req) {
   const { store, env, ok, err, badFields, limit, take, issueCode, checkCode, PEPPER, audit, sendMail, newSession, endSession, sessionCookie, actor, mentors, SHOW_OTP } = ctx;
-  const { method, seg, body, token, ip, cookies } = req;
+  const { method, seg, body, ip, cookies } = req;
   const p0 = seg[0], p1 = seg[1], p2 = seg[2], p3 = seg[3];
     if (p0 === 'session' && !p1 && method === 'GET') {
       const a = await actor(cookies.admin), m = await actor(cookies.mentor);
@@ -44,7 +44,7 @@ export async function handle(ctx, req) {
         if (who.active === false) return err(403, 'Your access has been paused by the admin.');
         await audit(who.name, 'logged in');
         const hours = kind === 'mentor' ? 24 * 7 : 12, tok = await newSession(kind, who.id, hours);
-        return ok({ token: tok, name: who.name }, [sessionCookie(kind === 'mentor' ? 'mentor' : 'admin', tok, hours)]);
+        return ok({ name: who.name }, [sessionCookie(kind === 'mentor' ? 'mentor' : 'admin', tok, hours)]);
       }
     }
   return null;

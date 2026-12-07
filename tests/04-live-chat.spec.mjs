@@ -1,6 +1,6 @@
 // Live chat between a student and a mentor in two separate browser windows.
 import { test } from '@playwright/test';
-import { api, check as T, resetData, mentorToken, firstOpenSlot, watchErrors, onlyDesktop, student } from './helpers.mjs';
+import { api, check as T, resetData, mentorToken, firstOpenSlot, watchErrors, onlyDesktop, student, signIn } from './helpers.mjs';
 
 onlyDesktop(test);
 
@@ -24,7 +24,7 @@ test('live chat: messages arrive without reload, unread badges, masking, Zoom bu
 
   const sc = await browser.newContext({ viewport: { width: 1200, height: 900 } });
   const mc = await browser.newContext({ viewport: { width: 1200, height: 900 } });
-  await mc.addInitScript(t => { localStorage.setItem('mb_mtoken', t); localStorage.setItem('mb_mname', 'Rohan Deshpande'); }, tok);
+  await signIn(mc, { mentor: tok });
   const sp = await sc.newPage(); const mp = await mc.newPage();
   const sErrs = watchErrors(sp), mErrs = watchErrors(mp);
 

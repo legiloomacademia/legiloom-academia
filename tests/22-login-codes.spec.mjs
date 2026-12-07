@@ -13,6 +13,8 @@ const SENT_EMAIL = { sent: true, message: "If this email is registered, we've se
 const SENT_PHONE = { sent: true, message: "If this phone number is registered, we've sent a code." };
 const WRONG = { status: 400, data: { error: 'Wrong code. Check and try again.' } };
 const LOCKED = { status: 429, data: { error: 'Too many wrong codes. Request a new one.' } };
+// Compare a login reply without its session token, so a failing test never prints one.
+const noToken = ({ status, data }) => ({ status, data });
 const other = code => String((Number(code) + 1) % 1e6).padStart(6, '0');
 const noCode = ({ demoCode, ...rest }) => rest;
 
@@ -62,7 +64,7 @@ test('20 parallel wrong guesses: 5 are checked, the rest and then the right code
 // ---- core: settings and limits ----
 const asha = { id: 'm1', name: 'Asha Rao', email: 'asha@example.com', phone: '9811100001', cat: 'litigation', active: true };
 const OWNER = { ADMIN_EMAIL: 'owner@example.com', ADMIN_PASSWORD: 'test-only' };
-const mk = (env, store = memoryStore()) => { const core = createCore({ store, env }); return { store, call: (m, path, body, ip = '1.1.1.1') => core.handle(m, path, body || {}, '', ip) }; };
+const mk = (env, store = memoryStore()) => { const core = createCore({ store, env }); return { store, call: (m, path, body, ip = '1.1.1.1') => core.handle(m, path, body || {}, ip) }; };
 
 test('without SESSION_PEPPER outside demo mode, mentor and team logins answer 503', async () => {
   const { store, call } = mk({ ...OWNER }); await store.put('mentor', 'm1', asha);
@@ -118,7 +120,7 @@ test.describe('login routes', () => {
 
   test('a wrong code never reveals whether the account exists', async () => {
     for (const [kind, real] of [['mentor', 'meera.kulkarni@example.com'], ['team', 'sneha.pillai@example.com']]) {
-      const login = (email, code) => api('POST', `/api/${kind}/login`, { email, code });
+      const login = (email, code) => api('POST', `/api/${kind}/login`, { email, code }).then(noToken);
       const fake = 'nobody.' + kind + '@example.com';
       expect(await login(fake, '000000'), 'no code requested').toEqual(await login(real, '000000'));
       const code = (await api('POST', `/api/${kind}/otp`, { email: real })).data.demoCode;
@@ -135,8 +137,8 @@ test.describe('login routes', () => {
   test('a login code works once and then is refused', async () => {
     const code = (await api('POST', '/api/mentor/otp', { email: 'meera.kulkarni@example.com' })).data.demoCode;
     const first = await api('POST', '/api/mentor/login', { email: 'meera.kulkarni@example.com', code });
-    expect(first.status).toBe(200); expect(first.data.token).toBeTruthy();
-    expect(await api('POST', '/api/mentor/login', { email: 'meera.kulkarni@example.com', code })).toEqual({ status: 400, data: { error: 'Code expired. Request a new one.' } });
+    expect(first.status).toBe(200); expect(first.token).toBeTruthy();
+    expect(noToken(await api('POST', '/api/mentor/login', { email: 'meera.kulkarni@example.com', code }))).toEqual({ status: 400, data: { error: 'Code expired. Request a new one.' } });
   });
 
   test('20 parallel wrong codes: at most 5 answer "Wrong code", then the right code is refused', async () => {
@@ -144,7 +146,7 @@ test.describe('login routes', () => {
     const out = await Promise.all(Array.from({ length: 20 }, () => api('POST', '/api/mentor/login', { email: 'meera.kulkarni@example.com', code: other(code) })));
     expect(out.filter(r => r.status === 400).length).toBeLessThanOrEqual(5);
     expect(out.filter(r => r.status === 429).length).toBeGreaterThanOrEqual(15);
-    expect(await api('POST', '/api/mentor/login', { email: 'meera.kulkarni@example.com', code })).toEqual(LOCKED);
+    expect(noToken(await api('POST', '/api/mentor/login', { email: 'meera.kulkarni@example.com', code }))).toEqual(LOCKED);
   });
 
   test('five fresh codes allow at most 25 wrong guesses in 15 minutes, then 429', async () => {
@@ -180,17 +182,20 @@ test.describe('login screens', () => {
     await expect(page.locator('[data-t="t-sent"]')).toHaveText(SENT_EMAIL.message);
   });
 
+  // A mentor's team console runs on the mentor session: leaving it keeps the portal; leaving the portal ends both.
   for (const first of ['team console', 'mentor portal']) {
-    test(`a mentor with extra access who logs out of the ${first} keeps the other`, async ({ page }) => {
+    test(`a mentor with extra access who logs out of the ${first}`, async ({ page }) => {
       const own = await resetData();
       await api('POST', '/api/admin/mentors/m1/action', { action: 'perms', perms: ['research'] }, own);
       await mentorLoginUI(page, 'Meera');
       await page.click('button:has-text("Team console")');
       await expect(page.locator('.a-head-actions')).toContainText('(mentor)');
+      await page.reload();
+      await expect(page.locator('.a-head-actions'), 'the team console survives a reload').toContainText('(mentor)');
       if (first === 'team console') {
         await page.click('.a-head-actions button:has-text("Log out")');
-        await expect(page.locator('h1:has-text("Admin login")')).toBeVisible();
-        await page.goto('/#/mentor'); await page.reload();
+        await expect(page).toHaveURL(/#\/mentor$/);
+        await page.reload();
         await expect(page.getByText('Signed in as')).toBeVisible();
         await page.waitForSelector('.row');
       } else {
@@ -198,8 +203,7 @@ test.describe('login screens', () => {
         await page.click('header button:has-text("Log out")');
         await expect(page.locator('h1:has-text("Mentor login")')).toBeVisible();
         await page.goto('/#/admin'); await page.reload();
-        await expect(page.locator('.a-head-actions')).toContainText('(mentor)');
-        await expect(page.locator('h1:has-text("Admin login")')).toHaveCount(0);
+        await expect(page.locator('h1:has-text("Admin login")')).toBeVisible();
       }
     });
   }

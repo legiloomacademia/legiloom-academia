@@ -1,33 +1,33 @@
 // Safe defaults: without DEMO_MODE=true the core never writes sample data and never resets.
 import { test, expect } from '@playwright/test';
 import { createCore, HOURS, DEGREES, SEMS, LANGS, PTYPES } from '../functions/lib/core.mjs';
-import { onlyDesktop, BASE, api, resetData, firstOpenSlot, student as apiStudent, sessKey } from './helpers.mjs';
+import { onlyDesktop, BASE, api, resetData, firstOpenSlot, student as apiStudent, sessKey, cookieToken } from './helpers.mjs';
 import { memoryStore } from './memory-store.mjs';
 
 onlyDesktop(test);
 
 test('no sample data without demo mode', async () => {
   const store = memoryStore(); const core = createCore({ store, env: {} });
-  const r = await core.handle('GET', '/api/mentors', {}, '', '1.1.1.1');
+  const r = await core.handle('GET', '/api/mentors', {}, '1.1.1.1');
   expect(r.status).toBe(200); expect(r.data.mentors).toEqual([]);
   expect(store.count('mentor') + store.count('booking') + store.count('meta')).toBe(0);
 });
 test('real data survives a newer sample-data version', async () => {
   const store = memoryStore();
   await store.put('meta', 'seed', { at: 1, v: 1 }); await store.put('booking', 'BK-1', { id: 'BK-1', createdAt: 1 });
-  await createCore({ store, env: {} }).handle('GET', '/api/mentors', {}, '', '1.1.1.1');
+  await createCore({ store, env: {} }).handle('GET', '/api/mentors', {}, '1.1.1.1');
   expect(store.count('booking')).toBe(1);
 });
 test('reset is refused without demo mode', async () => {
   const store = memoryStore(); await store.put('sess', sessKey('tok'), { role: 'owner', sub: 'x', exp: Date.now() + 1e6 });
   await store.put('booking', 'BK-1', { id: 'BK-1', createdAt: 1 });
-  const r = await createCore({ store, env: {} }).handle('POST', '/api/admin/reset', {}, 'tok', '1.1.1.1');
+  const r = await createCore({ store, env: {} }).handle('POST', '/api/admin/reset', {}, '1.1.1.1', { admin: 'tok' });
   expect(r.status).toBe(403); expect(store.count('booking')).toBe(1);
 });
 
 // ---- no default admin login, no visible codes ----
 const OWNER = { ADMIN_EMAIL: 'owner@example.com', ADMIN_PASSWORD: 'test-only' };
-const mk = env => { const store = memoryStore(); const core = createCore({ store, env }); return { store, call: (m, path, body, t = '') => core.handle(m, path, body || {}, t, '1.1.1.1') }; };
+const mk = env => { const store = memoryStore(); const core = createCore({ store, env }); return { store, call: (m, path, body, t = '') => core.handle(m, path, body || {}, '1.1.1.1', { admin: t, mentor: t }) }; };
 const asha = { id: 'm1', name: 'Asha Rao', email: 'asha@example.com', phone: '9811100001', cat: 'litigation', active: true };
 
 test('without demo mode there is no default admin login', async () => {
@@ -77,11 +77,11 @@ for (const v of [undefined, '', 'false', 'TRUE', 'True', '1', 'yes', 'on', ' tru
   test(`production refuses demo behaviour: DEMO_MODE=${JSON.stringify(v)}`, async () => {
     const env = { DEMO_MODE: v, DEMO_SHOW_OTP: 'true', ADMIN_EMAIL: 'owner@example.com', ADMIN_PASSWORD: 'test-only', SESSION_PEPPER: 'test-only' };
     const store = memoryStore(); const core = createCore({ store, env });
-    const call = (m, path, body, t = '') => core.handle(m, path, body || {}, t, '1.1.1.1');
+    const call = (m, path, body, t = '') => core.handle(m, path, body || {}, '1.1.1.1', { admin: t, mentor: t });
     expect((await call('GET', '/api/mentors')).data.mentors).toEqual([]);          // no sample data
     expect(store.count('mentor') + store.count('booking')).toBe(0);
     await store.put('mentor', 'm1', asha);
-    const t = (await call('POST', '/api/admin/login', { email: env.ADMIN_EMAIL, password: env.ADMIN_PASSWORD })).data.token;
+    const t = cookieToken(await call('POST', '/api/admin/login', { email: env.ADMIN_EMAIL, password: env.ADMIN_PASSWORD }));
     expect((await call('POST', '/api/admin/reset', {}, t)).status).toBe(403);       // no reset, even for the owner
     expect(store.count('mentor')).toBe(1);
     const otp = await call('POST', '/api/mentor/otp', { email: 'asha@example.com' });

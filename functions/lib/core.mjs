@@ -61,13 +61,13 @@ export function createCore(opts) {
     settings, mentors, pathsLive, newId, msgsFor, studentView, researchStudentView, slotsFor, claimSlot, holdSlot, offerSlots, takenSet, isOpen,
     env, newSession, endSession, sessionCookie, actor, can, bookings, settingsFor, declinesThisMonth, mentorView, adminView, altChoicesFor, cleanLink, mailCtx, compose, MAIL_LABEL, MAIL_CAP, seedOnce, SHOW_OTP, ADMIN_EMAIL, ADMIN_PASSWORD };
 
-  async function route(method, path, body, token, ip, cookies) {
+  async function route(method, path, body, ip, cookies) {
     body = body || {};
     const seg = path.replace(/^\/api\/?/, '').split('/').filter(Boolean);
     const p0 = seg[0], p1 = seg[1], p2 = seg[2], p3 = seg[3];
 
     // Moved route files return null for paths that are not theirs.
-    const req = { method, seg, body, token, ip, cookies: cookies || {} };   // cookies: { admin, mentor } session tokens
+    const req = { method, seg, body, ip, cookies: cookies || {} };   // cookies: { admin, mentor } session tokens
     for (const r of [publicRoutes, studentRoutes, researchRoutes, loginRoutes, mentorRoutes, adminRoutes]) { const out = await r.handle(ctx, req); if (out) return out; }
 
     return err(404, 'Not found');
@@ -85,12 +85,12 @@ export function createCore(opts) {
   }
 
   return {
-    async handle(method, path, body, token, ip, cookies) {
+    async handle(method, path, body, ip, cookies) {
       // Ahead of seeding and mail: both use the database, so either can throw or hang when it is down.
       if (isHealth(path)) return health();
       await ensureSeed();
       try { await processMail(); } catch (e) { /* never block a request on email */ }
-      try { return await route(method, path, body, token, ip, cookies); }
+      try { return await route(method, path, body, ip, cookies); }
       catch (e) { if (env.DEBUG_ERRORS) console.error(e); return { status: 500, data: { error: 'Something went wrong. Please try again.' } }; }
     }
   };

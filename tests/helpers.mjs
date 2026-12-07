@@ -12,17 +12,29 @@ export function check(name, ok, info) {
   expect.soft(!!ok, name + detail).toBe(true);
 }
 
-/** Calls the API directly. GET bodies become query strings. Returns { status, data }. */
+/** Calls the API directly, sending `token` as both session cookies. GET bodies become query strings.
+ * Returns { status, data }, plus token: the session cookie the reply set, when it set one. */
 export async function api(method, path, body, token) {
   let url = BASE + path;
   const opts = { method, headers: { 'content-type': 'application/json', origin: BASE } };
-  if (token) opts.headers.authorization = 'Bearer ' + token;
+  if (token) opts.headers.cookie = `__Host-lg_admin=${token}; __Host-lg_mentor=${token}`;
   if (method === 'GET' && body) url += '?' + new URLSearchParams(body);
   else if (body) opts.body = JSON.stringify(body);
   const r = await fetch(url, opts);
   let data;
   try { data = await r.json(); } catch (e) { data = { raw: true }; }
-  return { status: r.status, data };
+  const set = r.headers.getSetCookie().map(c => c.split(';')[0]).find(c => /^__Host-lg_\w+=./.test(c));
+  return set ? { status: r.status, data, token: set.slice(set.indexOf('=') + 1) } : { status: r.status, data };
+}
+
+/** The session token in a core reply's Set-Cookie values ('' when there is none). */
+export const cookieToken = r => ((r.cookies || [])[0] || '').split(';')[0].split('=')[1] || '';
+
+/** Signs a browser context in: adds the session cookies a login would set. */
+export async function signIn(context, { admin, mentor } = {}) {
+  // domain + path, not url: Chromium refuses a Secure cookie given an http:// url.
+  const c = (name, value) => ({ name: '__Host-lg_' + name, value, domain: new URL(BASE).hostname, path: '/', httpOnly: true, secure: true, sameSite: 'Strict' });
+  await context.addCookies([admin && c('admin', admin), mentor && c('mentor', mentor)].filter(Boolean));
 }
 
 /** The sess row key for a session token: its SHA-256 hex. The row never holds the token. */
@@ -30,8 +42,8 @@ export const sessKey = tok => createHash('sha256').update(tok).digest('hex');
 
 export async function adminToken() {
   const r = await api('POST', '/api/admin/login', ADMIN);
-  if (!r.data.token) throw new Error('Admin login failed. Set ADMIN_EMAIL / ADMIN_PASSWORD to match your local .dev.vars.');
-  return r.data.token;
+  if (!r.token) throw new Error('Admin login failed. Set ADMIN_EMAIL / ADMIN_PASSWORD to match your local .dev.vars.');
+  return r.token;
 }
 
 /** Restores the sample data. Returns a fresh owner token (the reset ends older sessions). */
@@ -42,7 +54,7 @@ export async function resetData() {
 
 export async function mentorToken(phone) {
   const o = await api('POST', '/api/mentor/otp', { phone });
-  return (await api('POST', '/api/mentor/login', { phone, code: o.data.demoCode })).data.token;
+  return (await api('POST', '/api/mentor/login', { phone, code: o.data.demoCode })).token;
 }
 
 /** A complete, valid booking for the API. Pass fields to override, e.g. student({ mentorId: 'm4', phone: '9811150000' }). */

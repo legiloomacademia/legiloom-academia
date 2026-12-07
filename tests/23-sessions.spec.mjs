@@ -2,7 +2,7 @@
 // Asserts compare tokens only as booleans or lengths, so a failing test never prints one.
 import { test, expect } from '@playwright/test';
 import { createCore } from '../functions/lib/core.mjs';
-import { onlyDesktop, BASE, ADMIN, api, resetData, sessKey } from './helpers.mjs';
+import { onlyDesktop, BASE, ADMIN, api, resetData, sessKey, cookieToken, mentorLoginUI, toastHas, watchErrors } from './helpers.mjs';
 import { memoryStore } from './memory-store.mjs';
 
 onlyDesktop(test);
@@ -51,14 +51,15 @@ test('each login sets its cookie with HttpOnly, Secure, SameSite=Strict, Path=/ 
     expect(r.status, label + ' login').toBe(200);
     const c = r.set[name];
     expect(!!c, label + ' login sets ' + name).toBe(true);
-    expect(c.value === r.data.token, label + ' cookie carries the same session as the reply token').toBe(true);
+    expect(c.value.length, label + ' cookie carries a session token').toBe(32);
+    expect('token' in r.data, label + ' login JSON carries no token').toBe(false);
     expect(c.attrs, label + ' cookie attributes').toEqual(attrs(maxAge));
   }
 });
 
 test('the cookie alone opens the console, and /api/session names who is in', async () => {
   const m = cookie(await codeLogin('mentor', MEERA), 'mentor');
-  const a = owner;   // the login cookie is the reply token (first test)
+  const a = owner;
   expect((await call('GET', '/api/mentor/me', null, { cookies: { mentor: m } })).status, 'mentor cookie opens /api/mentor/me').toBe(200);
   expect((await call('GET', '/api/admin/data', null, { cookies: { admin: a } })).status, 'admin cookie opens /api/admin/data').toBe(200);
   expect((await call('GET', '/api/mentor/me')).status, 'no cookie, no token').toBe(401);
@@ -107,12 +108,12 @@ test('a mentor with extra access who logs out of one console keeps the other', a
 
 test('no sess row holds a token: each row is keyed by the SHA-256 of its token', async () => {
   const store = memoryStore(); const core = createCore({ store, env: { DEMO_MODE: 'true' } });
-  const go = (m, path, body, cookies) => core.handle(m, path, body || {}, '', '1.1.1.1', cookies);
+  const go = (m, path, body, cookies) => core.handle(m, path, body || {}, '1.1.1.1', cookies);
   await go('GET', '/api/mentors');
-  const toks = [(await go('POST', '/api/admin/login', { email: 'admin@demo.in', password: 'Demo@2026' })).data.token];
+  const toks = [cookieToken(await go('POST', '/api/admin/login', { email: 'admin@demo.in', password: 'Demo@2026' }))];
   for (const [kind, email] of [['mentor', MEERA], ['team', RAHUL]]) {
     const o = await go('POST', `/api/${kind}/otp`, { email });
-    toks.push((await go('POST', `/api/${kind}/login`, { email, code: o.data.demoCode })).data.token);
+    toks.push(cookieToken(await go('POST', `/api/${kind}/login`, { email, code: o.data.demoCode })));
   }
   expect(toks.every(t => typeof t === 'string' && t.length === 32), 'three logins gave tokens').toBe(true);
   const sess = JSON.parse(store.dump()).sess || {};
@@ -123,10 +124,69 @@ test('no sess row holds a token: each row is keyed by the SHA-256 of its token',
   expect((await go('GET', '/api/admin/data', {}, { admin: toks[2] })).status, 'core reads the admin cookie').toBe(200);
 });
 
-test('a Bearer token still works (until Task 22)', async () => {
-  const r = await codeLogin('mentor', SANA);
-  expect((await call('GET', '/api/mentor/me', null, { bearer: r.data.token })).status).toBe(200);
-  expect((await call('GET', '/api/admin/data', null, { bearer: owner })).status).toBe(200);
+test('a Bearer token gets 401: only the cookie opens a console', async () => {
+  const m = cookie(await codeLogin('mentor', SANA), 'mentor');
+  expect((await call('GET', '/api/mentor/me', null, { bearer: m })).status, 'mentor token as Bearer').toBe(401);
+  expect((await call('GET', '/api/admin/data', null, { bearer: owner })).status, 'owner token as Bearer').toBe(401);
+  expect((await call('GET', '/api/mentor/me', null, { cookies: { mentor: m } })).status, 'the same token as a cookie').toBe(200);
+});
+
+// ---- the page: sessions live in HttpOnly cookies only ----
+
+/** The page's localStorage session keys that older versions used. */
+const oldKeys = page => page.evaluate(() => ['mb_atoken', 'mb_mtoken'].filter(k => localStorage.getItem(k) !== null));
+
+test('after a UI login localStorage holds no token, the reply has none, and a reload stays signed in', async ({ page }) => {
+  const errs = watchErrors(page);
+  // mentor
+  const mReply = page.waitForResponse(r => r.url().endsWith('/api/mentor/login'));
+  await mentorLoginUI(page, 'Vikram');
+  expect.soft('token' in await (await mReply).json(), 'mentor login JSON carries no token').toBe(false);
+  expect.soft(await oldKeys(page), 'mentor: no token in localStorage').toEqual([]);
+  await page.reload();
+  await expect.soft(page.getByText('Signed in as'), 'mentor stays signed in after a reload').toBeVisible();
+  // owner
+  await page.goto('/#/admin');
+  await page.fill('input[type=email]', ADMIN.email); await page.fill('input[type=password]', ADMIN.password);
+  const aReply = page.waitForResponse(r => r.url().endsWith('/api/admin/login'));
+  await page.click('main button:has-text("Log in")'); await page.waitForSelector('[data-tab="bookings"]');
+  expect.soft('token' in await (await aReply).json(), 'owner login JSON carries no token').toBe(false);
+  expect.soft(await oldKeys(page), 'owner: no token in localStorage').toEqual([]);
+  await page.reload();
+  await expect.soft(page.locator('[data-tab="bookings"]'), 'owner stays signed in after a reload').toBeVisible();
+  expect(errs).toEqual([]);
+});
+
+test('a leftover mb_atoken from an old visit is removed on load', async ({ page }) => {
+  await page.addInitScript(() => { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('mb_atoken', 'old-visit'); localStorage.setItem('mb_mtoken', 'old-visit'); } });
+  await page.goto('/#/admin');
+  await expect(page.getByRole('heading', { name: 'Admin login' })).toBeVisible();
+  await expect.poll(() => oldKeys(page), 'old tokens removed').toEqual([]);
+});
+
+test('a mentor with extra access opens the team console, logs out of it, and the mentor portal still works', async ({ page }) => {
+  await api('POST', '/api/admin/mentors/m2/action', { action: 'perms', perms: ['feedback'] }, owner);
+  await mentorLoginUI(page, 'Rohan');
+  await page.click('button:has-text("Team console")');
+  await page.waitForSelector('[data-tab]');
+  expect(await page.textContent('header'), 'the team console names the mentor').toContain('(mentor)');
+  await page.click('header button:has-text("Log out")');
+  await expect(page, 'back in the mentor portal').toHaveURL(/#\/mentor$/);
+  await expect(page.getByText('Signed in as')).toBeVisible();
+  await page.click('button:has-text("My availability")'); await page.click('button:has-text("Save availability")');
+  expect(await toastHas(page, /Availability saved/), 'the mentor session still works').toBe(true);
+  await page.reload();
+  await expect(page.getByText('Signed in as'), 'and survives a reload').toBeVisible();
+});
+
+test('a session deleted on the server sends the next click to the login screen with "Please log in again."', async ({ page, context }) => {
+  await mentorLoginUI(page, 'Ananya');
+  const m = (await context.cookies()).find(c => c.name === '__Host-lg_mentor');
+  expect(!!m, 'the browser holds the mentor cookie').toBe(true);
+  expect((await call('POST', '/api/logout', { as: 'mentor' }, { cookies: { mentor: m.value } })).status).toBe(200);   // the browser keeps its cookie
+  await page.click('button:has-text("My availability")'); await page.click('button:has-text("Save availability")');
+  await expect(page.getByRole('heading', { name: 'Mentor login' })).toBeVisible();
+  await expect(page.locator('main .err')).toHaveText('Please log in again.');
 });
 
 test('owner sessions survive a demo reset; mentor sessions do not', async () => {
@@ -134,7 +194,8 @@ test('owner sessions survive a demo reset; mentor sessions do not', async () => 
   const m = cookie(await codeLogin('mentor', SANA), 'mentor');
   const reset = await call('POST', '/api/admin/reset', {}, { cookies: { admin: owner } });
   expect(reset.status).toBe(200);
-  expect(reset.set['__Host-lg_admin'] && reset.set['__Host-lg_admin'].value === reset.data.token, 'reset signs the owner in with a cookie').toBe(true);
+  expect(cookie(reset, 'admin').length, 'reset signs the owner in with a cookie').toBe(32);
+  expect('token' in reset.data, 'the reset JSON carries no token').toBe(false);
   expect((await call('GET', '/api/admin/data', null, { cookies: { admin: keep } })).status, 'the other owner device stays signed in').toBe(200);
   expect((await call('GET', '/api/mentor/me', null, { cookies: { mentor: m } })).status, 'mentor sessions end with the reset').toBe(401);
 });

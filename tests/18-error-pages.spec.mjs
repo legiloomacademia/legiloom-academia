@@ -4,7 +4,7 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import fs from 'node:fs';
-import { api, student, firstOpenSlot, resetData, solveChallenge, mentorToken, adminToken, ADMIN } from './helpers.mjs';
+import { api, student, firstOpenSlot, resetData, solveChallenge, mentorToken, adminToken, ADMIN, signIn } from './helpers.mjs';
 
 const SUPPORT = 'support.legiloomacademia@gmail.com';
 const PAGES = {
@@ -74,12 +74,12 @@ async function adminLogin(page) {
 let mTok, aTok;
 async function mentorSession(page) {
   mTok = mTok || await mentorToken('9876543216'); // Dr. Kavita Rao (m7)
-  await page.addInitScript(t => { localStorage.setItem('mb_mtoken', t); localStorage.setItem('mb_mname', 'Dr. Kavita Rao'); }, mTok);
+  await signIn(page.context(), { mentor: mTok });
   return mTok;
 }
 async function adminSession(page) {
   aTok = aTok || await adminToken();
-  await page.addInitScript(t => { localStorage.setItem('mb_atoken', t); }, aTok);
+  await signIn(page.context(), { admin: aTok });
   return aTok;
 }
 
