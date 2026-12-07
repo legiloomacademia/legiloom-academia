@@ -37,6 +37,12 @@ test('a code works once, then is refused, even when the right code is sent twice
   expect((await Promise.all([auth.checkCode('mentor:m1', code), auth.checkCode('mentor:m1', code)])).sort()).toEqual(['expired', 'ok']);
 });
 
+test('a code row left by the old plain-text format is refused as expired, not a crash', async () => {
+  const store = memoryStore(); const auth = createAuth({ store, now: () => 1000, pepper: PEPPER });
+  await store.put('otp', 'mentor:m1', { code: '123456', exp: 2000, tries: 0 });
+  expect(await auth.checkCode('mentor:m1', '123456')).toBe('expired');
+});
+
 test('a code expires after 10 minutes', async () => {
   let t = 0; const auth = createAuth({ store: memoryStore(), now: () => t, pepper: PEPPER });
   const code = await auth.issueCode('team:s1');

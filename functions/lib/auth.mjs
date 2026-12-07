@@ -29,7 +29,7 @@ export function createAuth({ store, now, pepper }) {
   }
   async function checkCode(okey, code) {
     const o = await store.get('otp', okey);
-    if (!o || o.exp < now()) return 'expired';
+    if (!o || !o.hash || o.exp < now()) return 'expired';   // !o.hash: a row from before hashing
     let n = 1; while (n <= 5 && !(await store.add('otptry', o.nonce + ':' + n, { at: now() }))) n++;   // every guess, right or wrong, uses one of 5
     if (n > 5) return 'locked';
     const sig = Uint8Array.from(o.hash.match(/../g), h => parseInt(h, 16));
