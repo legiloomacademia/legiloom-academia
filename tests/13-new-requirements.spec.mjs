@@ -51,7 +51,7 @@ test.describe('desktop', () => {
     ml = await mails(own, b.id);
     check('accepting emails the mentor a confirmation', ml.some(m => m.kind === 'mentor_confirmed' && m.status === 'sent'));
     check('reply reminders are cancelled once the mentor replies', ml.filter(m => m.kind === 'mentor_pending').every(m => m.status === 'cancelled'), ml.filter(m => m.kind === 'mentor_pending').map(m => m.status));
-    check('2-hour student reminder and "session today" mentor reminder scheduled', ml.some(m => m.kind === 'student_reminder' && m.status === 'scheduled') && ml.some(m => m.kind === 'mentor_today' && m.status === 'scheduled'));
+    check('1-hour student reminder and "session today" mentor reminder scheduled', ml.some(m => m.kind === 'student_reminder' && m.status === 'scheduled') && ml.some(m => m.kind === 'mentor_today' && m.status === 'scheduled'));
     const lr = (await api('POST', '/api/mentor/bookings/' + b.id + '/link', { url: 'https://us05web.zoom.us/j/12345678901?pwd=abc' }, mt)).data;
     ml = await mails(own, b.id);
     const link = ml.find(m => m.kind === 'student_link');

@@ -104,7 +104,7 @@ const SEED_RESEARCH = [
 ];
 // The known access token of a sample booking or submission (demo only), so the demo guide and the tests can open it.
 export const demoToken = id => ('demo-' + id + '-xxxxxxxxxxxxxxxxxxxxxx').slice(0, 22);
-export const SEED_VERSION = 10;   // bump when the sample data changes: the site reloads it once on next start
+export const SEED_VERSION = 11;   // bump when the sample data changes: the site reloads it once on next start
 
 function seedAll(now) {
   const avail = new Set(defaultAvail());
@@ -198,8 +198,8 @@ export function createSeed({ store, now, env, fileRows, compose, grantAccess }) 
     add('student_paid', b1, true, b1.createdAt + 60000, 'sent'); add('mentor_request', b1, false, b1.createdAt + 60000, 'sent');
     add('mentor_confirmed', b1, false, t - 26 * 3600000, 'sent'); add('student_link', b1, true, b1.link.at, 'sent');
     const c1 = { status: 'confirmed', mentorId: b1.mentorId, slot: b1.slot }; const p1 = istParts(slotMs(b1.slot));
-    add('student_reminder', b1, true, slotMs(b1.slot) - 2 * 3600000, 'scheduled', c1);
-    add('mentor_today', b1, false, Math.min(Date.UTC(p1.y, p1.m, p1.d, 8) - IST, slotMs(b1.slot) - 2 * 3600000), 'scheduled', c1);
+    add('student_reminder', b1, true, slotMs(b1.slot) - 3600000, 'scheduled', c1);
+    add('mentor_today', b1, false, Math.min(Date.UTC(p1.y, p1.m, p1.d, 8) - IST, slotMs(b1.slot) - 3600000), 'scheduled', c1);
     add('student_paid', b3, true, b3.createdAt + 60000, 'sent'); add('student_newtimes', b3, true, t - 25 * 3600000, 'sent');
     add('student_paid', b4, true, b4.createdAt + 60000, 'sent'); add('mentor_request', b4, false, b4.createdAt + 60000, 'sent');
     const c4 = { status: 'await', mentorId: b4.mentorId, slot: b4.slot };

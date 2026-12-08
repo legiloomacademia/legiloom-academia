@@ -701,7 +701,7 @@ body.noscroll{overflow:hidden}
           <ol style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:10px;font-size:15px;color:var(--ink2);">
             <li style="display:flex;gap:10px;"><b style="color:#047857;">✓</b><span>{{ last && last.free ? 'Free ' + last.duration + '-minute session' : '₹' + (last && last.amount) + ' received for a ' + (last && last.duration) + '-minute session' }} · {{ last && last.slotLabel }} · Booking ID <b>{{ last && last.id }}</b></span></li>
             <li style="display:flex;gap:10px;"><b style="color:#047857;">✓</b><span>We've emailed your confirmation to <b>{{ last && last.email }}</b>.</span></li>
-            <li style="display:flex;gap:10px;"><b style="color:var(--acc);">●</b><span>Your mentor confirms within {{ replyHours }} hours. We'll email you the meeting link, and a reminder 2 hours before the session.</span></li>
+            <li style="display:flex;gap:10px;"><b style="color:var(--acc);">●</b><span>Your mentor confirms within {{ replyHours }} hours. We'll email you the meeting link, and a reminder 1 hour before the session.</span></li>
             <li style="display:flex;gap:10px;"><b style="color:var(--acc);">●</b><span>Chat with your mentor and join the session from the link below. Phone numbers are never shared.</span></li>
           </ol>
           <div class="note" style="display:flex;flex-direction:column;gap:8px;background:#fff;color:var(--ink2);" data-t="link-box">
@@ -974,7 +974,7 @@ body.noscroll{overflow:hidden}
           </div>
           <div v-if="mCur.status==='confirmed'" style="display:flex;flex-direction:column;gap:10px;background:#ECFDF5;border-radius:14px;padding:16px;color:#065F46;">
             <b>Confirmed. We've emailed the confirmation to you and the student.</b>
-            <span style="font-size:14px;">Create a Zoom meeting for this {{ mCur.duration }}-minute session and paste the link here. When you save it, the student gets it by email straight away, with a reminder 2 hours before.</span>
+            <span style="font-size:14px;">Create a Zoom meeting for this {{ mCur.duration }}-minute session and paste the link here. When you save it, the student gets it by email straight away, with a reminder 1 hour before.</span>
             <ul class="tips" data-t="m-link-tips">
               <li>Use the Legiloom Academia Zoom account, not your personal one.</li>
               <li>Create a new meeting for each booking, not your Personal Meeting ID.</li>

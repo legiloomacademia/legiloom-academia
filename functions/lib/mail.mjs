@@ -32,7 +32,7 @@ export function createMail({ store, now, env, settings, MAIL_TICK }) {
       student_link: ['Your session is confirmed: meeting link for ' + c.when,
         'Hi ' + first(b.student) + ',\n\n' + m.name + ' has confirmed your ' + c.dur + ' session on ' + c.when + '.\n\nJoin the meeting: ' + (b.link ? b.link.url : '(link coming soon)') + '\n\nBefore you join:\n- Join with your first name only. Your phone number is never shared.\n- Keep your questions ready so you make the most of the time.\n- You can also open the link from your booking page.' + track + help],
       student_reminder: ['Reminder: your session with ' + m.name + ' is at ' + timeOnly(b.slot) + ' today',
-        'Hi ' + first(b.student) + ',\n\nYour ' + c.dur + ' session with ' + m.name + ' starts in about 2 hours, at ' + c.when + '.\n\nJoin the meeting: ' + (b.link ? b.link.url : 'your mentor will add the link on your booking page before the session') + track + help],
+        'Hi ' + first(b.student) + ',\n\nYour ' + c.dur + ' session with ' + m.name + ' starts in about 1 hour, at ' + c.when + '.\n\nJoin the meeting: ' + (b.link ? b.link.url : 'your mentor will add the link on your booking page before the session') + track + help],
       student_newtimes: [m.name + ' offered new times for ' + b.id,
         'Hi ' + first(b.student) + ',\n\n' + m.name + ' cannot make your original time and has offered these instead:\n' + (b.alts || []).map(k => '- ' + slotLabel(k) + ' IST').join('\n') + '\n\nPick one on your booking page to confirm. There is no extra cost.' + track + help],
       student_refund: ['Refund processed for ' + b.id, 'Hi ' + first(b.student) + ',\n\nWe have refunded ' + c.fee + ' for booking ' + b.id + ' with ' + m.name + '. It usually reaches your account in 5 to 7 working days.' + help],
@@ -51,7 +51,7 @@ export function createMail({ store, now, env, settings, MAIL_TICK }) {
     const t = T[kind] || [kind, ''];
     return { subject: t[0], body: t[1] + SIGN };
   }
-  const MAIL_LABEL = { student_paid: 'Payment received', student_link: 'Meeting link', student_reminder: '2-hour reminder', student_newtimes: 'New times offered', student_refund: 'Refund', mentor_request: 'New request', mentor_pending: 'Reply reminder', mentor_confirmed: 'Booking confirmed', mentor_today: 'Session today', login_code: 'Login code', research_paid: 'Paper received', research_result: 'Report ready' };
+  const MAIL_LABEL = { student_paid: 'Payment received', student_link: 'Meeting link', student_reminder: '1-hour reminder', student_newtimes: 'New times offered', student_refund: 'Refund', mentor_request: 'New request', mentor_pending: 'Reply reminder', mentor_confirmed: 'Booking confirmed', mentor_today: 'Session today', login_code: 'Login code', research_paid: 'Paper received', research_result: 'Report ready' };
   // Sends (records) an email now, or schedules it for `opts.at`. `opts.cond` = what the booking must still look like when it falls due.
   async function sendMail(kind, to, ctx, opts) {
     opts = opts || {}; if (!to || !validEmail(to.email)) return;
@@ -87,8 +87,8 @@ export function createMail({ store, now, env, settings, MAIL_TICK }) {
       if (b.link && b.link.url) await sendMail('student_link', student, c);
       const cond = { status: 'confirmed', mentorId: b.mentorId, slot: b.slot };
       const start = slotMs(b.slot); const p = istParts(start);
-      await sendMail('student_reminder', student, c, { at: start - 2 * 3600000, cond });
-      await sendMail('mentor_today', mentor, c, { at: Math.min(Date.UTC(p.y, p.m, p.d, 8) - IST, start - 2 * 3600000), cond });
+      await sendMail('student_reminder', student, c, { at: start - 3600000, cond });
+      await sendMail('mentor_today', mentor, c, { at: Math.min(Date.UTC(p.y, p.m, p.d, 8) - IST, start - 3600000), cond });
     }
     if (event === 'link') await sendMail('student_link', student, c);
     if (event === 'newtimes') await sendMail('student_newtimes', student, c);
