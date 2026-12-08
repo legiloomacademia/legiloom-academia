@@ -5,11 +5,12 @@ import { clean, num, maskAcc } from '../util.mjs';
 import { validEmail, validName, normPhone, showPhone, txt } from '../../../public/validate.mjs';
 import { mentorFees } from '../bookings.mjs';
 import { defaultAvail } from '../seed.mjs';
+import { withoutHash } from '../auth.mjs';
 
 const DEMAND_BASE = { corporate: { count: 15, price: '₹299' } };
 
 export async function handle(ctx, req) {
-  const { store, env, now, ok, err, take, audit, sendMail, bookingMails, newSession, endSession, actor, can, settings, settingsFor, mentors, bookings, pathsLive, adminView, altChoicesFor, holdSlot, offerSlots, mailCtx, compose, MAIL_LABEL, MAIL_CAP, seedOnce, loadFile, checkFile, saveFile, SHOW_OTP, ADMIN_EMAIL, ADMIN_PASSWORD, sessionCookie } = ctx;
+  const { store, env, now, ok, err, take, audit, grantAccess, sendMail, bookingMails, newSession, endSession, actor, can, settings, settingsFor, mentors, bookings, pathsLive, adminView, altChoicesFor, holdSlot, offerSlots, mailCtx, compose, MAIL_LABEL, MAIL_CAP, seedOnce, loadFile, checkFile, saveFile, SHOW_OTP, ADMIN_EMAIL, ADMIN_PASSWORD, sessionCookie } = ctx;
   const { method, seg, body, ip, cookies } = req;
   const p0 = seg[0], p1 = seg[1], p2 = seg[2], p3 = seg[3];
     if (p0 === 'admin' && p1 === 'login' && method === 'POST') {
@@ -38,7 +39,7 @@ export async function handle(ctx, req) {
         if (can(a, 'bookings') || can(a, 'transactions') || can(a, 'payouts')) out.bookings = all.map(b => adminView(b, mmap, fbmap, fullContact));
         if (can(a, 'research')) {
           const staff = await store.all('staff');
-          out.research = (await store.all('research')).filter(r => !r.reserved).sort((x, y) => y.createdAt - x.createdAt).map(r => Object.assign({}, r, { created: stamp(r.createdAt), due: stamp(r.dueAt), hoursLeft: Math.ceil((r.dueAt - now()) / 3600000), phoneShown: showPhone(r.phone),
+          out.research = (await store.all('research')).filter(r => !r.reserved).sort((x, y) => y.createdAt - x.createdAt).map(r => Object.assign(withoutHash(r), { created: stamp(r.createdAt), due: stamp(r.dueAt), hoursLeft: Math.ceil((r.dueAt - now()) / 3600000), phoneShown: showPhone(r.phone),
             assigneeName: r.assignee ? (r.assignee.kind === 'staff' ? (staff.find(s => s.id === r.assignee.id) || {}).name : (mmap[r.assignee.id] || {}).name) || '' : '', resultAt: r.result ? stamp(r.result.at) : '' }));
           out.reviewers = staff.filter(s => s.active && (s.perms || []).includes('research')).map(s => ({ key: 'staff:' + s.id, name: s.name + ' (team)' })).concat(ms.filter(m => m.active !== false && (m.cat === 'research' || (m.perms || []).includes('research'))).map(m => ({ key: 'mentor:' + m.id, name: m.name + ' (mentor)' })));
         }
@@ -87,6 +88,16 @@ export async function handle(ctx, req) {
         if (f.owner && f.owner.type === 'research' && !can(a, 'research')) return deny();
         if (f.owner && f.owner.type === 'booking' && !can(a, 'bookings')) return deny();
         return ok({ file: { name: f.name, mime: f.mime, data: f.data } });
+      }
+
+      // A new access link for a student who lost theirs. The old token stops working; the new one is sent once and never logged.
+      if ((p1 === 'bookings' || p1 === 'research') && p2 && p3 === 'access-link' && method === 'POST') {
+        if (!can(a, p1)) return deny();
+        const tbl = p1 === 'bookings' ? 'booking' : 'research';
+        const d = await store.get(tbl, p2); if (!d || d.reserved) return err(404, p1 === 'bookings' ? 'Booking not found' : 'Submission not found');
+        const accessToken = await grantAccess(d); await store.put(tbl, d.id, d);
+        await audit(a.name, d.id + ' access link replaced');
+        return ok({ id: d.id, accessToken });
       }
 
       // ----- bookings & payments -----

@@ -5,6 +5,8 @@ import { rnd, digits, clean } from './util.mjs';
 const enc = new TextEncoder();
 const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
 const sha = async t => hex(await crypto.subtle.digest('SHA-256', enc.encode(t)));
+// A view of a booking or submission without its access-token hash, for anything sent to a browser.
+export const withoutHash = ({ tokHash, ...doc }) => doc;
 // name: 'admin' (owner and team) or 'mentor'. An empty token with hours 0 clears the cookie.
 export const sessionCookie = (name, tok, hours) => `__Host-lg_${name}=${tok}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${hours * 3600}`;
 
@@ -41,6 +43,24 @@ export function createAuth({ store, now, pepper }) {
     await store.del('otp', okey);
     return 'ok';
   }
+  // Student access: 128 random bits, sent once. The record keeps only HMAC(pepper, 'access:' + token).
+  const accessMsg = token => enc.encode('access:' + token);
+  async function newAccessToken() {
+    const b = crypto.getRandomValues(new Uint8Array(16));
+    const token = btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    return { token, hash: hex(await crypto.subtle.sign('HMAC', await hmacKey(), accessMsg(token))) };
+  }
+  // crypto.subtle.verify compares the whole HMAC in constant time; a malformed hash or a non-string token never matches.
+  async function checkAccessToken(doc, token) {
+    if (!pepper || !doc || typeof token !== 'string' || !/^[0-9a-f]{64}$/.test(doc.tokHash || '')) return false;
+    const sig = Uint8Array.from(doc.tokHash.match(/../g), h => parseInt(h, 16));
+    return crypto.subtle.verify('HMAC', await hmacKey(), sig, accessMsg(token));
+  }
+  // Gives a record a new access token (or the given one, for sample data), replacing any old one. Returns the token.
+  async function grantAccess(doc, token) {
+    const t = token ? { token, hash: hex(await crypto.subtle.sign('HMAC', await hmacKey(), accessMsg(token))) } : await newAccessToken();
+    doc.tokHash = t.hash; return t.token;
+  }
   // The row is keyed by the token's SHA-256 and never holds the token, so a database copy opens no session.
   // An owner login keeps two devices: the oldest unexpired owner rows beyond that are closed. Team and mentor sessions are not capped.
   // shortcut: two owner logins at the same moment can both skip the trim and leave three rows; the next login trims them (owner logins are 8 per 15 minutes).
@@ -73,5 +93,5 @@ export function createAuth({ store, now, pepper }) {
     if (String(body.chalAns || '').trim() !== String(c.a)) return 'The verification answer is wrong. Please try the new question.';
     return null;
   }
-  return { limit, take, issueCode, checkCode, newSession, endSession, actor, can, audit, checkChallenge };
+  return { limit, take, issueCode, checkCode, newAccessToken, checkAccessToken, grantAccess, newSession, endSession, actor, can, audit, checkChallenge };
 }

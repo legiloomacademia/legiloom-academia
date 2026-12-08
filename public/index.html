@@ -165,7 +165,7 @@ button:disabled,input:disabled,select:disabled{cursor:not-allowed}a:hover{color:
 .brand-text{display:flex;flex-direction:column;line-height:1.15;min-width:0}
 .brand-tag{font-size:13px;font-weight:600;color:var(--soft);margin-top:2px}
 .chathead{padding:10px 12px;border-bottom:1px solid #E6F3FC;font-weight:800;font-size:14px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 8px}
-.chatnote{font-weight:600;color:var(--mut);font-size:12px;white-space:nowrap}
+.chatnote{font-weight:600;color:var(--mut);font-size:12px}
 .tips{margin:0;padding-left:18px;font-size:13px;line-height:1.55;display:flex;flex-direction:column;gap:2px}
 .chatin{display:flex;gap:8px;padding:10px;border-top:1px solid #E6F3FC}
 .chatin input{flex:1;font:400 15px 'Nunito',sans-serif;border:1.5px solid var(--line2);border-radius:12px;padding:10px 12px;min-height:44px;min-width:0}
@@ -426,9 +426,8 @@ body.noscroll{overflow:hidden}
       </div>
       <div class="card" style="padding:20px;display:flex;flex-direction:column;gap:10px;">
         <h3 class="disp" style="margin:0;font-size:21px;font-weight:800;">Track my submission</h3>
-        <p style="margin:0;font-size:15px;line-height:1.5;color:var(--soft);">Check the status and download your report with your submission ID and mobile number.</p>
-        <div class="grid2"><label class="fld">Submission ID<input type="text" v-model="rst.id" placeholder="RS-1005" autocomplete="off" data-t="rs-id"></label><label class="fld">Mobile<input type="tel" v-model="rst.phone" inputmode="numeric" placeholder="98765 43210" autocomplete="off" data-t="rs-phone"></label></div>
-        <button type="button" class="btn-ghost" style="align-self:flex-start;" @click="rsLookup">Check status</button>
+        <p style="margin:0;font-size:15px;line-height:1.5;color:var(--soft);">Check the status and download your report from the link we gave you when you submitted.</p>
+        <p style="margin:0;font-size:15px;color:var(--ink2);" data-t="no-link">Open the link from your confirmation. Lost it? <a href="#help">Contact us</a>.</p>
         <p v-if="rst.err" class="err">{{ rst.err }}</p>
       </div>
     </div>
@@ -500,12 +499,16 @@ body.noscroll{overflow:hidden}
       <div v-if="rsStep==='done' && rsLast" class="okbox pop" style="flex-direction:column;align-items:flex-start;gap:8px;">
         <span class="disp" style="font-size:22px;">Submitted! Your ID is {{ rsLast.id }}</span>
         <span style="font-weight:600;">₹{{ rsLast.fee }} paid. Your result will be ready by <b>{{ rsLast.due }}</b> (within 48 hours). We've emailed you a confirmation and will email you again when the report is ready.</span>
-        <button type="button" class="btn-ghost" @click="rst.id=rsLast.id;rst.phone=rsPhone;rsLookup()">Track this submission</button>
+        <div class="note" style="display:flex;flex-direction:column;gap:8px;background:#fff;color:var(--ink2);" data-t="link-box">
+          <span><b>Save this link.</b> We show it only once. It opens your submission, and anyone who has it can open it too, so keep it to yourself.</span>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;"><input type="text" readonly :value="linkFor(rsLast.id, rsToken)" aria-label="Your submission link" data-t="my-link" style="flex:1 1 240px;min-width:0;" @focus="$event.target.select()"><button type="button" class="btn-ghost" @click="copyLink(linkFor(rsLast.id, rsToken))">Copy link</button></div>
+        </div>
+        <button type="button" class="btn-ghost" @click="rst.id=rsLast.id;rst.token=rsToken;rsLookup()">Track this submission</button>
       </div>
       <div v-if="rsStep==='failed' && rsLast" class="pop" style="display:flex;flex-direction:column;gap:10px;background:#FFF7ED;border-radius:16px;padding:18px;color:#7C2D12;">
         <b class="disp" style="font-size:20px;">Payment didn't go through</b>
         <span>Your paper is saved as <b>{{ rsLast.id }}</b> but not yet in the review queue. If money left your account, our team will verify it and start the review.</span>
-        <div style="display:flex;flex-wrap:wrap;gap:10px;"><button type="button" class="btn" style="background:#B45309;" @click="rst.id=rsLast.id;rst.phone=rsPhone;rsRetry()">Try payment again</button><a v-if="waGroup" class="wa-btn" :href="waGroup" target="_blank" rel="noopener" data-t="wa-group"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.8-1.4a.5.5 0 0 0 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.9 11.9 0 0 0 4.6 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .1-1.3c0-.1-.2-.2-.4-.3z"/></svg>{{ waLabel }}</a></div>
+        <div style="display:flex;flex-wrap:wrap;gap:10px;"><button type="button" class="btn" style="background:#B45309;" @click="rst.id=rsLast.id;rst.token=rsToken;rsRetry()">Try payment again</button><a v-if="waGroup" class="wa-btn" :href="waGroup" target="_blank" rel="noopener" data-t="wa-group"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.8-1.4a.5.5 0 0 0 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.9 11.9 0 0 0 4.6 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .1-1.3c0-.1-.2-.2-.4-.3z"/></svg>{{ waLabel }}</a></div>
       </div>
     </div>
   </div>
@@ -699,9 +702,13 @@ body.noscroll{overflow:hidden}
             <li style="display:flex;gap:10px;"><b style="color:#047857;">✓</b><span>{{ last && last.free ? 'Free ' + last.duration + '-minute session' : '₹' + (last && last.amount) + ' received for a ' + (last && last.duration) + '-minute session' }} · {{ last && last.slotLabel }} · Booking ID <b>{{ last && last.id }}</b></span></li>
             <li style="display:flex;gap:10px;"><b style="color:#047857;">✓</b><span>We've emailed your confirmation to <b>{{ last && last.email }}</b>.</span></li>
             <li style="display:flex;gap:10px;"><b style="color:var(--acc);">●</b><span>Your mentor confirms within {{ replyHours }} hours. We'll email you the meeting link, and a reminder 2 hours before the session.</span></li>
-            <li style="display:flex;gap:10px;"><b style="color:var(--acc);">●</b><span>Chat with your mentor and join the session from <b>Track booking</b>. Phone numbers are never shared.</span></li>
+            <li style="display:flex;gap:10px;"><b style="color:var(--acc);">●</b><span>Chat with your mentor and join the session from the link below. Phone numbers are never shared.</span></li>
           </ol>
-          <div style="display:flex;gap:10px;flex-wrap:wrap;"><button type="button" class="btn-ghost" @click="track.id=last.id;track.phone=lastPhone;lookup();go('track')">Track this booking</button><button type="button" class="btn-ghost" @click="backToList">Book another session</button></div>
+          <div class="note" style="display:flex;flex-direction:column;gap:8px;background:#fff;color:var(--ink2);" data-t="link-box">
+          <span><b>Save this link.</b> We show it only once. It opens your booking, and anyone who has it can open it too, so keep it to yourself.</span>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;"><input type="text" readonly :value="linkFor(last.id, lastToken)" aria-label="Your booking link" data-t="my-link" style="flex:1 1 240px;min-width:0;" @focus="$event.target.select()"><button type="button" class="btn-ghost" @click="copyLink(linkFor(last.id, lastToken))">Copy link</button></div>
+        </div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;"><button type="button" class="btn-ghost" @click="track.id=last.id;track.token=lastToken;lookup();go('track')">Track this booking</button><button type="button" class="btn-ghost" @click="backToList">Book another session</button></div>
         </div>
       </div>
     </div>
@@ -728,11 +735,7 @@ body.noscroll{overflow:hidden}
       <p style="margin:0;font-size:16px;color:var(--soft);">See your status, chat with your mentor, join your video session and leave feedback.</p>
     </div>
     <div class="card" style="padding:20px;display:flex;flex-direction:column;gap:14px;">
-      <div class="grid2">
-        <label class="fld">Booking ID<input type="text" v-model="track.id" placeholder="BK-1043" autocomplete="off" data-t="trk-id"></label>
-        <label class="fld">Mobile<input type="tel" v-model="track.phone" inputmode="numeric" placeholder="98765 43210" autocomplete="off" data-t="trk-phone"></label>
-      </div>
-      <div><button type="button" class="btn" @click="lookup()">Check status</button></div>
+      <p style="margin:0;font-size:15px;color:var(--ink2);" v-if="!track.res" data-t="no-link">Open the link from your confirmation. Lost it? <a href="#help">Contact us</a>.</p>
       <p v-if="track.err" class="err">{{ track.err }}</p>
       <div v-if="track.res" class="pop" style="background:var(--bg2);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px;" data-t="trk-res">
         <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;"><b class="disp" style="font-size:20px;">{{ track.res.id }}</b><span :class="studentStatus(track.res)[1]">{{ studentStatus(track.res)[0] }}</span></div>
@@ -1152,6 +1155,11 @@ body.noscroll{overflow:hidden}
             <div v-if="aCur.phone" style="background:var(--bg2);border-radius:12px;padding:12px;font-size:14px;line-height:1.6;">
               <b>Contact (admin only)</b><br><span class="mono" style="font-size:16px;">{{ aCur.phoneShown }}</span><br v-if="aCur.email"><span v-if="aCur.email">{{ aCur.email }}</span>
               <div class="contact big"><a class="cbtn" :href="'tel:+91'+aCur.phone">Call student</a><a class="cbtn wa" :href="waLink(aCur)" target="_blank" rel="noopener">WhatsApp student</a></div>
+              <div v-if="hasPerm('bookings')" style="margin-top:10px;display:flex;flex-direction:column;gap:6px;">
+                <span>Student lost their link? A new one stops the old one working.</span>
+                <div><button type="button" class="cbtn" @click="newAccessLink('bookings', aCur.id)" data-t="a-newlink">Replace student link</button></div>
+                <div v-if="aLink.id===aCur.id" style="display:flex;flex-wrap:wrap;gap:8px;"><input type="text" readonly :value="aLink.url" aria-label="New student link" style="flex:1 1 200px;min-width:0;" @focus="$event.target.select()"><button type="button" class="cbtn" @click="copyLink(aLink.url)">Copy link</button></div>
+              </div>
             </div>
             <dl class="kv" style="margin:0;">
               <dt>Mentor</dt><dd><b>{{ aCur.mentor }}</b></dd>
@@ -1445,6 +1453,11 @@ body.noscroll{overflow:hidden}
             <template v-if="rsCur.notes"><dt>Student notes</dt><dd>{{ rsCur.notes }}</dd></template>
           </dl>
           <div><button type="button" class="btn-ghost" @click="download('admin', rsCur.file.id)">Download paper ({{ rsCur.file.name }})</button></div>
+          <div style="display:flex;flex-direction:column;gap:6px;font-size:14px;">
+            <span>Student lost their link? A new one stops the old one working.</span>
+            <div><button type="button" class="btn-ghost" @click="newAccessLink('research', rsCur.id)" data-t="a-newlink">Replace student link</button></div>
+            <div v-if="aLink.id===rsCur.id" style="display:flex;flex-wrap:wrap;gap:8px;"><input type="text" readonly :value="aLink.url" aria-label="New student link" style="flex:1 1 200px;min-width:0;" @focus="$event.target.select()"><button type="button" class="btn-ghost" @click="copyLink(aLink.url)">Copy link</button></div>
+          </div>
           <div v-if="rsCur.pay==='failed'" class="note" style="display:flex;flex-direction:column;gap:8px;">
             <b>Payment failed.</b> If the student paid, verify the UPI reference and move it into the queue.
             <label class="fld">Proof checked<input type="text" v-model="rf.proof" placeholder="e.g. Razorpay settlement, UTR matched"></label>
@@ -1629,7 +1642,7 @@ const app = Vue.createApp({
       query: '', aiErr: '', thinking: false, ai: null, interest: { price: '₹199', email: '', phone: '', note: '' }, interestSent: false, interestErr: '',
       chal: {}, chalAns: { rs: '', oth: '', int: '' }, hp: '',
       oth: { name: '', phone: '', email: '', note: '', price: '₹299' }, othSent: false, othErr: '',
-      rs: blankRs(), rsStep: 'form', rsErr: '', rsLast: null, rsPhone: '', rst: { id: '', phone: '', res: null, err: '' },
+      rs: blankRs(), rsStep: 'form', rsErr: '', rsLast: null, rsToken: '', rst: { id: '', token: '', res: null, err: '' }, aLink: { id: '', url: '' },
       examples: [
         { label: 'Judiciary or litigation?', q: 'I am in 3rd year LLB and confused between preparing for judiciary and starting litigation after graduation.' },
         { label: 'Publish a research paper', q: 'I have written a research paper on the DPDP Act. How do I get it published in a good law journal?' },
@@ -1637,8 +1650,8 @@ const app = Vue.createApp({
         { label: 'First moot court', q: 'Our team is doing its first national moot court competition. How should we prepare the memorial and oral rounds?' }
       ],
       sel: null, days: [], dayIdx: 0, slot: null, agree: false, step: 'form', bookErr: '', last: null, paper: null,
-      f: blankForm(), lastPhone: '',
-      track: { id: '', phone: '', res: null, err: '', chat: '', fbRating: 0, fbText: '', fbHeld: 'yes' },
+      f: blankForm(), lastToken: '',
+      track: { id: '', token: '', res: null, err: '', chat: '', fbRating: 0, fbText: '', fbHeld: 'yes' },
       howSteps: [['Ask or pick a path', 'Type your doubt for the AI guide, or go straight to a career path.'], ['Book in two minutes', 'Choose a 10 or 20 minute session and pay only the mentor\'s fee shown. Research guidance is free.'], ['Talk privately', 'Chat and video-call on Legiloom Academia. Neither you nor your mentor sees the other\'s number.'], ['Grow with feedback', 'Rate your session so we keep quality high.']],
       maxMB: 4,
       // mentor
@@ -1760,7 +1773,7 @@ const app = Vue.createApp({
       await this.start();
       this.checking = false; this.retryFailed = this.down;
       // The browser could not scroll to the section while the error screen was up.
-      if (!this.down && /^#[^/]/.test(location.hash)) this.go(location.hash.slice(1));
+      if (!this.down && /^#[^/]/.test(location.hash)) this.go(location.hash.slice(1).split('?')[0]);
     },
     flash(m) { this.toast = m; clearTimeout(this._t); this._t = setTimeout(() => { this.toast = ''; }, 3200); },
     feeText(n) { return n === 0 ? 'Free' : '₹' + n; },
@@ -1798,6 +1811,19 @@ const app = Vue.createApp({
       this.screen = s || 'main';
       // Plain anchors (#track) are sections, not routes.
       if ((!s && h.startsWith('#/')) || !['/', '/index.html'].includes(location.pathname)) this.showProblem('notfound');
+      // An access link: #track?id=<ID>&t=<token>. The fragment never reaches a server; the token goes only in request bodies.
+      const q = h.startsWith('#track?') ? new URLSearchParams(h.slice(7)) : null;
+      if (q && this.screen === 'main') {
+        const id = (q.get('id') || '').toUpperCase(), t = q.get('t') || '';
+        if (id.startsWith('RS-')) { this.rst.id = id; this.rst.token = t; this.rsLookup(); }
+        else { this.track.id = id; this.track.token = t; this.lookup(); this.go('track'); }
+      }
+    },
+    linkFor(id, t) { return location.origin + '/#track?id=' + encodeURIComponent(id) + '&t=' + encodeURIComponent(t || ''); },
+    async copyLink(url) { try { await navigator.clipboard.writeText(url); this.flash('Link copied.'); } catch (e) { this.flash('Could not copy. Select the link and copy it.'); } },
+    async newAccessLink(kind, id) {
+      try { const r = await api('POST', '/api/admin/' + kind + '/' + id + '/access-link', {}, PAGE); this.aLink = { id, url: this.linkFor(id, r.accessToken) }; this.flash('New link ready. The old one no longer works.'); }
+      catch (e) { this.flash(e.message); }
     },
     showProblem(kind) {
       if (this.problem) return; // an open page is not replaced by a later failure
@@ -1903,20 +1929,20 @@ const app = Vue.createApp({
       try {
         const body = { name: this.rs.name, phone: this.rs.phone, email: this.rs.email, college: this.rs.college, title: this.rs.title, ptype: this.rs.ptype, service: this.rs.service, notes: this.rs.notes, agree: this.rs.agree, file: { name: this.rs.file.name, data: this.rs.file.data }, chalId: this.chal.rs && this.chal.rs.id, chalAns: this.chalAns.rs, website: this.hp, simulateFail: this.failPay };
         const [r] = await Promise.all([api('POST', '/api/research', body), new Promise(res => setTimeout(res, 1300))]);
-        this.rsLast = r.submission; this.rsPhone = this.rs.phone; this.rsStep = r.submission.pay === 'failed' ? 'failed' : 'done';
+        this.rsLast = r.submission; this.rsToken = r.accessToken; this.rsStep = r.submission.pay === 'failed' ? 'failed' : 'done';
         const open = true; this._rsOn = false; this.rs = blankRs(); this.rs.open = open; this.rsFe = {};
       } catch (e) { this.rsStep = 'form'; this.rsErr = e.message; if (e.fields) this.rsFe = e.fields; this.loadChal('rs'); }
     },
     async rsLookup() {
       this.rst.err = ''; this.rst.res = null;
-      try { const r = await api('POST', '/api/research/lookup', { id: this.rst.id, phone: this.rst.phone }, PAGE); this.rst.res = r.submission; this.go('rs-result'); }
+      try { const r = await api('POST', '/api/research/lookup', { id: this.rst.id, token: this.rst.token }, PAGE); this.rst.res = r.submission; this.go('rs-result'); }
       catch (e) { this.rst.err = e.message; }
     },
     async rsRetry() {
-      try { const r = await api('POST', '/api/research/retry', { id: this.rst.id, phone: this.rst.phone, simulateFail: this.failPay }); this.rst.res = r.submission; this.rsLast = r.submission; this.rsStep = 'done'; this.flash('Payment received. Your paper is in the review queue.'); this.go('rs-result'); }
+      try { const r = await api('POST', '/api/research/retry', { id: this.rst.id, token: this.rst.token, simulateFail: this.failPay }); this.rst.res = r.submission; this.rsLast = r.submission; this.rsStep = 'done'; this.flash('Payment received. Your paper is in the review queue.'); this.go('rs-result'); }
       catch (e) { this.flash(e.message); }
     },
-    async rsReport() { try { const r = await api('POST', '/api/research/report', { id: this.rst.res.id, phone: this.rst.phone }, PAGE); this.saveFile(r.file); } catch (e) { this.flash(e.message); } },
+    async rsReport() { try { const r = await api('POST', '/api/research/report', { id: this.rst.res.id, token: this.rst.token }, PAGE); this.saveFile(r.file); } catch (e) { this.flash(e.message); } },
     async pickMentor(m) { this.sel = m; this.step = 'form'; this.slot = null; this.dayIdx = 0; this.agree = false; this.bookErr = ''; this.days = []; this.paper = null; this.dur = 0; this.fe = {}; this.feOn = false; await this.loadSlots(true, true); },
     async loadSlots(first, page) { try { const r = await api('GET', '/api/slots', { mentor: this.sel.id }, { page }); this.days = r.days; if (first) { const i = r.days.findIndex(d => d.slots.some(s => s.state === 'open')); this.dayIdx = i > 0 ? i : 0; } } catch (e) { this.bookErr = e.message; } },
     backToList() { this.sel = null; this.step = 'form'; this.slot = null; this.agree = false; this.bookErr = ''; this.paper = null; },
@@ -1928,13 +1954,13 @@ const app = Vue.createApp({
         const body = Object.assign({ mentorId: this.sel.id, slot: this.slot, agree: this.agree, simulateFail: this.failPay, duration: this.dur }, this.f);
         if (this.paper) body.paper = { name: this.paper.name, data: this.paper.data };
         const [r] = await Promise.all([api('POST', '/api/bookings', body), new Promise(res => setTimeout(res, 1300))]);
-        this.last = r.booking; this.step = r.booking.pay === 'failed' ? 'failed' : 'done';
-        if (this.step === 'done') { this.lastPhone = this.f.phone; this.feOn = false; this.f = blankForm(); this.fe = {}; this.dur = 0; this.paper = null; this.loadSlots(); }
+        this.last = r.booking; this.lastToken = r.accessToken; this.step = r.booking.pay === 'failed' ? 'failed' : 'done';
+        if (this.step === 'done') { this.feOn = false; this.f = blankForm(); this.fe = {}; this.dur = 0; this.paper = null; this.loadSlots(); }
       } catch (e) { this.step = 'form'; this.bookErr = e.message; if (e.fields) this.fe = e.fields; if (e.status === 409) { this.slot = null; this.loadSlots(); } }
     },
     async lookup(quiet) {
       if (!quiet) { this.track.err = ''; }
-      try { const r = await api('POST', '/api/bookings/lookup', { id: this.track.id, phone: this.track.phone }, { page: !quiet }); this.track.res = r.booking; this.scrollChat(); }
+      try { const r = await api('POST', '/api/bookings/lookup', { id: this.track.id, token: this.track.token }, { page: !quiet }); this.track.res = r.booking; this.scrollChat(); }
       catch (e) { if (!quiet) { this.track.err = e.message; this.track.res = null; } }
     },
     mUnread(r) { if (this.mCur && this.mCur.id === r.id) return 0; const seen = this.mSeen[r.id] || 0; return (r.messages || []).filter(m => m.from === 'student' && (m.ts || 0) > seen).length; },
@@ -1946,7 +1972,7 @@ const app = Vue.createApp({
         const t = this.track.res;
         if (this.screen === 'main' && t && !['none', 'cancelled'].includes(t.status)) {
           const since = (t.messages || []).reduce((x, m) => Math.max(x, m.ts || 0), 0);
-          const r = await api('POST', '/api/bookings/' + t.id + '/msgs', { phone: this.track.phone, since });
+          const r = await api('POST', '/api/bookings/' + t.id + '/msgs', { token: this.track.token, since });
           if (this.track.res && this.track.res.id === t.id && r.messages.length) {
             const have = new Set(this.track.res.messages.map(m => m.ts + m.from + m.text));
             const add = r.messages.filter(m => !have.has(m.ts + m.from + m.text));
@@ -1969,12 +1995,12 @@ const app = Vue.createApp({
     },
     scrollChat() { this.$nextTick(() => { const el = this.$refs.studentLog; if (el) el.scrollTop = el.scrollHeight; }); },
     async pickAlt(key) {
-      try { const r = await api('POST', '/api/bookings/' + this.track.res.id + '/pick', { phone: this.track.phone, slot: key }, PAGE); this.track.res = r.booking; this.flash('Confirmed for ' + r.booking.slotLabel); }
+      try { const r = await api('POST', '/api/bookings/' + this.track.res.id + '/pick', { token: this.track.token, slot: key }, PAGE); this.track.res = r.booking; this.flash('Confirmed for ' + r.booking.slotLabel); }
       catch (e) { this.track.err = e.message; }
     },
     async sendChat() {
       const text = this.track.chat.trim(); if (!text) return;
-      try { const r = await api('POST', '/api/bookings/' + this.track.res.id + '/msg', { phone: this.track.phone, text }, PAGE); this.track.res = r.booking; this.track.chat = ''; if (r.masked) this.flash('Contact details were hidden to protect your privacy.'); this.scrollChat(); }
+      try { const r = await api('POST', '/api/bookings/' + this.track.res.id + '/msg', { token: this.track.token, text }, PAGE); this.track.res = r.booking; this.track.chat = ''; if (r.masked) this.flash('Contact details were hidden to protect your privacy.'); this.scrollChat(); }
       catch (e) { this.flash(e.message); }
     },
     async mSaveLink() {
@@ -1986,10 +2012,10 @@ const app = Vue.createApp({
       const url = who === 'student' ? (this.track.res && this.track.res.link) : (this.mCur && this.mCur.link);
       if (!url) { this.flash(who === 'student' ? 'Your mentor has not added the Zoom link yet.' : 'Save a Zoom link first.'); return; }
       window.open(url, '_blank', 'noopener');
-      try { if (who === 'student') await api('POST', '/api/bookings/' + this.track.res.id + '/room', { phone: this.track.phone }); else await api('POST', '/api/mentor/bookings/' + this.mCur.id + '/room', {}); } catch (e) {}
+      try { if (who === 'student') await api('POST', '/api/bookings/' + this.track.res.id + '/room', { token: this.track.token }); else await api('POST', '/api/mentor/bookings/' + this.mCur.id + '/room', {}); } catch (e) {}
     },
     async sendFeedback() {
-      try { const r = await api('POST', '/api/bookings/' + this.track.res.id + '/feedback', { phone: this.track.phone, rating: this.track.fbRating, text: this.track.fbText, held: this.track.fbHeld }, PAGE); this.track.res = r.booking; this.flash('Thank you for your feedback!'); }
+      try { const r = await api('POST', '/api/bookings/' + this.track.res.id + '/feedback', { token: this.track.token, rating: this.track.fbRating, text: this.track.fbText, held: this.track.fbHeld }, PAGE); this.track.res = r.booking; this.flash('Thank you for your feedback!'); }
       catch (e) { this.flash(e.message); }
     },
     // ----- mentor -----

@@ -1,6 +1,7 @@
 // Shared helpers for the Legiloom Academia Playwright suite.
 import { expect } from '@playwright/test';
 import { createHash } from 'node:crypto';
+export { demoToken } from '../functions/lib/seed.mjs';
 
 export const BASE = `http://127.0.0.1:${process.env.PORT || 8788}`;
 // Local demo owner login. Override with ADMIN_EMAIL / ADMIN_PASSWORD if your .dev.vars changes them.
@@ -73,6 +74,9 @@ export async function challenge() {
   const [a, b] = r.q.match(/\d+/g).map(Number);
   return { chalId: r.id, chalAns: String(a + b) };
 }
+
+/** The page address a student's access link opens: the token stays in the fragment. */
+export const trackLink = (id, token) => `/#track?id=${id}&t=${token}`;
 
 export async function firstOpenSlot(mentorId) {
   const r = await api('GET', '/api/slots', { mentor: mentorId });

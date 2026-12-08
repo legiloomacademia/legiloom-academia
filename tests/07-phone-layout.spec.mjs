@@ -1,6 +1,6 @@
 // Phone layout audit: no sideways scrolling, nothing spilling off-screen, readable text, comfortable tap targets.
 import { test } from '@playwright/test';
-import { check, resetData, mentorLoginUI, ADMIN } from './helpers.mjs';
+import { check, resetData, mentorLoginUI, ADMIN, trackLink, demoToken } from './helpers.mjs';
 
 // Runs in the phone project at two common widths.
 for (const size of [{ width: 390, height: 844 }, { width: 360, height: 740 }]) {
@@ -36,7 +36,7 @@ for (const size of [{ width: 390, height: 844 }, { width: 360, height: 740 }]) {
       await page.click('#research button:has-text("Submit my paper")'); await page.waitForTimeout(500); await audit('research form');
       await page.fill('#q', 'How should I prepare for my first moot court competition memorial?'); await page.click('#ask button.btn'); await page.waitForSelector('[data-t="ai-card"]'); await audit('AI answer');
       await page.locator('.b-tabs button', { hasText: 'Judiciary' }).click(); await page.locator('#book article button:text-is("Book")').first().click(); await page.waitForTimeout(800); await audit('booking form');
-      await page.fill('[data-t="trk-id"]', 'BK-1037'); await page.fill('[data-t="trk-phone"]', '9822000037'); await audit('track and "something else"');
+      await page.goto(trackLink('BK-2001', demoToken('BK-2001'))); await page.waitForSelector('[data-t="trk-res"]'); await audit('track and "something else"');
 
       await mentorLoginUI(page, 'Vikram'); await audit('mentor list');
       await page.locator('.row').first().click(); await page.waitForTimeout(400); await audit('mentor detail');

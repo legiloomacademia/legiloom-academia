@@ -20,7 +20,7 @@ test('full walkthrough: research desk, free booking, chat, Zoom link, feedback, 
   await resetData();
   await p.goto('/'); await sleep(1500);
 
-  let rsId, bkId;
+  let rsId, bkId, bkLink;
   await test.step('career paths and AI guide', async () => {
     await p.click('.mentor-btn'); await sleep(400);
     const pathIds = await p.$$eval('[data-path]', els => els.map(e => e.dataset.path));
@@ -50,7 +50,8 @@ test('full walkthrough: research desk, free booking, chat, Zoom link, feedback, 
     await p.click('[data-t="rs-pay"]'); await p.waitForSelector('#rs-form .okbox', { timeout: 8000 });
     const okTxt = await p.textContent('#rs-form .okbox'); rsId = (okTxt.match(/RS-\d+/) || [])[0];
     T('submitted with an ID and the 48-hour promise', !!rsId && /48 hours/.test(okTxt), okTxt);
-    await p.click('#rs-form .okbox button'); await p.waitForSelector('#rs-result');
+    T('the confirmation shows the submission link', new RegExp('/#track\\?id=' + rsId + '&t=[A-Za-z0-9_-]{22}$').test(await p.inputValue('#rs-form [data-t="my-link"]')));
+    await p.click('#rs-form .okbox button:has-text("Track this submission")'); await p.waitForSelector('#rs-result');
     T('tracking shows hours left', /hours left/.test(await p.textContent('#rs-result')));
     await p.check('.demo-bar input[type=checkbox]');
     await p.click('#rs-form button:has-text("Close")').catch(() => {});
@@ -83,6 +84,8 @@ test('full walkthrough: research desk, free booking, chat, Zoom link, feedback, 
     await p.click('[data-t="pay"]'); await p.waitForSelector('#book :text("Request sent")', { timeout: 8000 });
     const doneTxt = await p.textContent('#book'); bkId = (doneTxt.match(/BK-\d+/) || [])[0];
     T('booking confirmed with an ID', !!bkId && !/PIN/.test(doneTxt), doneTxt.slice(0, 200));
+    bkLink = await p.inputValue('#book [data-t="my-link"]');
+    T('the confirmation shows the booking link and a Copy link button', new RegExp('/#track\\?id=' + bkId + '&t=[A-Za-z0-9_-]{22}$').test(bkLink) && await p.isVisible('#book button:has-text("Copy link")'), bkLink);
     await p.click('#book button:has-text("Track this booking")'); await p.waitForSelector('[data-t="trk-res"]');
     T('Zoom button hidden before the mentor confirms', !(await p.$('[data-t="trk-call"]')));
     await p.fill('[data-t="trk-chat"]', 'Hello! My number is 98220 33333, call me'); await p.click('#track .chatin button');
@@ -119,8 +122,7 @@ test('full walkthrough: research desk, free booking, chat, Zoom link, feedback, 
   });
 
   await test.step('student: review, feedback, "something else" form', async () => {
-    await p.goto('/#track'); await sleep(900);
-    await p.fill('[data-t="trk-id"]', bkId); await p.fill('[data-t="trk-phone"]', '9822033333'); await p.click('#track button:has-text("Check status")');
+    await p.goto(bkLink);
     await p.waitForSelector('[data-t="trk-res"]'); await sleep(1200);
     let tr = await p.textContent('[data-t="trk-res"]');
     T('student sees the mentor review and message', /Tighten section 2/.test(tr) && /See you at the slot/.test(tr));

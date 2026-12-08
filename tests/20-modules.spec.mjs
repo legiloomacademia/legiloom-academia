@@ -7,7 +7,7 @@ import { maskContact } from '../functions/lib/util.mjs';
 import { d1Store } from '../functions/lib/store.mjs';
 import { createFiles } from '../functions/lib/files.mjs';
 import { classify, geminiClient } from '../functions/lib/ai.mjs';
-import { createSeed, SEED_VERSION } from '../functions/lib/seed.mjs';
+import { createSeed, SEED_VERSION, demoToken } from '../functions/lib/seed.mjs';
 import { createAuth } from '../functions/lib/auth.mjs';
 import { createMail } from '../functions/lib/mail.mjs';
 import { mentorFees, createBookings } from '../functions/lib/bookings.mjs';
@@ -57,8 +57,9 @@ test('seed.mjs', async () => {
   const store = memoryStore(); const now = () => Date.UTC(2026, 11, 5, 6);
   const env = { DEMO_MODE: 'true' };
   const { fileRows } = createFiles({ store, now, env });
-  const { seed, ensureSeed } = createSeed({ store, now, env, fileRows, compose: () => ({ subject: 's', body: 'b' }) });
-  expect(SEED_VERSION).toBe(9);
+  const { grantAccess, checkAccessToken } = createAuth({ store, now, pepper: 'demo-pepper' });
+  const { seed, ensureSeed } = createSeed({ store, now, env, fileRows, compose: () => ({ subject: 's', body: 'b' }), grantAccess });
+  expect(SEED_VERSION).toBe(10);
   const off = memoryStore();
   await createSeed({ store: off, now, env: {}, fileRows, compose: () => ({}) }).ensureSeed();
   expect(await off.all('mentor')).toEqual([]);
@@ -66,6 +67,11 @@ test('seed.mjs', async () => {
   expect((await store.all('mentor')).length).toBe(12);
   const ids = (await store.all('booking')).map(b => b.id);
   for (const id of ['BK-2001', 'BK-2002', 'BK-2003', 'BK-2004']) expect(ids).toContain(id);
+  // every sample booking and submission opens with its known demo token, and with no other
+  for (const t of ['booking', 'research']) for (const d of await store.all(t)) {
+    expect(await checkAccessToken(d, demoToken(d.id)), d.id).toBe(true);
+    expect(await checkAccessToken(d, demoToken('BK-9999')), d.id + ' with another token').toBe(false);
+  }
   await ensureSeed();
 });
 

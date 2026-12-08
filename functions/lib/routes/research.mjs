@@ -4,7 +4,7 @@ import { digits, clean } from '../util.mjs';
 import { validateForm, normPhone } from '../../../public/validate.mjs';
 
 export async function handle(ctx, req) {
-  const { store, now, DEMO, NO_PAY, ok, err, badFields, limit, audit, checkChallenge, checkFile, saveFile, loadFile, settings, newId, sendMail, researchStudentView } = ctx;
+  const { store, now, DEMO, NO_PAY, ok, err, badFields, limit, audit, checkAccessToken, grantAccess, checkChallenge, checkFile, saveFile, loadFile, settings, newId, sendMail, researchStudentView } = ctx;
   const { method, seg, body, ip } = req;
   const p0 = seg[0], p1 = seg[1], p2 = seg[2], p3 = seg[3];
     if (p0 === 'research' && !p1 && method === 'POST') {
@@ -22,14 +22,16 @@ export async function handle(ctx, req) {
       const file = await saveFile(c.file, { type: 'research', id });
       const t = now();
       const rec = { id, name, phone, email: clean(body.email, 120).toLowerCase(), college: clean(body.college, 120), title, ptype: clean(body.ptype, 40) || 'Research paper', service: body.service, fee, pay: fail ? 'failed' : 'paid', utr: digits(12), status: fail ? 'unpaid' : 'received', createdAt: t, dueAt: t + 2 * DAY, file, assignee: null, result: null, notes: clean(body.notes, 600) };
+      const accessToken = await grantAccess(rec);
       await store.put('research', id, rec);
       if (!fail) await sendMail('research_paid', { email: rec.email, name, role: 'student' }, { r: rec, wa: sets.waGroup });
       await audit(name, id + (fail ? ' submitted (payment failed)' : ' submitted for ' + (body.service === 'remove' ? 'check + removal help' : 'plagiarism & AI check')));
-      return ok({ submission: researchStudentView(rec) });
+      return ok({ submission: researchStudentView(rec), accessToken });   // the only time the token is sent
     }
     if (p0 === 'research' && (p1 === 'lookup' || p1 === 'report' || p1 === 'retry') && method === 'POST') {
-      const r = await store.get('research', clean(body.id, 20).toUpperCase()); const phone = normPhone(body.phone);
-      if (!r || r.reserved || !phone || r.phone !== phone) return err(404, 'No submission found for that ID and mobile number.');
+      const r = await store.get('research', clean(body.id, 20).toUpperCase());
+      // the same reply as the booking routes: an unknown ID and a missing, wrong or another record's token look alike
+      if (!r || r.reserved || !(await checkAccessToken(r, body.token))) return err(404, 'That link did not work. It may be wrong or replaced by a newer one.');
       if (p1 === 'lookup') return ok({ submission: researchStudentView(r) });
       if (p1 === 'retry') { if (r.pay !== 'failed') return err(400, 'This submission is already paid.'); if (!DEMO) return err(503, NO_PAY); if (body.simulateFail) return err(402, 'Payment failed again. Please try another UPI app or card.'); r.pay = 'paid'; r.status = 'received'; r.createdAt = now(); r.dueAt = now() + 2 * DAY; await store.put('research', r.id, r); await audit(r.name, r.id + ' payment completed'); await sendMail('research_paid', { email: r.email, name: r.name, role: 'student' }, { r, wa: (await settings()).waGroup }); return ok({ submission: researchStudentView(r) }); }
       if (!r.result || !r.result.report) return err(404, 'The report is not ready yet.');

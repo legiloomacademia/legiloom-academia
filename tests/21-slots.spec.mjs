@@ -118,7 +118,7 @@ const form = (slot, phone) => ({ name: 'Ananya Verma', phone, email: 'ananya@exa
 
 test('crash test: a failed save leaves no booking, and the slot frees up after 120 seconds', async () => {
   const store = memoryStore(); await store.put('mentor', 'm7', asha);
-  const core = createCore({ store, env: {} });
+  const core = createCore({ store, env: { SESSION_PEPPER: 'test-only-pepper' } });
   const call = body => core.handle('POST', '/api/bookings', body, '1.1.1.1');
   const slot = (await core.handle('GET', '/api/slots', { mentor: 'm7' }, '1.1.1.1')).data.days.flatMap(d => d.slots).find(s => s.state === 'open').key;
   const save = store.saveBooked;
@@ -154,7 +154,7 @@ test('50 students book one slot at once over HTTP: one 200, 49 × 409, one booki
 test('50 students book one slot at once, interleaved like D1 over the network: one booking', async () => {
   for (let round = 1; round <= 10; round++) {
     const store = memoryStore({ lag: true }); await store.put('mentor', 'm7', asha);
-    const core = createCore({ store, env: {} });
+    const core = createCore({ store, env: { SESSION_PEPPER: 'test-only-pepper' } });
     const slot = (await core.handle('GET', '/api/slots', { mentor: 'm7' }, '1.1.1.1')).data.days.flatMap(d => d.slots).find(s => s.state === 'open').key;
     oneWinner((await Promise.all(phones.map(p => core.handle('POST', '/api/bookings', form(slot, p), '1.1.1.1')))).map(r => r.status));
     expect((await real(store)).length, 'round ' + round).toBe(1);
@@ -176,7 +176,7 @@ async function desk() {
   for (const [id, name] of [['m7', 'Asha Rao'], ['m8', 'Bina Shah'], ['m9', 'Kiran Iyer']]) await store.put('mentor', id, { ...asha, id, name, email: id + '@example.com' });
   const exp = Date.now() + 400 * 86400000;
   for (const [tok, role, sub] of [['own', 'owner', 'x'], ['tm7', 'mentor', 'm7']]) await store.put('sess', sessKey(tok), { role, sub, exp });
-  const core = createCore({ store, env: {} });
+  const core = createCore({ store, env: { SESSION_PEPPER: 'test-only-pepper' } });
   const call = (method, path, body, tok = '') => core.handle(method, path, body, '1.1.1.1', { admin: tok, mentor: tok });
   const grid = async mentor => (await call('GET', '/api/slots', { mentor })).data.days.flatMap(d => d.slots);
   let n = 0;
@@ -184,7 +184,7 @@ async function desk() {
     store, call,
     open: (await grid('m7')).filter(s => s.state === 'open').map(s => s.key),
     stateOf: async (slot, mentor = 'm7') => (await grid(mentor)).find(s => s.key === slot).state,
-    async book(slot, mentorId = 'm7') { const phone = '97' + String(10000000 + n++); const r = await call('POST', '/api/bookings', { ...form(slot, phone), mentorId }); return { ...r, phone, id: r.data.booking && r.data.booking.id }; },
+    async book(slot, mentorId = 'm7') { const phone = '97' + String(10000000 + n++); const r = await call('POST', '/api/bookings', { ...form(slot, phone), mentorId }); return { ...r, phone, token: r.data.accessToken, id: r.data.booking && r.data.booking.id }; },
     decline: (id, alts) => call('POST', `/api/mentor/bookings/${id}/action`, { action: 'decline', alts }, 'tm7'),
     admin: (id, body) => call('POST', `/api/admin/bookings/${id}/action`, body, 'own'),
     edit: async (id, x) => store.put('booking', id, { ...(await store.get('booking', id)), ...x }),
@@ -226,7 +226,7 @@ test('an offered time lost to someone else is dropped; fewer than 2 left answers
 test('picking an offered time books it and frees the other offered times and the original', async () => {
   const d = await desk(); const [S, A, B] = d.open;
   const b = await d.book(S); await d.decline(b.id, [A, B]);
-  const r = await d.call('POST', `/api/bookings/${b.id}/pick`, { phone: b.phone, slot: A });
+  const r = await d.call('POST', `/api/bookings/${b.id}/pick`, { token: b.token, slot: A });
   expect(r.status).toBe(200);
   expect(r.data.booking.status).toBe('confirmed');
   expect(await d.store.slotsTaken('m7', Date.now())).toEqual([A]);
