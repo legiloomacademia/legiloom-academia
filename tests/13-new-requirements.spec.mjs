@@ -68,7 +68,9 @@ test.describe('desktop', () => {
     check('new booking uses the new 20-minute fee', b2.amount === 450, b2);
     const so = (await api('POST', '/api/team/otp', { email: 'sneha.pillai@example.com' })).data;
     const tm = (await api('POST', '/api/team/login', { email: 'sneha.pillai@example.com', code: so.demoCode })).token;
-    check('team member without bookings access does not see the outbox', !!tm && !(await api('GET', '/api/admin/data', null, tm)).data.mail);
+    // Task 24 (F27): research staff see only the research desk's mails
+    const smail = tm && (await api('GET', '/api/admin/data', null, tm)).data.mail;
+    check('team member without bookings access sees only research mails in the outbox', !!smail && smail.every(m => m.kind.startsWith('research_')), smail && smail.map(m => m.kind));
 
     // reviews from real feedback
     const rv = (await api('GET', '/api/reviews')).data;

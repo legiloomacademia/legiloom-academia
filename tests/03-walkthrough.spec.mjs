@@ -198,7 +198,8 @@ test('full walkthrough: research desk, free booking, chat, Zoom link, feedback, 
     await p.fill('input[autocomplete="one-time-code"]', (await p.textContent('.hint b')).trim()); await p.click('main button:has-text("Verify")');
     await p.waitForSelector('[data-tab]');
     const ttabs = await p.$$eval('[data-tab]', e => e.map(x => x.dataset.tab));
-    T('team member sees only the research desk', ttabs.join() === 'research', ttabs.join());
+    // Task 24 (F27): research staff also get the research mails in the Emails tab
+    T('team member sees only the research desk and its emails', ttabs.join() === 'research,mail', ttabs.join());
     T('team member has no reset button', !(await p.$('.a-head button:has-text("Reset")')));
     await p.click('.a-head button:has-text("Log out")');
   });
