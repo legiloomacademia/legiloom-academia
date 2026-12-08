@@ -16,6 +16,8 @@ export function createAuth({ store, now, pepper }) {
     const t = now(); const id = key + ':' + Math.floor(t / windowMs);
     const r = (await store.get('rate', id)) || { n: 0 }; r.n++; await store.put('rate', id, r); return r.n <= max;
   }
+  // Reads the count limit() keeps, without adding to it: true once max calls were counted in this window.
+  async function overLimit(key, max, windowMs) { const r = await store.get('rate', key + ':' + Math.floor(now() / windowMs)); return !!r && r.n >= max; }
   // Like limit(), but parallel calls cannot share a count: each call must win one of max insert-only rows.
   // shortcut: rate, otptry and otpused rows are never deleted; clean them up with the rate table (Task 17 audit #6).
   async function take(key, max, windowMs) {
@@ -56,6 +58,17 @@ export function createAuth({ store, now, pepper }) {
     const sig = Uint8Array.from(doc.tokHash.match(/../g), h => parseInt(h, 16));
     return crypto.subtle.verify('HMAC', await hmacKey(), sig, accessMsg(token));
   }
+  // A student opening a booking or submission: { doc }, or { status: 404 } for an unknown ID or a missing or wrong token,
+  // or { status: 429 } once this IP has 10 misses on this ID or 30 in all within the hour. Right tokens are never counted.
+  // shortcut: limit() is read-then-write, so parallel misses can count as one, and each IPv6 address counts alone; fine while a token is 128 random bits. Key on the /64 if abuse appears.
+  async function openWithToken(tbl, id, token, ip) {
+    const keys = ['lookfail:' + (ip || 'x') + ':' + id, 'lookfail:' + (ip || 'x')];
+    if ((await overLimit(keys[0], 10, 3600000)) || (await overLimit(keys[1], 30, 3600000))) return { status: 429 };
+    const doc = await store.get(tbl, id);
+    if (doc && !doc.reserved && (await checkAccessToken(doc, token))) return { doc };
+    await limit(keys[0], 10, 3600000); await limit(keys[1], 30, 3600000);
+    return { status: 404 };
+  }
   // Gives a record a new access token (or the given one, for sample data), replacing any old one. Returns the token.
   async function grantAccess(doc, token) {
     const t = token ? { token, hash: hex(await crypto.subtle.sign('HMAC', await hmacKey(), accessMsg(token))) } : await newAccessToken();
@@ -93,5 +106,5 @@ export function createAuth({ store, now, pepper }) {
     if (String(body.chalAns || '').trim() !== String(c.a)) return 'The verification answer is wrong. Please try the new question.';
     return null;
   }
-  return { limit, take, issueCode, checkCode, newAccessToken, checkAccessToken, grantAccess, newSession, endSession, actor, can, audit, checkChallenge };
+  return { limit, overLimit, take, issueCode, checkCode, newAccessToken, checkAccessToken, openWithToken, grantAccess, newSession, endSession, actor, can, audit, checkChallenge };
 }
