@@ -59,7 +59,7 @@ test('seed.mjs', async () => {
   const { fileRows } = createFiles({ store, now, env });
   const { grantAccess, checkAccessToken } = createAuth({ store, now, pepper: 'demo-pepper' });
   const { seed, ensureSeed } = createSeed({ store, now, env, fileRows, compose: () => ({ subject: 's', body: 'b' }), grantAccess });
-  expect(SEED_VERSION).toBe(10);
+  expect(SEED_VERSION).toBe(11);
   const off = memoryStore();
   await createSeed({ store: off, now, env: {}, fileRows, compose: () => ({}) }).ensureSeed();
   expect(await off.all('mentor')).toEqual([]);
@@ -113,6 +113,24 @@ test('mail.mjs', async () => {
   t += 30000;
   await processMail();
   expect((await store.all('mail'))[0].status).toBe('cancelled');
+});
+
+test('reminders are due 1 hour before the session and no text says 2 hours', async () => {
+  const store = memoryStore(); const t = Date.UTC(2026, 11, 5, 6);
+  const { compose, bookingMails, mailCtx } = createMail({ store, now: () => t, env: {}, settings: async () => ({}), MAIL_TICK: { at: 0 } });
+  const b = { id: 'BK-2', mentorId: 'm1', student: 'Asha', email: 'a@x.in', slot: '2026-12-13@8', status: 'confirmed', createdAt: t, duration: 30 };
+  await store.put('mentor', 'm1', { id: 'm1', name: 'Mentor', email: 'm@x.in' });
+  await store.put('booking', b.id, b);
+  await bookingMails('confirmed', b.id);
+  const due = Object.fromEntries((await store.all('mail')).filter(m => m.status === 'scheduled').map(m => [m.kind, m.at]));
+  expect(due.student_reminder).toBe(slotMs(b.slot) - 3600000);
+  expect(due.mentor_today).toBe(slotMs(b.slot) - 3600000); // an 8 AM session: 1 hour before is earlier than the 8 AM morning mail
+  const body = compose('student_reminder', await mailCtx(b.id)).body;
+  expect(body).toContain('about 1 hour,');
+  const { readFileSync } = await import('node:fs');
+  for (const f of ['../functions/lib/mail.mjs', '../functions/lib/seed.mjs', '../public/index.html']) {
+    expect(readFileSync(new URL(f, import.meta.url), 'utf8')).not.toMatch(/(?<![\d.])(2 hours|2-hour|two hours)/i);
+  }
 });
 
 test('slots.mjs', async () => {
