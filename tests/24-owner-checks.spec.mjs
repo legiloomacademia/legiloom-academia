@@ -5,7 +5,7 @@ import { createCore } from '../functions/lib/core.mjs';
 import { demoToken } from '../functions/lib/seed.mjs';
 import { PERM_IDS } from '../public/config.mjs';
 import { memoryStore } from './memory-store.mjs';
-import { api, challenge, resetData, signIn, cookieToken } from './helpers.mjs';
+import { api, challenge, resetData, signIn, cookieToken, trackLink } from './helpers.mjs';
 
 // A demo core on a memory store; OTP_IP_LIMIT is raised because this spec logs many people in from one address.
 async function mk() {
@@ -53,7 +53,7 @@ test.describe('core', () => {
   });
 
   test('mentor routes: another mentor gets 404', async () => {
-    const { store, call, mentor } = await mk();
+    const { store, call, mentor, staff } = await mk();
     const b = (await store.all('booking')).find(x => !x.reserved && x.status === 'confirmed');
     const otherId = b.mentorId === 'm1' ? 'm2' : 'm1';
     const fid = 'Ftest-owned';
@@ -68,7 +68,12 @@ test.describe('core', () => {
       ['action', 'POST', `/api/mentor/bookings/${b.id}/action`, { action: 'undo' }],
       ['files', 'GET', `/api/mentor/files/${fid}`, {}],
     ];
-    const other = await mentor(otherId), own = await mentor(b.mentorId);
+    const other = await mentor(otherId), own = await mentor(b.mentorId), team = await staff(PERM_IDS);
+    // every mentor route: no session, or a team session in the mentor cookie → 401
+    for (const [m, p, body] of [['GET', '/api/mentor/me', {}], ['PUT', '/api/mentor/availability', { avail: [] }], ...MENTOR.map(r => r.slice(1))]) {
+      expect((await call(m, p, body)).status, p + ': no session').toBe(401);
+      expect((await call(m, p, body, team)).status, p + ': a team session').toBe(401);
+    }
     for (const [name, m, p, body] of MENTOR) {
       const before = store.dump();
       expect((await call(m, p, body, other)).status, name + ' as another mentor').toBe(404);
@@ -241,6 +246,23 @@ test.describe('lookup limits', () => {
     ];
     expect(bodies.map(b => b.status)).toEqual([404, 404, 404]);
     expect(bodies[1].data).toEqual(bodies[0].data); expect(bodies[2].data).toEqual(bodies[0].data);
+  });
+});
+
+// The page polls the chat every 3 s: once its link is replaced, it must stop, or it runs up the lookup limit for the student's network.
+test.describe('stale link', () => {
+  test.skip(({ isMobile }) => isMobile, 'runs once, in the desktop project');
+
+  test('a tab on a replaced link stops asking the server', async ({ page }) => {
+    const at = await resetData();
+    await page.goto(trackLink('BK-2001', demoToken('BK-2001')));
+    await expect(page.locator('[data-t="trk-res"]')).toBeVisible();
+    expect((await api('POST', '/api/admin/bookings/BK-2001/access-link', {}, at)).status).toBe(200);
+    await expect(page.locator('#track .err')).toBeVisible({ timeout: 20000 });
+    await expect(page.locator('[data-t="trk-res"]')).toHaveCount(0);
+    const sent = []; page.on('request', r => { if (r.url().includes('/api/bookings')) sent.push(r.url()); });
+    await page.waitForTimeout(16000);   // longer than both pollers: chat every 3 s, booking every 15 s
+    expect(sent, 'requests after the link was replaced').toEqual([]);
   });
 });
 

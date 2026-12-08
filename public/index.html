@@ -1089,7 +1089,7 @@ body.noscroll{overflow:hidden}
   <main v-else class="a-main">
     <h1 class="sr-only">Admin console</h1>
     <div class="kpis">
-      <template v-if="A.bookings">
+      <template v-if="A.bookings && (hasPerm('bookings') || hasPerm('transactions'))">
         <button type="button" class="card kpi" @click="aTab='bookings';aFilter='all'"><div class="kpi-l">Bookings</div><div class="disp kpi-n">{{ aLoaded ? aBookings.length : '…' }}</div></button>
         <button type="button" class="card kpi" @click="aTab='tx'"><div class="kpi-l">Failed payments: call</div><div class="disp kpi-n" style="color:#991B1B;">{{ aLoaded ? aFailed.length : '…' }}</div></button>
         <button type="button" class="card kpi" @click="aTab='bookings';aFilter='verify'"><div class="kpi-l">Sessions to verify</div><div class="disp kpi-n" style="color:#92400E;">{{ aLoaded ? aBookings.filter(b=>b.status==='done'&&!b.verified).length : '…' }}</div></button>
@@ -1961,8 +1961,10 @@ const app = Vue.createApp({
     async lookup(quiet) {
       if (!quiet) { this.track.err = ''; }
       try { const r = await api('POST', '/api/bookings/lookup', { id: this.track.id, token: this.track.token }, { page: !quiet }); this.track.res = r.booking; this.scrollChat(); }
-      catch (e) { if (!quiet) { this.track.err = e.message; this.track.res = null; } }
+      catch (e) { if (!quiet || this.linkGone(e)) { this.track.err = e.message; this.track.res = null; } }
     },
+    // 404: the link was replaced or is wrong; 429: too many misses from this network. Polling stops, so a stale tab adds no more misses.
+    linkGone(e) { return e.status === 404 || e.status === 429; },
     mUnread(r) { if (this.mCur && this.mCur.id === r.id) return 0; const seen = this.mSeen[r.id] || 0; return (r.messages || []).filter(m => m.from === 'student' && (m.ts || 0) > seen).length; },
     mMarkSeen() { const c = this.mCur; if (!c) return; const last = (c.messages || []).reduce((x, m) => Math.max(x, m.ts || 0), 0); if (last > (this.mSeen[c.id] || 0)) { this.mSeen[c.id] = last; try { ls.set('mb_seen', JSON.stringify(this.mSeen)); } catch (e) {} } },
     // Live chat: every 3 s while a chat is on screen, fetch only messages newer than the last one shown.
@@ -1972,7 +1974,7 @@ const app = Vue.createApp({
         const t = this.track.res;
         if (this.screen === 'main' && t && !['none', 'cancelled'].includes(t.status)) {
           const since = (t.messages || []).reduce((x, m) => Math.max(x, m.ts || 0), 0);
-          const r = await api('POST', '/api/bookings/' + t.id + '/msgs', { token: this.track.token, since });
+          const r = await api('POST', '/api/bookings/' + t.id + '/msgs', { token: this.track.token, since }).catch(e => { if (this.linkGone(e)) { this.track.err = e.message; this.track.res = null; } throw e; });
           if (this.track.res && this.track.res.id === t.id && r.messages.length) {
             const have = new Set(this.track.res.messages.map(m => m.ts + m.from + m.text));
             const add = r.messages.filter(m => !have.has(m.ts + m.from + m.text));
@@ -2118,7 +2120,7 @@ const app = Vue.createApp({
     },
     async aLaunch(d) { try { await api('POST', '/api/admin/launch', { id: d.id }, PAGE); await this.loadAdmin(); this.flash(d.name + ' is now open. Export the contacts to tell the students who asked.'); } catch (e) { this.flash(e.message); } },
     csv(rows, name) {
-      // A leading ', so a spreadsheet shows a cell starting =, +, -, @, tab or carriage return as text, not a formula (F17).
+      // A leading ' on a cell starting =, +, -, @, tab or carriage return, so a spreadsheet keeps it as text, not a formula (F17). The ' shows in the cell, phone numbers (+91) included.
       const csv = rows.map(r => r.map(v => '"' + String(v == null ? '' : v).replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""') + '"').join(',')).join('\n');
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = name; document.body.appendChild(a); a.click(); a.remove();
     },

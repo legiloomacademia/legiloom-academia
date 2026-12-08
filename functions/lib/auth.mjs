@@ -60,7 +60,7 @@ export function createAuth({ store, now, pepper }) {
   }
   // A student opening a booking or submission: { doc }, or { status: 404 } for an unknown ID or a missing or wrong token,
   // or { status: 429 } once this IP has 10 misses on this ID or 30 in all within the hour. Right tokens are never counted.
-  // shortcut: limit() is read-then-write, so parallel misses can count as one; fine while a token is 128 random bits.
+  // shortcut: limit() is read-then-write, so parallel misses can count as one, and each IPv6 address counts alone; fine while a token is 128 random bits. Key on the /64 if abuse appears.
   async function openWithToken(tbl, id, token, ip) {
     const keys = ['lookfail:' + (ip || 'x') + ':' + id, 'lookfail:' + (ip || 'x')];
     if ((await overLimit(keys[0], 10, 3600000)) || (await overLimit(keys[1], 30, 3600000))) return { status: 429 };
