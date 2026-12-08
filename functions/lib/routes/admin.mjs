@@ -68,8 +68,10 @@ export async function handle(ctx, req) {
           out.staff = (await store.all('staff')).sort((x, y) => x.id.localeCompare(y.id)).map(s => Object.assign({}, s, { phoneShown: showPhone(s.phone) }));
         }
         // Email outbox: what each student and mentor was sent (and what is scheduled). Login codes are never shown.
-        if (a.owner || can(a, 'bookings')) {
-          const mails = (await store.all('mail')).sort((x, y) => y.at - x.at).slice(0, 300);
+        // Research mails need 'research', login mails only the owner, every other mail 'bookings'.
+        const mailFor = x => a.owner || (String(x.kind).startsWith('research_') ? can(a, 'research') : x.kind !== 'login_code' && can(a, 'bookings'));
+        if (a.owner || can(a, 'bookings') || can(a, 'research')) {
+          const mails = (await store.all('mail')).filter(mailFor).sort((x, y) => y.at - x.at).slice(0, 300);
           out.mail = []; const cache = {};
           for (const x of mails) {
             let body = x.body;
@@ -84,7 +86,7 @@ export async function handle(ctx, req) {
       }
 
       if (p1 === 'files' && p2 && method === 'GET') {
-        const f = await loadFile(p2); if (!f) return err(404, 'File not found');
+        const f = await loadFile(p2); if (!f || (!f.owner && !a.owner)) return err(404, 'File not found');
         if (f.owner && f.owner.type === 'research' && !can(a, 'research')) return deny();
         if (f.owner && f.owner.type === 'booking' && !can(a, 'bookings')) return deny();
         return ok({ file: { name: f.name, mime: f.mime, data: f.data } });
@@ -179,8 +181,8 @@ export async function handle(ctx, req) {
       // ----- requests -----
       if (p1 === 'launch' && method === 'POST') { if (!can(a, 'requests')) return deny(); const live = (await store.get('meta', 'live')) || {}; live[body.id] = true; await store.put('meta', 'live', live); await audit(a.name, 'opened path ' + body.id); return ok({ done: true }); }
 
-      // ----- owner-only: mentors, team, settings, reset -----
-      if (['mentors', 'team', 'settings', 'reset'].includes(p1) && !a.owner) return err(403, 'Only the owner admin can do this.');
+      // ----- owner-only: mentors, team, settings, fees, reset -----
+      if (['mentors', 'team', 'settings', 'fees', 'reset'].includes(p1) && !a.owner) return err(403, 'Only the owner admin can do this.');
       if (p1 === 'reset' && method === 'POST') { if (!demoMode(env)) return err(403, 'Reset is only available on the demo site.'); await seedOnce(); await endSession(cookies.admin); const tok = await newSession('owner', ADMIN_EMAIL, 12); await audit('admin', 'demo data reset'); return ok({ done: true }, [sessionCookie('admin', tok, 12)]); }
       if (p1 === 'settings' && method === 'PUT') {
         const v = { checkFee: num(body.checkFee, 0, 100000), removeFee: num(body.removeFee, 0, 100000), declineLimit: num(body.declineLimit, 1, 20) };

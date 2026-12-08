@@ -2118,7 +2118,8 @@ const app = Vue.createApp({
     },
     async aLaunch(d) { try { await api('POST', '/api/admin/launch', { id: d.id }, PAGE); await this.loadAdmin(); this.flash(d.name + ' is now open. Export the contacts to tell the students who asked.'); } catch (e) { this.flash(e.message); } },
     csv(rows, name) {
-      const csv = rows.map(r => r.map(v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"').join(',')).join('\n');
+      // A leading ', so a spreadsheet shows a cell starting =, +, -, @, tab or carriage return as text, not a formula (F17).
+      const csv = rows.map(r => r.map(v => '"' + String(v == null ? '' : v).replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""') + '"').join(',')).join('\n');
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = name; document.body.appendChild(a); a.click(); a.remove();
     },
     exportCsv(d) { this.csv([['Path', 'Name', 'Mobile', 'Email', 'Would pay', 'Note']].concat(d.contacts.map(c => [d.name, c.name, c.phone, c.email, c.price, c.note])), d.id + '-requests.csv'); this.flash(d.contacts.length + ' contacts exported'); },

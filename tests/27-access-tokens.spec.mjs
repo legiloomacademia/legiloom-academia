@@ -12,7 +12,7 @@ const TOKEN = /^[A-Za-z0-9_-]{22,}$/;
 // A demo core on a memory store: the showcase bookings BK-2001..2004 and RS-2001..2002 have known tokens.
 function mk() {
   const store = memoryStore(); const core = createCore({ store, env: { DEMO_MODE: 'true' } });
-  const call = (m, p, b, t = '') => core.handle(m, p, b || {}, '1.1.1.1', { admin: t, mentor: t });
+  const call = (m, p, b, t = '', ip = '1.1.1.1') => core.handle(m, p, b || {}, ip, { admin: t, mentor: t });
   return { store, call };
 }
 const login = async (call, kind, email) => { const o = await call('POST', `/api/${kind}/otp`, { email }); return cookieToken(await call('POST', `/api/${kind}/login`, { email, code: o.data.demoCode })); };
@@ -101,9 +101,12 @@ test.describe('core', () => {
   test('every student route: wrong, missing, wrong-type and another record\'s token give the unknown-ID 404, and change nothing', async () => {
     const { store, call } = mk();
     await call('GET', '/api/mentors');   // seeds, and runs the mail sweep before the store is compared
-    for (const rt of ROUTES) {
+    // every table but rate: a miss adds to the lookup counters (Task 24)
+    const records = () => { const d = JSON.parse(store.dump()); delete d.rate; return JSON.stringify(d); };
+    for (const [i, rt] of ROUTES.entries()) {
+      const ip = '10.0.1.' + i;   // one address per route keeps its 11 misses under the Task 24 lookup limits
       const [upath, ubody] = rt.req(unknownId(rt.own), { token: demoToken(rt.own) });
-      const unknown = await call('POST', upath, ubody);
+      const unknown = await call('POST', upath, ubody, '', ip);
       expect(unknown.status, rt.name + ' unknown ID').toBe(404);
       const bad = [
         ['wrong token', { token: 'x'.repeat(22) }],
@@ -118,11 +121,11 @@ test.describe('core', () => {
         [rt.own.startsWith('BK') ? 'a research token' : 'a booking token', { token: demoToken(rt.own.startsWith('BK') ? 'RS-2001' : 'BK-2001') }],
       ];
       for (const [label, x] of bad) {
-        const before = store.dump();
+        const before = records();
         const [p, body] = rt.req(rt.own, x);
-        const r = await call('POST', p, body);
+        const r = await call('POST', p, body, '', ip);
         expect({ status: r.status, data: r.data }, `${rt.name}: ${label}`).toEqual({ status: unknown.status, data: unknown.data });
-        expect(store.dump() === before, `${rt.name}: ${label} changed the store`).toBe(true);
+        expect(records() === before, `${rt.name}: ${label} changed the store`).toBe(true);
       }
     }
   });

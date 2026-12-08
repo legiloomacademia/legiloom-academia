@@ -4,7 +4,7 @@ import { digits, clean } from '../util.mjs';
 import { validateForm, normPhone } from '../../../public/validate.mjs';
 
 export async function handle(ctx, req) {
-  const { store, now, DEMO, NO_PAY, ok, err, badFields, limit, audit, checkAccessToken, grantAccess, checkChallenge, checkFile, saveFile, loadFile, settings, newId, sendMail, researchStudentView } = ctx;
+  const { store, now, DEMO, NO_PAY, ok, err, badFields, limit, audit, openWithToken, grantAccess, checkChallenge, checkFile, saveFile, loadFile, settings, newId, sendMail, researchStudentView } = ctx;
   const { method, seg, body, ip } = req;
   const p0 = seg[0], p1 = seg[1], p2 = seg[2], p3 = seg[3];
     if (p0 === 'research' && !p1 && method === 'POST') {
@@ -29,9 +29,9 @@ export async function handle(ctx, req) {
       return ok({ submission: researchStudentView(rec), accessToken });   // the only time the token is sent
     }
     if (p0 === 'research' && (p1 === 'lookup' || p1 === 'report' || p1 === 'retry') && method === 'POST') {
-      const r = await store.get('research', clean(body.id, 20).toUpperCase());
-      // the same reply as the booking routes: an unknown ID and a missing, wrong or another record's token look alike
-      if (!r || r.reserved || !(await checkAccessToken(r, body.token))) return err(404, 'That link did not work. It may be wrong or replaced by a newer one.');
+      const { doc: r, status } = await openWithToken('research', clean(body.id, 20).toUpperCase(), body.token, ip);
+      // the same reply as the booking routes: an unknown ID, a missing, wrong or another record's token, and too many misses look alike
+      if (!r) return err(status, 'That link did not work. It may be wrong or replaced by a newer one.');
       if (p1 === 'lookup') return ok({ submission: researchStudentView(r) });
       if (p1 === 'retry') { if (r.pay !== 'failed') return err(400, 'This submission is already paid.'); if (!DEMO) return err(503, NO_PAY); if (body.simulateFail) return err(402, 'Payment failed again. Please try another UPI app or card.'); r.pay = 'paid'; r.status = 'received'; r.createdAt = now(); r.dueAt = now() + 2 * DAY; await store.put('research', r.id, r); await audit(r.name, r.id + ' payment completed'); await sendMail('research_paid', { email: r.email, name: r.name, role: 'student' }, { r, wa: (await settings()).waGroup }); return ok({ submission: researchStudentView(r) }); }
       if (!r.result || !r.result.report) return err(404, 'The report is not ready yet.');
