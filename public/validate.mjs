@@ -26,7 +26,7 @@ const MSG = {
   guardianName: "Enter your parent's or guardian's full name.",
   guardianEmail: "Enter your parent's or guardian's email address.",
   guardianSame: "Use your parent's or guardian's own email.",
-  guardianAgree: 'Your parent or guardian must agree before we can book this.'
+  guardianAgree: 'Your parent or guardian must agree before you continue.'
 };
 // Returns { field: message } for every field that fails. Empty object = all good.
 export function validateForm(kind, f) {

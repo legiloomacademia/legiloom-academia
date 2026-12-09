@@ -114,6 +114,7 @@ button:disabled,input:disabled,select:disabled{cursor:not-allowed}a:hover{color:
 .err{margin:0;color:#9A3412;font-weight:700;font-size:14px}
 .ferr,.fld small.ferr{font:700 13px 'Nunito',sans-serif;color:#9A3412;line-height:1.35}
 .fld.bad input,.fld.bad select,.fld.bad textarea{border-color:#C2410C;background:#FFFBF8}
+.chk.bad{border-left:3px solid #C2410C;padding-left:10px}
 .req{color:#B45309}
 .dur{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .dur button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;border:1.5px solid var(--line2);background:#FFFFFF;border-radius:14px;padding:12px 14px;cursor:pointer;font:inherit;color:var(--ink);min-height:64px}
@@ -478,24 +479,24 @@ body.noscroll{overflow:hidden}
         <div class="shield">
           <b>Your paper is safe with us.</b> It is stored privately and seen only by the reviewer assigned to it. We never publish, share or sell it, never submit it to any public database, and never use it to train AI. You can ask us to delete it at any time after you get your result.
         </div>
-        <fieldset style="border:0;padding:0;margin:0;min-width:0;display:flex;flex-direction:column;gap:8px;" :aria-invalid="!!rsFe.adult">
+        <fieldset :class="['chk', rsFe.adult?'bad':'']" style="border:0;padding:0;margin:0;min-width:0;display:flex;flex-direction:column;gap:8px;">
           <legend style="padding:0;margin-bottom:8px;font-size:15px;font-weight:700;color:var(--ink);">Are you 18 or older? <span class="req">*</span></legend>
           <div style="display:flex;gap:22px;">
-            <label style="display:inline-flex;gap:8px;align-items:center;font-size:15px;cursor:pointer;"><input type="radio" name="rs-adult" :value="true" v-model="rs.adult" style="width:20px;height:20px;accent-color:#0B6CAD;" data-t="rs-adult-yes">Yes</label>
-            <label style="display:inline-flex;gap:8px;align-items:center;font-size:15px;cursor:pointer;"><input type="radio" name="rs-adult" :value="false" v-model="rs.adult" style="width:20px;height:20px;accent-color:#0B6CAD;" data-t="rs-adult-no">No</label>
+            <label style="display:inline-flex;gap:8px;align-items:center;font-size:15px;cursor:pointer;"><input type="radio" name="rs-adult" :value="true" v-model="rs.adult" :aria-invalid="!!rsFe.adult" :aria-describedby="rsFe.adult ? 'rs-adult-err' : null" style="width:20px;height:20px;accent-color:#0B6CAD;" data-t="rs-adult-yes">Yes</label>
+            <label style="display:inline-flex;gap:8px;align-items:center;font-size:15px;cursor:pointer;"><input type="radio" name="rs-adult" :value="false" v-model="rs.adult" :aria-invalid="!!rsFe.adult" :aria-describedby="rsFe.adult ? 'rs-adult-err' : null" style="width:20px;height:20px;accent-color:#0B6CAD;" data-t="rs-adult-no">No</label>
           </div>
-          <small v-if="rsFe.adult" class="ferr">{{ rsFe.adult }}</small>
+          <small v-if="rsFe.adult" id="rs-adult-err" class="ferr">{{ rsFe.adult }}</small>
         </fieldset>
         <template v-if="rs.adult===false">
           <p style="margin:0;font-size:14px;color:var(--ink2);">Under 18? A parent or guardian needs to agree to this submission. Use their own email, not yours.</p>
-          <label :class="['fld', rsFe.guardianName?'bad':'']"><span>Parent or guardian's full name <span class="req">*</span></span><input type="text" v-model="rs.guardian.name" autocomplete="off" maxlength="60" data-t="rs-g-name"><small v-if="rsFe.guardianName" class="ferr">{{ rsFe.guardianName }}</small></label>
-          <label :class="['fld', rsFe.guardianEmail?'bad':'']"><span>Parent or guardian's email <span class="req">*</span></span><input type="email" v-model="rs.guardian.email" autocomplete="off" maxlength="120" data-t="rs-g-email"><small v-if="rsFe.guardianEmail" class="ferr">{{ rsFe.guardianEmail }}</small></label>
-          <div>
+          <label :class="['fld', rsFe.guardianName?'bad':'']"><span>Parent or guardian's full name <span class="req">*</span></span><input type="text" v-model="rs.guardian.name" :aria-invalid="!!rsFe.guardianName" :aria-describedby="rsFe.guardianName ? 'rs-gname-err' : null" autocomplete="off" maxlength="60" data-t="rs-g-name"><small v-if="rsFe.guardianName" id="rs-gname-err" class="ferr">{{ rsFe.guardianName }}</small></label>
+          <label :class="['fld', rsFe.guardianEmail?'bad':'']"><span>Parent or guardian's email <span class="req">*</span></span><input type="email" v-model="rs.guardian.email" :aria-invalid="!!rsFe.guardianEmail" :aria-describedby="rsFe.guardianEmail ? 'rs-gemail-err' : null" autocomplete="off" maxlength="120" data-t="rs-g-email"><small v-if="rsFe.guardianEmail" id="rs-gemail-err" class="ferr">{{ rsFe.guardianEmail }}</small></label>
+          <div :class="['chk', rsFe.guardianAgree?'bad':'']">
             <label style="display:flex;gap:12px;align-items:flex-start;font-size:14px;line-height:1.5;color:var(--ink2);cursor:pointer;">
-              <input type="checkbox" v-model="rs.guardian.agree" style="width:20px;height:20px;margin-top:2px;accent-color:#0B6CAD;flex:0 0 auto;" data-t="rs-g-agree">
+              <input type="checkbox" v-model="rs.guardian.agree" :aria-invalid="!!rsFe.guardianAgree" :aria-describedby="rsFe.guardianAgree ? 'rs-gagree-err' : null" style="width:20px;height:20px;margin-top:2px;accent-color:#0B6CAD;flex:0 0 auto;" data-t="rs-g-agree">
               <span>My parent or guardian has read the Terms of Service and Privacy Policy and agrees to this submission.</span>
             </label>
-            <small v-if="rsFe.guardianAgree" class="ferr">{{ rsFe.guardianAgree }}</small>
+            <small v-if="rsFe.guardianAgree" id="rs-gagree-err" class="ferr">{{ rsFe.guardianAgree }}</small>
           </div>
         </template>
         <label style="display:flex;gap:12px;align-items:flex-start;font-size:14px;line-height:1.5;color:var(--ink2);cursor:pointer;">
@@ -690,29 +691,29 @@ body.noscroll{overflow:hidden}
           </div>
         </div>
         <div style="display:flex;flex-direction:column;gap:14px;border-top:1.5px dashed var(--line2);padding-top:18px;">
-          <fieldset style="border:0;padding:0;margin:0;min-width:0;display:flex;flex-direction:column;gap:8px;" :aria-invalid="!!fe.adult">
+          <fieldset :class="['chk', fe.adult?'bad':'']" style="border:0;padding:0;margin:0;min-width:0;display:flex;flex-direction:column;gap:8px;">
           <legend style="padding:0;margin-bottom:8px;font-size:15px;font-weight:700;color:var(--ink);">Are you 18 or older? <span class="req">*</span></legend>
           <div style="display:flex;gap:22px;">
-            <label style="display:inline-flex;gap:8px;align-items:center;font-size:15px;cursor:pointer;"><input type="radio" name="f-adult" :value="true" v-model="f.adult" style="width:20px;height:20px;accent-color:#0B6CAD;" data-t="f-adult-yes">Yes</label>
-            <label style="display:inline-flex;gap:8px;align-items:center;font-size:15px;cursor:pointer;"><input type="radio" name="f-adult" :value="false" v-model="f.adult" style="width:20px;height:20px;accent-color:#0B6CAD;" data-t="f-adult-no">No</label>
+            <label style="display:inline-flex;gap:8px;align-items:center;font-size:15px;cursor:pointer;"><input type="radio" name="f-adult" :value="true" v-model="f.adult" :aria-invalid="!!fe.adult" :aria-describedby="fe.adult ? 'f-adult-err' : null" style="width:20px;height:20px;accent-color:#0B6CAD;" data-t="f-adult-yes">Yes</label>
+            <label style="display:inline-flex;gap:8px;align-items:center;font-size:15px;cursor:pointer;"><input type="radio" name="f-adult" :value="false" v-model="f.adult" :aria-invalid="!!fe.adult" :aria-describedby="fe.adult ? 'f-adult-err' : null" style="width:20px;height:20px;accent-color:#0B6CAD;" data-t="f-adult-no">No</label>
           </div>
-          <small v-if="fe.adult" class="ferr">{{ fe.adult }}</small>
+          <small v-if="fe.adult" id="f-adult-err" class="ferr">{{ fe.adult }}</small>
         </fieldset>
         <template v-if="f.adult===false">
           <p style="margin:0;font-size:14px;color:var(--ink2);">Under 18? A parent or guardian needs to agree to this booking. Use their own email, not yours.</p>
-          <label :class="['fld', fe.guardianName?'bad':'']"><span>Parent or guardian's full name <span class="req">*</span></span><input type="text" v-model="f.guardian.name" autocomplete="off" maxlength="60" data-t="f-g-name"><small v-if="fe.guardianName" class="ferr">{{ fe.guardianName }}</small></label>
-          <label :class="['fld', fe.guardianEmail?'bad':'']"><span>Parent or guardian's email <span class="req">*</span></span><input type="email" v-model="f.guardian.email" autocomplete="off" maxlength="120" data-t="f-g-email"><small v-if="fe.guardianEmail" class="ferr">{{ fe.guardianEmail }}</small></label>
-          <div>
+          <label :class="['fld', fe.guardianName?'bad':'']"><span>Parent or guardian's full name <span class="req">*</span></span><input type="text" v-model="f.guardian.name" :aria-invalid="!!fe.guardianName" :aria-describedby="fe.guardianName ? 'f-gname-err' : null" autocomplete="off" maxlength="60" data-t="f-g-name"><small v-if="fe.guardianName" id="f-gname-err" class="ferr">{{ fe.guardianName }}</small></label>
+          <label :class="['fld', fe.guardianEmail?'bad':'']"><span>Parent or guardian's email <span class="req">*</span></span><input type="email" v-model="f.guardian.email" :aria-invalid="!!fe.guardianEmail" :aria-describedby="fe.guardianEmail ? 'f-gemail-err' : null" autocomplete="off" maxlength="120" data-t="f-g-email"><small v-if="fe.guardianEmail" id="f-gemail-err" class="ferr">{{ fe.guardianEmail }}</small></label>
+          <div :class="['chk', fe.guardianAgree?'bad':'']">
             <label style="display:flex;gap:12px;align-items:flex-start;font-size:14px;line-height:1.5;color:var(--ink2);cursor:pointer;">
-              <input type="checkbox" v-model="f.guardian.agree" style="width:20px;height:20px;margin-top:2px;accent-color:#0B6CAD;flex:0 0 auto;" data-t="f-g-agree">
+              <input type="checkbox" v-model="f.guardian.agree" :aria-invalid="!!fe.guardianAgree" :aria-describedby="fe.guardianAgree ? 'f-gagree-err' : null" style="width:20px;height:20px;margin-top:2px;accent-color:#0B6CAD;flex:0 0 auto;" data-t="f-g-agree">
               <span>My parent or guardian has read the Terms of Service and Privacy Policy and agrees to this booking.</span>
             </label>
-            <small v-if="fe.guardianAgree" class="ferr">{{ fe.guardianAgree }}</small>
+            <small v-if="fe.guardianAgree" id="f-gagree-err" class="ferr">{{ fe.guardianAgree }}</small>
           </div>
         </template>
         <label style="display:flex;gap:12px;align-items:flex-start;font-size:14px;line-height:1.5;color:var(--ink2);cursor:pointer;">
             <input type="checkbox" v-model="agree" style="width:20px;height:20px;margin-top:2px;accent-color:#0B6CAD;flex:0 0 auto;" data-t="agree">
-            <span>I agree to the <a href="#/terms" target="_blank" rel="noopener">Terms of Service</a> and <a href="#/privacy" target="_blank" rel="noopener">Privacy Policy</a>. My details are used only to run this session and are never sold or shared. My phone number and my mentor's stay private: we talk through Legiloom Academia chat and a Zoom meeting shared only on my booking page.</span>
+            <span>I agree to the <a href="#/terms" target="_blank" rel="noopener">Terms of Service</a> and <a href="#/privacy" target="_blank" rel="noopener">Privacy Policy</a></span>
           </label>
           <label style="display:flex;gap:12px;align-items:flex-start;font-size:14px;line-height:1.5;color:var(--ink2);cursor:pointer;">
             <input type="checkbox" v-model="f.recording" style="width:20px;height:20px;margin-top:2px;accent-color:#0B6CAD;flex:0 0 auto;" data-t="recording">
@@ -1824,7 +1825,7 @@ const app = Vue.createApp({
     feeText(n) { return n === 0 ? 'Free' : '₹' + n; },
     isFreeMentor(m) { return !!m.fees && m.fees.p10 === 0 && m.fees.p20 === 0; },
     // Scrolls to the first field that has an error and puts the cursor in it.
-    focusFirstError(root) { this.$nextTick(() => { const el = document.querySelector((root || '') + ' .fld.bad, ' + (root || '') + ' .dur.bad'); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); const i = el.querySelector('input,select,textarea,button'); if (i) i.focus({ preventScroll: true }); } }); },
+    focusFirstError(root) { this.$nextTick(() => { const el = document.querySelector((root || '') + ' .fld.bad, ' + (root || '') + ' .dur.bad, ' + (root || '') + ' .chk.bad'); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); const i = el.querySelector('input,select,textarea,button'); if (i) i.focus({ preventScroll: true }); } }); },
     async loadReviews() { try { this.rv = await api('GET', '/api/reviews'); } catch (e) {} },
     icon(id) { return ICONS[id] || ICONS.other; },
     initials(n) { const p = n.replace(/^(Adv\.|CS|Dr\.)\s+/, '').split(' '); return (p[0][0] + (p[1] ? p[1][0] : '')).toUpperCase(); },

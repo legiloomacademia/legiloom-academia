@@ -137,6 +137,20 @@ test.describe('core', () => {
     expect(await store.get('research', r.data.submission.id)).not.toHaveProperty('recording');
   });
 
+  test('sample data: bookings show both recording states and the sample confirmation mail agrees with its booking', async () => {
+    const { store } = await mk();
+    const bookings = (await store.all('booking')).filter(b => !b.reserved);
+    expect(bookings.some(b => b.recording.consent), 'some sample booking allows recording').toBe(true);
+    expect(bookings.some(b => !b.recording.consent), 'some sample booking does not').toBe(true);
+    const mails = (await store.all('mail')).filter(m => m.kind === 'mentor_confirmed' && m.body);
+    expect(mails.length, 'a sent mentor_confirmed sample mail exists').toBeGreaterThan(0);
+    for (const m of mails) {
+      const b = bookings.find(x => x.id === m.bookingId);
+      expect(m.body.includes('the student allowed this call to be recorded'), m.bookingId).toBe(b.recording.consent);
+      expect(m.body.includes('do not record this call'), m.bookingId).toBe(!b.recording.consent);
+    }
+  });
+
   test('agree missing is still refused', async () => {
     const { store, book, paper } = await mk();
     const n0 = counts(store);
@@ -187,8 +201,24 @@ test('booking form: 18+ question, guardian, terms and recording ticks; the mento
   const gTick = form.getByRole('checkbox', { name: GUARDIAN_TICK });
   check('guardian fields are hidden until No', await gTick.count() === 0 && await form.getByLabel(/guardian.*name|parent.*name/i).count() === 0);
 
-  const terms = form.getByRole('checkbox', { name: /I agree to the Terms of Service and Privacy Policy/ });
-  check('the terms tick reads as the brief says, unticked', await terms.count() === 1 && !(await terms.isChecked()));
+  // errors: with every other field valid, a missing age answer or guardian tick is highlighted, focused and announced
+  await page.fill('[data-t="name"]', 'Plain Priya'); await page.fill('[data-t="phone"]', '98' + String(Date.now() + 7).slice(-8)); await page.fill('[data-t="email"]', 'plain.priya@gmail.com');
+  await page.fill('[data-t="college"]', 'ILS Law College, Pune'); await page.selectOption('[data-t="degree"]', 'BA LLB'); await page.selectOption('[data-t="sem"]', '7');
+  await page.fill('[data-t="doubt"]', 'How should I plan judiciary preparation with my final year exams?');
+  await page.check('[data-t="agree"]'); await page.click('[data-t="pay"]'); await page.waitForTimeout(600);
+  check('no age answer: the age question is highlighted and focus lands on it', await page.evaluate(() => { const a = document.activeElement; return a && a.name === 'f-adult' && !!a.closest('.chk.bad'); }));
+  check('no age answer: the error is tied to the radios', await page.evaluate(() => { const a = document.activeElement; const e = a && document.getElementById(a.getAttribute('aria-describedby') || ''); return a && a.getAttribute('aria-invalid') === 'true' && !!e && /18 or older/.test(e.textContent); }));
+  await q.getByRole('radio', { name: 'No' }).check();
+  await form.getByLabel(/guardian.*name|parent.*name/i).fill('Sunita Verma'); await form.getByLabel(/guardian.*email|parent.*email/i).fill('sunita.verma@gmail.com');
+  await page.click('[data-t="pay"]'); await page.waitForTimeout(600);
+  check('guardian tick left empty: focus lands on it, flagged and described', await page.evaluate(() => { const a = document.activeElement; const e = a && document.getElementById(a.getAttribute('aria-describedby') || ''); return a && a.dataset.t === 'f-g-agree' && a.getAttribute('aria-invalid') === 'true' && !!e && /parent or guardian must agree/.test(e.textContent) && !!a.closest('.chk.bad'); }));
+  await form.getByLabel(/guardian.*email|parent.*email/i).fill('plain.priya@gmail.com');
+  await page.click('[data-t="pay"]'); await page.waitForTimeout(600);
+  check('guardian email equal to the student: focus lands on that field, flagged and described', await page.evaluate(() => { const a = document.activeElement; const e = a && document.getElementById(a.getAttribute('aria-describedby') || ''); return a && a.dataset.t === 'f-g-email' && a.getAttribute('aria-invalid') === 'true' && !!e; }));
+  await q.getByRole('radio', { name: 'Yes' }).check();
+
+  const terms = form.getByRole('checkbox', { name: 'I agree to the Terms of Service and Privacy Policy', exact: true });
+  check('the terms tick reads exactly as the brief says', await terms.count() === 1);
   const tl = terms.locator('xpath=ancestor::label');
   check('both documents are linked in the terms tick', await tl.getByRole('link', { name: 'Terms of Service' }).count() === 1 && await tl.getByRole('link', { name: 'Privacy Policy' }).count() === 1);
   const recBox = form.getByRole('checkbox', { name: RECORDING });
