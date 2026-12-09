@@ -104,7 +104,7 @@ test.describe('desktop', () => {
     // validation in the browser
     await page.locator('#book button.chip[aria-label]:not([disabled])').first().click();
     await page.fill('[data-t="name"]', '12'); await page.fill('[data-t="email"]', 'abc'); await page.fill('[data-t="doubt"]', 'jsjksjsyj .');
-    await page.check('[data-t="agree"]'); await page.click('[data-t="pay"]'); await page.waitForTimeout(400);
+    await page.check('[data-t="f-adult-yes"]'); await page.check('[data-t="agree"]'); await page.click('[data-t="pay"]'); await page.waitForTimeout(400);
     const errTexts = await page.locator('#book .ferr').allInnerTexts();
     check('inline errors for name, mobile, email, college, degree, semester, doubt and length', errTexts.length === 8, errTexts);
     check('focus moves to the first problem', await page.evaluate(() => !!document.activeElement.closest('.fld.bad, .dur.bad')));
@@ -127,7 +127,7 @@ test.describe('desktop', () => {
     await page.fill('[data-t="name"]', 'Riya Sharma'); await page.fill('[data-t="phone"]', '9811190012'); await page.fill('[data-t="email"]', 'riya.sharma@gmail.com');
     await page.fill('[data-t="college"]', 'ILS Law College, Pune'); await page.selectOption('[data-t="degree"]', 'BA LLB'); await page.selectOption('[data-t="sem"]', '7');
     await page.fill('[data-t="doubt"]', 'How should I plan judiciary preparation with my final year exams?');
-    await page.check('[data-t="agree"]'); await page.click('[data-t="pay"]'); await page.waitForSelector('#book :text("Payment didn\'t go through")', { timeout: 8000 });
+    await page.check('[data-t="f-adult-yes"]'); await page.check('[data-t="agree"]'); await page.click('[data-t="pay"]'); await page.waitForSelector('#book :text("Payment didn\'t go through")', { timeout: 8000 });
     check('payment-failed screen links the WhatsApp help group', /chat\.whatsapp\.com/.test(await page.locator('#book [data-t="wa-group"]').getAttribute('href')));
     await page.uncheck('.demo-bar input[type=checkbox]');
 

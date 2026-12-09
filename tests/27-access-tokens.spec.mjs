@@ -22,7 +22,7 @@ async function newBooking(call, x) {
 }
 async function newPaper(call) {
   const c = (await call('GET', '/api/challenge')).data; const [a, b] = c.q.match(/\d+/g).map(Number);
-  return call('POST', '/api/research', { name: 'QA Student', phone: '9811100001', email: 'qa.student@gmail.com', college: 'ILS Law College, Pune', title: 'A test paper on arbitration', ptype: 'Journal article', service: 'check', agree: true, file: { name: 'p.pdf', data: Buffer.from('%PDF-1.4 ' + 'x'.repeat(4000)).toString('base64') }, chalId: c.id, chalAns: String(a + b) });
+  return call('POST', '/api/research', { name: 'QA Student', phone: '9811100001', email: 'qa.student@gmail.com', college: 'ILS Law College, Pune', title: 'A test paper on arbitration', ptype: 'Journal article', service: 'check', agree: true, adult: true, file: { name: 'p.pdf', data: Buffer.from('%PDF-1.4 ' + 'x'.repeat(4000)).toString('base64') }, chalId: c.id, chalAns: String(a + b) });
 }
 
 // The 9 student routes. own: the record the route works on when it succeeds; req(id, extra): its path and body.

@@ -36,7 +36,7 @@ export async function handle(ctx, req) {
         const out = { me: { kind: a.kind, name: a.name, owner: !!a.owner, perms: a.perms }, settings: settingsFor(a, sets), permList: PERMS, paths: (await pathsLive(ms)).filter(p => !p.other).map(p => ({ id: p.id, name: p.name })),
           mentors: ms.map(m => ({ id: m.id, name: m.name, cat: m.cat, active: m.active !== false })) };
         const fullContact = can(a, 'bookings') || can(a, 'transactions');
-        if (can(a, 'bookings') || can(a, 'transactions') || can(a, 'payouts')) out.bookings = all.map(b => adminView(b, mmap, fbmap, fullContact));
+        if (can(a, 'bookings') || can(a, 'transactions') || can(a, 'payouts')) out.bookings = all.map(b => adminView(b, mmap, fbmap, fullContact, can(a, 'bookings')));
         if (can(a, 'research')) {
           const staff = await store.all('staff');
           out.research = (await store.all('research')).filter(r => !r.reserved).sort((x, y) => y.createdAt - x.createdAt).map(r => Object.assign(withoutHash(r), { created: stamp(r.createdAt), due: stamp(r.dueAt), hoursLeft: Math.ceil((r.dueAt - now()) / 3600000), phoneShown: showPhone(r.phone),

@@ -114,7 +114,7 @@ for (const [kind, make] of Object.entries(STORES)) {
 // ---- the booking route ----
 const asha = { id: 'm7', name: 'Asha Rao', email: 'asha@example.com', phone: '9811100001', cat: 'research', active: true, avail: [0, 1, 2, 3, 4, 5, 6].flatMap(d => HOURS.map(h => d + '-' + h)) };
 const form = (slot, phone) => ({ name: 'Ananya Verma', phone, email: 'ananya@example.com', college: 'ILS Law College, Pune', degree: 'BA LLB', sem: '7', lang: 'English',
-  doubt: 'How should I prepare for my first court internship?', challenge: '', duration: 20, agree: true, mentorId: 'm7', slot });
+  doubt: 'How should I prepare for my first court internship?', challenge: '', duration: 20, agree: true, adult: true, mentorId: 'm7', slot });
 
 test('crash test: a failed save leaves no booking, and the slot frees up after 120 seconds', async () => {
   const store = memoryStore(); await store.put('mentor', 'm7', asha);

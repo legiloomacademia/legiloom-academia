@@ -1,5 +1,6 @@
 // Research routes: plagiarism and AI check submissions.
 import { DAY } from '../../../public/time.mjs';
+import { consentOf } from '../consent.mjs';
 import { digits, clean } from '../util.mjs';
 import { validateForm, normPhone } from '../../../public/validate.mjs';
 
@@ -22,6 +23,7 @@ export async function handle(ctx, req) {
       const file = await saveFile(c.file, { type: 'research', id });
       const t = now();
       const rec = { id, name, phone, email: clean(body.email, 120).toLowerCase(), college: clean(body.college, 120), title, ptype: clean(body.ptype, 40) || 'Research paper', service: body.service, fee, pay: fail ? 'failed' : 'paid', utr: digits(12), status: fail ? 'unpaid' : 'received', createdAt: t, dueAt: t + 2 * DAY, file, assignee: null, result: null, notes: clean(body.notes, 600) };
+      Object.assign(rec, consentOf(body, t));
       const accessToken = await grantAccess(rec);
       await store.put('research', id, rec);
       if (!fail) await sendMail('research_paid', { email: rec.email, name, role: 'student' }, { r: rec, wa: sets.waGroup });

@@ -1,5 +1,5 @@
 // The sample data for the demo and staging sites, and the code that loads it.
-import { DEFAULT_SETTINGS, HOURS, BLOCKING, demoMode } from '../../public/config.mjs';
+import { DEFAULT_SETTINGS, HOURS, BLOCKING, demoMode, TERMS_VERSION, PRIVACY_VERSION } from '../../public/config.mjs';
 import { IST, DAY, istParts, dateKey, slotKey, slotMs, slotLabel, monthStart, weekKey } from '../../public/time.mjs';
 import { rnd, digits, maskContact } from './util.mjs';
 
@@ -104,7 +104,7 @@ const SEED_RESEARCH = [
 ];
 // The known access token of a sample booking or submission (demo only), so the demo guide and the tests can open it.
 export const demoToken = id => ('demo-' + id + '-xxxxxxxxxxxxxxxxxxxxxx').slice(0, 22);
-export const SEED_VERSION = 11;   // bump when the sample data changes: the site reloads it once on next start
+export const SEED_VERSION = 12;   // bump when the sample data changes: the site reloads it once on next start
 
 function seedAll(now) {
   const avail = new Set(defaultAvail());
@@ -266,6 +266,11 @@ export function createSeed({ store, now, env, fileRows, compose, grantAccess }) 
     // x.id is the row key (the token's hash); rows from before hashing have no id, hold a token, and are dropped
     try { for (const x of await store.all('sess')) if (x && x.id && x.role === 'owner' && x.exp > t) rows.push(['sess', x.id, x]); } catch (e) {}
     rows.push(...seedMails(t, S, rows));
+    // sample students are adults who accepted the current terms; every other booking allows recording so the mentor portal shows both
+    for (const r of rows) if (r[0] === 'booking' || r[0] === 'research') {
+      Object.assign(r[2], { adult: true, consent: { terms: TERMS_VERSION, privacy: PRIVACY_VERSION, at: r[2].createdAt || t } });
+      if (r[0] === 'booking') r[2].recording = { consent: r[1].length % 2 === 0, at: r[2].createdAt || t };
+    }
     for (const r of rows) if (r[0] === 'booking' || r[0] === 'research') await grantAccess(r[2], demoToken(r[1]));
     await store.replaceAll(rows, slotRows);
   }

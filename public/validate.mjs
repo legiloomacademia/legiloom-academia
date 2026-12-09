@@ -21,7 +21,12 @@ const MSG = {
   duration: 'Choose a 10-minute or 20-minute session.',
   title: 'Enter the full title of your paper (at least 10 characters, 3 words).',
   ptype: 'Choose the type of paper.', note: 'Describe what you need in at least one clear sentence (15+ characters, 4+ words).',
-  price: 'Choose what you are ready to pay for a session.'
+  price: 'Choose what you are ready to pay for a session.',
+  adult: 'Tell us whether you are 18 or older.',
+  guardianName: "Enter your parent's or guardian's full name.",
+  guardianEmail: "Enter your parent's or guardian's email address.",
+  guardianSame: "Use your parent's or guardian's own email.",
+  guardianAgree: 'Your parent or guardian must agree before we can book this.'
 };
 // Returns { field: message } for every field that fails. Empty object = all good.
 export function validateForm(kind, f) {
@@ -48,6 +53,16 @@ export function validateForm(kind, f) {
   } else if (kind === 'interest') {
     delete e.name; // the coming-soon form asks only for contact details
     need('price', !!txt(f.price));
+  }
+  if (kind === 'booking' || kind === 'research') {
+    if (typeof f.adult !== 'boolean') e.adult = MSG.adult;
+    else if (!f.adult) {
+      const g = f.guardian || {};
+      need('guardianName', validName(g.name));
+      if (!validEmail(g.email)) e.guardianEmail = MSG.guardianEmail;
+      else if (txt(g.email).toLowerCase() === txt(f.email).toLowerCase()) e.guardianEmail = MSG.guardianSame;
+      need('guardianAgree', g.agree === true);
+    }
   }
   return e;
 }

@@ -61,11 +61,11 @@ export async function mentorToken(phone) {
 /** A complete, valid booking for the API. Pass fields to override, e.g. student({ mentorId: 'm4', phone: '9811150000' }). */
 export function student(x) {
   return Object.assign({ name: 'Test Student', phone: '9811100099', email: 'test.student@gmail.com', college: 'ILS Law College, Pune', degree: 'BA LLB', sem: '7', lang: 'English',
-    doubt: 'How should I plan my preparation alongside final year exams?', challenge: '', duration: 20, agree: true }, x || {});
+    doubt: 'How should I plan my preparation alongside final year exams?', challenge: '', duration: 20, agree: true, adult: true }, x || {});
 }
 /** A complete, valid research submission (add the spam-check answer with challenge()). */
 export function paperBody(x) {
-  return Object.assign({ name: 'QA Student', phone: '9811100001', email: 'qa.student@gmail.com', college: 'ILS Law College, Pune', title: 'Test paper on arbitration in India', ptype: 'Journal article', service: 'check', agree: true }, x || {});
+  return Object.assign({ name: 'QA Student', phone: '9811100001', email: 'qa.student@gmail.com', college: 'ILS Law College, Pune', title: 'Test paper on arbitration in India', ptype: 'Journal article', service: 'check', agree: true, adult: true }, x || {});
 }
 
 /** Answers the "a + b" spam check that public forms ask for. */

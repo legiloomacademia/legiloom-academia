@@ -180,7 +180,7 @@ test.describe('core', () => {
     const { store, call, owner, staff } = await mk();
     await call('POST', '/api/team/otp', { email: 'rahul.verma@example.com' });   // a login_code row
     const c = (await call('GET', '/api/challenge')).data; const [x, y] = c.q.match(/\d+/g).map(Number);
-    expect((await call('POST', '/api/research', { name: 'QA Student', phone: '9811100001', email: 'qa.student@gmail.com', college: 'ILS Law College, Pune', title: 'A test paper on arbitration', ptype: 'Journal article', service: 'check', agree: true,
+    expect((await call('POST', '/api/research', { name: 'QA Student', phone: '9811100001', email: 'qa.student@gmail.com', college: 'ILS Law College, Pune', title: 'A test paper on arbitration', ptype: 'Journal article', service: 'check', agree: true, adult: true,
       file: { name: 'p.pdf', data: Buffer.from('%PDF-1.4 ' + 'x'.repeat(4000)).toString('base64') }, chalId: c.id, chalAns: String(x + y) })).status, 'a research_paid row').toBe(200);
     const kinds = r => [...new Set(r.data.mail.map(m => m.kind))];
     const all = kinds(await call('GET', '/api/admin/data', {}, await owner()));
