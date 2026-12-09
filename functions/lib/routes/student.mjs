@@ -43,7 +43,7 @@ export async function handle(ctx, req) {
       return ok({ booking: await studentView(b) });
     }
     if (p0 === 'bookings' && p1 && p2) {
-      const { doc: b, status } = await openWithToken('booking', String(p1).toUpperCase(), body.token, ip);
+      const { doc: b, status } = await openWithToken('booking', clean(p1, 20).toUpperCase(), body.token, ip);
       if (!b) return err(status, NO_LINK);
       if (p2 === 'pick' && method === 'POST') {
         if (b.status !== 'repick' || !(b.alts || []).includes(body.slot)) return err(400, 'That slot is no longer offered.');

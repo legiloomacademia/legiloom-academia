@@ -231,7 +231,9 @@ test.describe('lookup limits', () => {
     expect((await call('POST', '/api/bookings/lookup', { id: 'BK-2001', token: demoToken('BK-2001') }, '', '4.4.4.4')).status, 'the right token from the same IP').toBe(200);
     expect((await call('POST', '/api/research/lookup', { id: 'RS-2001', token: demoToken('RS-2001') }, '', '4.4.4.4')).status, 'research, same IP').toBe(200);
     expect(store.dump()).not.toContain(wrong);
-    expect(Object.keys(JSON.parse(store.dump()).rate || {}).filter(k => k.startsWith('lookfail:4.4.4.4')).every(k => k.split(':').length === 4), 'no per-IP total key').toBe(true);
+    const keys = Object.keys(JSON.parse(store.dump()).rate || {}).filter(k => k.startsWith('lookfail:4.4.4.4'));
+    expect(keys.some(k => k.startsWith('lookfail:4.4.4.4:BK-2002:')), 'the per-ID key for a real ID exists').toBe(true);
+    expect(keys.every(k => k.split(':').length === 4), 'no per-IP total key').toBe(true);
   });
 
   test('right lookups are never counted', async () => {

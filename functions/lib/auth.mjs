@@ -59,7 +59,8 @@ export function createAuth({ store, now, pepper }) {
     return crypto.subtle.verify('HMAC', await hmacKey(), sig, accessMsg(token));
   }
   // A student opening a booking or submission: { doc }, or { status: 404 } for an unknown ID or a missing or wrong token,
-  // or { status: 429 } once this IP has 10 misses on this ID within the hour. Right tokens are never counted.
+  // or { status: 429 } once this IP has 10 misses on this ID within the hour. Right tokens are never counted, and neither are misses on unknown IDs:
+  // IDs are sequential so there is nothing to guess there, and it keeps rate rows bounded by real records now there is no per-IP total.
   // The hash comes from the record's `access` row when the link was re-issued, else from the document (never re-issued, sample data).
   // shortcut: limit() is read-then-write, so parallel misses can count as one, and each IPv6 address counts alone; there is no total per IP, so a shared address cannot lock out others. Fine while a token is 128 random bits. Key on the /64 if abuse appears.
   async function openWithToken(tbl, id, token, ip) {
@@ -68,7 +69,7 @@ export function createAuth({ store, now, pepper }) {
     const doc = await store.get(tbl, id);
     const row = doc && (await store.get('access', tbl + ':' + id));
     if (doc && !doc.reserved && (await checkAccessToken(row || doc, token))) return { doc };
-    await limit(key, 10, 3600000);
+    if (doc) await limit(key, 10, 3600000);   // unknown IDs are not counted
     return { status: 404 };
   }
   // A new token for a record, replacing the old one. Writes only the access row, so a stale copy of the document cannot bring the old token back.
