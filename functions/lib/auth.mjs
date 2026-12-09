@@ -59,15 +59,21 @@ export function createAuth({ store, now, pepper }) {
     return crypto.subtle.verify('HMAC', await hmacKey(), sig, accessMsg(token));
   }
   // A student opening a booking or submission: { doc }, or { status: 404 } for an unknown ID or a missing or wrong token,
-  // or { status: 429 } once this IP has 10 misses on this ID or 30 in all within the hour. Right tokens are never counted.
-  // shortcut: limit() is read-then-write, so parallel misses can count as one, and each IPv6 address counts alone; fine while a token is 128 random bits. Key on the /64 if abuse appears.
+  // or { status: 429 } once this IP has 10 misses on this ID within the hour. Right tokens are never counted.
+  // The hash comes from the record's `access` row when the link was re-issued, else from the document (never re-issued, sample data).
+  // shortcut: limit() is read-then-write, so parallel misses can count as one, and each IPv6 address counts alone; there is no total per IP, so a shared address cannot lock out others. Fine while a token is 128 random bits. Key on the /64 if abuse appears.
   async function openWithToken(tbl, id, token, ip) {
-    const keys = ['lookfail:' + (ip || 'x') + ':' + id, 'lookfail:' + (ip || 'x')];
-    if ((await overLimit(keys[0], 10, 3600000)) || (await overLimit(keys[1], 30, 3600000))) return { status: 429 };
+    const key = 'lookfail:' + (ip || 'x') + ':' + id;
+    if (await overLimit(key, 10, 3600000)) return { status: 429 };
     const doc = await store.get(tbl, id);
-    if (doc && !doc.reserved && (await checkAccessToken(doc, token))) return { doc };
-    await limit(keys[0], 10, 3600000); await limit(keys[1], 30, 3600000);
+    const row = doc && (await store.get('access', tbl + ':' + id));
+    if (doc && !doc.reserved && (await checkAccessToken(row || doc, token))) return { doc };
+    await limit(key, 10, 3600000);
     return { status: 404 };
+  }
+  // A new token for a record, replacing the old one. Writes only the access row, so a stale copy of the document cannot bring the old token back.
+  async function reissueAccess(tbl, id) {
+    const t = await newAccessToken(); await store.put('access', tbl + ':' + id, { tokHash: t.hash }); return t.token;
   }
   // Gives a record a new access token (or the given one, for sample data), replacing any old one. Returns the token.
   async function grantAccess(doc, token) {
@@ -106,5 +112,5 @@ export function createAuth({ store, now, pepper }) {
     if (String(body.chalAns || '').trim() !== String(c.a)) return 'The verification answer is wrong. Please try the new question.';
     return null;
   }
-  return { limit, overLimit, take, issueCode, checkCode, newAccessToken, checkAccessToken, openWithToken, grantAccess, newSession, endSession, actor, can, audit, checkChallenge };
+  return { limit, overLimit, take, issueCode, checkCode, newAccessToken, checkAccessToken, openWithToken, reissueAccess, grantAccess, newSession, endSession, actor, can, audit, checkChallenge };
 }

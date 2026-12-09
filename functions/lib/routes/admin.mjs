@@ -10,7 +10,7 @@ import { withoutHash } from '../auth.mjs';
 const DEMAND_BASE = { corporate: { count: 15, price: '₹299' } };
 
 export async function handle(ctx, req) {
-  const { store, env, now, ok, err, take, audit, grantAccess, sendMail, bookingMails, newSession, endSession, actor, can, settings, settingsFor, mentors, bookings, pathsLive, adminView, altChoicesFor, holdSlot, offerSlots, mailCtx, compose, MAIL_LABEL, MAIL_CAP, seedOnce, loadFile, checkFile, saveFile, SHOW_OTP, ADMIN_EMAIL, ADMIN_PASSWORD, sessionCookie } = ctx;
+  const { store, env, now, ok, err, take, audit, reissueAccess, sendMail, bookingMails, newSession, endSession, actor, can, settings, settingsFor, mentors, bookings, pathsLive, adminView, altChoicesFor, holdSlot, offerSlots, mailCtx, compose, MAIL_LABEL, MAIL_CAP, seedOnce, loadFile, checkFile, saveFile, SHOW_OTP, ADMIN_EMAIL, ADMIN_PASSWORD, sessionCookie } = ctx;
   const { method, seg, body, ip, cookies } = req;
   const p0 = seg[0], p1 = seg[1], p2 = seg[2], p3 = seg[3];
     if (p0 === 'admin' && p1 === 'login' && method === 'POST') {
@@ -97,7 +97,7 @@ export async function handle(ctx, req) {
         if (!can(a, p1)) return deny();
         const tbl = p1 === 'bookings' ? 'booking' : 'research';
         const d = await store.get(tbl, p2); if (!d || d.reserved) return err(404, p1 === 'bookings' ? 'Booking not found' : 'Submission not found');
-        const accessToken = await grantAccess(d); await store.put(tbl, d.id, d);
+        const accessToken = await reissueAccess(tbl, d.id);
         await audit(a.name, d.id + ' access link replaced');
         return ok({ id: d.id, accessToken });
       }
