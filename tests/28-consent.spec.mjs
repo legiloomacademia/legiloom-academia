@@ -151,6 +151,22 @@ test.describe('core', () => {
     }
   });
 
+  test('the student lookup never carries the guardian', async () => {
+    const { call, book } = await mk();
+    const r = await book({ adult: false, guardian: GUARDIAN });
+    const l = await call('POST', '/api/bookings/lookup', { id: r.data.booking.id, token: r.data.accessToken });
+    expect(l.status).toBe(200);
+    expect(l.data.booking).not.toHaveProperty('guardian');
+    expect(JSON.stringify(l.data)).not.toContain('sunita');
+  });
+
+  test('recording sent as the string "true" is not consent', async () => {
+    const { store, book } = await mk();
+    const r = await book({ adult: true, recording: 'true' });
+    expect(r.status).toBe(200);
+    expect((await store.get('booking', r.data.booking.id)).recording.consent).toBe(false);
+  });
+
   test('agree missing is still refused', async () => {
     const { store, book, paper } = await mk();
     const n0 = counts(store);
@@ -159,7 +175,7 @@ test.describe('core', () => {
     expect(counts(store), 'nothing was stored').toEqual(n0);
   });
 
-  test('research: an adult submission stores no guardian; an under-18 one stores it and the owner and research staff see it', async () => {
+  test('research: an adult submission stores no guardian; an under-18 one stores it and only the owner and bookings staff see it', async () => {
     const { store, call, owner, staff, paper } = await mk();
     const adult = await paper({ adult: true });
     expect(adult.status).toBe(200);
@@ -171,7 +187,11 @@ test.describe('core', () => {
     expect(JSON.stringify(minor.data), 'the reply to the student').not.toContain('sunita');
     const seen = async tok => ((await call('GET', '/api/admin/data', {}, tok)).data.research || []).find(r => r.id === id);
     expect((await seen(await owner())).guardian, 'owner').toMatchObject({ email: GUARDIAN.email });
-    expect((await seen(await staff(['research']))).guardian, 'research staff').toMatchObject({ email: GUARDIAN.email });
+    const rs = await seen(await staff(['research']));
+    expect(rs, 'research-only staff see the submission').toBeTruthy();
+    expect(rs, 'research-only staff').not.toHaveProperty('guardian');
+    expect(JSON.stringify(rs), 'research-only staff').not.toContain('sunita');
+    expect((await seen(await staff(['research', 'bookings']))).guardian, 'research + bookings staff').toMatchObject({ email: GUARDIAN.email });
   });
 });
 

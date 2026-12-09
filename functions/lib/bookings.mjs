@@ -62,7 +62,7 @@ export function createBookings({ store, now, can }) {
     return { id: b.id, duration: b.duration || 20, amount: b.amount || 0, student: b.student, college: b.college, degree: b.degree + ' · Semester ' + b.sem, lang: b.lang, doubt: b.doubt, challenge: b.challenge,
       slot: b.slot, slotLabel: slotLabel(b.slot), status: b.status, alts: (b.alts || []).map(k => ({ key: k, label: slotLabel(k) })),
       free: b.pay === 'free', paper: b.paper || null, review: b.review || '', verified: !!b.verified, mentorMarked: !!b.mentorMarked,
-      recording: !!(b.recording && b.recording.consent), ...(b.recording && b.recording.consent ? { recordingDeleteBy: dateKey(istParts(slotMs(b.slot) + 90 * DAY)) } : {}),
+      recording: !!(b.recording && b.recording.consent), ...(b.recording && b.recording.consent && b.slot ? { recordingDeleteBy: dateKey(istParts(slotMs(b.slot) + 90 * DAY)) } : {}),
       feedback: fbmap[b.id] ? { rating: fbmap[b.id].rating, text: fbmap[b.id].text } : null, messages: mm[b.id] || [], link: b.link ? b.link.url : '' };
   }
   async function studentView(b) {
