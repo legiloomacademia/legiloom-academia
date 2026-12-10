@@ -54,7 +54,7 @@ export function createBookings({ store, now, can }) {
   function adminView(b, mmap, fbmap, full) {
     const v = Object.assign(withoutHash(b), { mentor: (mmap[b.mentorId] || {}).name || 'Unassigned', slotLabel: slotLabel(b.slot), created: stamp(b.createdAt), alts: (b.alts || []).map(k => ({ key: k, label: slotLabel(k) })), feedback: fbmap[b.id] || null, verify: b.verify || { mentor: false, student: false } });
     // not full: payouts only, which needs no contact, question, review or Zoom link
-    if (full) v.phoneShown = showPhone(b.phone); else { v.phone = ''; v.phoneShown = 'hidden'; v.email = ''; delete v.link; delete v.doubt; delete v.challenge; delete v.review; }
+    if (full) v.phoneShown = showPhone(b.phone); else { v.phone = ''; v.phoneShown = 'hidden'; v.email = ''; delete v.link; delete v.doubt; delete v.challenge; delete v.review; for (const k of ['order', 'pid', 'utr', 'proof', 'pin']) delete v[k]; }
     return v;
   }
   function mentorView(b, fbmap, mm, sets) {

@@ -6,7 +6,7 @@ import { validateForm, normPhone, txt } from '../../../public/validate.mjs';
 
 export async function handle(ctx, req) {
   const { store, now, DEMO, NO_PAY, PEPPER, ok, err, badFields, limit, audit, openWithToken, grantAccess, checkFile, saveFile, newId, msgsFor, studentView, isOpen, holdSlot, bookingMails } = ctx;
-  // One reply for an unknown ID, a missing, wrong or another booking's token, and too many misses (429), so none tells the caller anything.
+  // One reply for an unknown ID, a missing, wrong or another booking's token, and too many misses, so none tells the caller anything.
   const NO_LINK = 'That link did not work. It may be wrong or replaced by a newer one.';
   const TAKEN = 'That slot was just taken or is less than 24 hours away. Please pick another.';
   const { method, seg, body, ip } = req;
@@ -43,7 +43,7 @@ export async function handle(ctx, req) {
       return ok({ booking: await studentView(b) });
     }
     if (p0 === 'bookings' && p1 && p2) {
-      const { doc: b, status } = await openWithToken('booking', String(p1).toUpperCase(), body.token, ip);
+      const { doc: b, status } = await openWithToken('booking', clean(p1, 20).toUpperCase(), body.token, ip);
       if (!b) return err(status, NO_LINK);
       if (p2 === 'pick' && method === 'POST') {
         if (b.status !== 'repick' || !(b.alts || []).includes(body.slot)) return err(400, 'That slot is no longer offered.');

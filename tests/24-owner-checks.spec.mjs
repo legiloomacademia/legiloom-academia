@@ -155,17 +155,24 @@ test.describe('core', () => {
   test('payouts-only staff get no Zoom link, question, challenge or review on any booking', async () => {
     const { store, call, staff, mentor } = await mk();
     const b = (await store.all('booking')).find(x => !x.reserved && x.link && x.doubt);
-    b.review = 'A private review'; b.challenge = 'A private challenge'; await store.put('booking', b.id, b);
+    b.review = 'A private review'; b.challenge = 'A private challenge'; b.proof = 'UPI proof note 7731'; await store.put('booking', b.id, b);
+    const refs = (await store.all('booking')).flatMap(x => [x.utr, x.pid, x.order, x.proof]).filter(Boolean);
+    expect(refs.length, 'sample bookings carry payment references').toBeGreaterThan(3);
     for (const [who, tok] of [['staff', await staff(['payouts'])], ['mentor', await mentor('m2', ['payouts'])]]) {
       const r = await call('GET', '/api/admin/data', {}, tok);
       expect(r.status).toBe(200);
       expect(r.data.bookings.length, who + ' still sees bookings for payouts').toBeGreaterThan(0);
-      for (const x of r.data.bookings) for (const k of ['link', 'doubt', 'challenge', 'review']) expect(x[k], `${who}: ${x.id}.${k}`).toBeUndefined();
+      for (const x of r.data.bookings) for (const k of ['link', 'doubt', 'challenge', 'review', 'order', 'pid', 'utr', 'proof', 'pin']) expect(x[k], `${who}: ${x.id}.${k}`).toBeUndefined();
+      const raw = JSON.stringify(r.data);
+      for (const v of refs) expect(raw.includes(v), `${who}: a payment reference appears in the reply`).toBe(false);
       expect(r.data.payouts, who + ' payouts').toBeTruthy();
     }
     // staff with bookings still see them
     const full = (await call('GET', '/api/admin/data', {}, await staff(['bookings']))).data.bookings.find(x => x.id === b.id);
     expect(full.link && full.doubt && full.review && full.challenge).toBeTruthy();
+    expect(full.utr && full.pid && full.order && full.proof && full.pin, 'bookings staff keep payment references and the PIN').toBeTruthy();
+    const txn = (await call('GET', '/api/admin/data', {}, await staff(['transactions']))).data.bookings.find(x => x.id === b.id);
+    expect(txn.utr && txn.pid && txn.order && txn.pin, 'transactions staff keep them too').toBeTruthy();
   });
 
   // F27
@@ -198,35 +205,34 @@ test.describe('lookup limits', () => {
   ];
   const at = (call, i, id, token, ip) => { const [p, b] = (id.startsWith('RS') ? (x => ['/api/research/lookup', { id: x }]) : tries[i % tries.length])(id); return call('POST', p, { ...b, token }, '', ip); };
 
-  test('the 11th wrong token for one ID from one IP in an hour → 429, with the 404 body', async () => {
+  test('after 10 wrong tokens for one ID from one IP in an hour, that IP gets the unknown-ID 404 even with the right token', async () => {
     const { call } = await mk();
     const missing = await call('POST', '/api/bookings/lookup', { id: 'BK-9999', token: wrong }, '', '9.9.9.9');
     for (let i = 0; i < 10; i++) expect((await at(call, i, 'BK-2001', wrong, '2.2.2.2')).status, 'wrong token ' + (i + 1)).toBe(404);
     const r = await at(call, 0, 'BK-2001', wrong, '2.2.2.2');
-    expect(r.status, '11th').toBe(429);
-    expect(r.data, 'the 429 body is the 404 body').toEqual(missing.data);
-    expect((await at(call, 0, 'BK-2001', demoToken('BK-2001'), '2.2.2.2')).status, 'the right token from the blocked IP').toBe(429);
+    expect(r, '11th').toEqual(missing);
+    expect(await at(call, 0, 'BK-2001', demoToken('BK-2001'), '2.2.2.2'), 'the right token from the blocked IP').toEqual(missing);
     expect((await call('POST', '/api/bookings/lookup', { id: 'BK-2001', token: demoToken('BK-2001') }, '', '3.3.3.3')).status, 'the right token from another IP').toBe(200);
     expect((await at(call, 0, 'BK-2002', wrong, '2.2.2.2')).status, 'another ID from the same IP').toBe(404);
   });
 
-  test('research: the 11th wrong token for one submission → 429', async () => {
+  test('research: after 10 wrong tokens for one submission, the right token from that IP → 404', async () => {
     const { call } = await mk();
     for (let i = 0; i < 10; i++) expect((await at(call, i, 'RS-2001', wrong, '2.2.2.2')).status).toBe(404);
-    expect((await at(call, 0, 'RS-2001', wrong, '2.2.2.2')).status).toBe(429);
+    expect((await at(call, 0, 'RS-2001', demoToken('RS-2001'), '2.2.2.2')).status).toBe(404);
     expect((await call('POST', '/api/research/report', { id: 'RS-2001', token: demoToken('RS-2001') }, '', '3.3.3.3')).status, 'the right token from another IP').toBe(200);
   });
 
-  test('the 31st wrong lookup from one IP across IDs → 429, and another IP still gets in', async () => {
-    const { call } = await mk();
-    const ids = ['BK-2001', 'BK-2002', 'BK-2003', 'BK-2004', 'RS-2001', 'RS-2002', 'BK-9998', 'RS-9998'];   // unknown IDs count too
-    for (let i = 0; i < 30; i++) expect((await at(call, i, ids[i % ids.length], i % 3 ? wrong : undefined, '4.4.4.4')).status, 'miss ' + (i + 1)).toBe(404);
-    const r = await at(call, 0, 'BK-9997', wrong, '4.4.4.4');
-    expect(r.status, '31st, on an ID not tried before').toBe(429);
-    const missing = await call('POST', '/api/bookings/lookup', { id: 'BK-9999' }, '', '9.9.9.9');
-    expect(r.data).toEqual(missing.data);
-    expect((await call('POST', '/api/research/lookup', { id: 'RS-2001', token: demoToken('RS-2001') }, '', '4.4.4.4')).status, 'the right token from the blocked IP').toBe(429);
-    expect((await call('POST', '/api/bookings/lookup', { id: 'BK-2001', token: demoToken('BK-2001') }, '', '5.5.5.5')).status, 'the right token from another IP').toBe(200);
+  test('40 wrong lookups from one IP across IDs do not lock out that IP (only 10 per ID count)', async () => {
+    const { store, call } = await mk();
+    const ids = ['BK-2002', 'BK-2003', 'BK-2004', 'RS-2002', 'BK-9998', 'BK-9997', 'RS-9998', 'RS-9997'];   // unknown IDs included
+    for (let i = 0; i < 40; i++) expect((await at(call, i, ids[i % ids.length], wrong, '4.4.4.4')).status, 'miss ' + (i + 1)).toBe(404);
+    expect((await call('POST', '/api/bookings/lookup', { id: 'BK-2001', token: demoToken('BK-2001') }, '', '4.4.4.4')).status, 'the right token from the same IP').toBe(200);
+    expect((await call('POST', '/api/research/lookup', { id: 'RS-2001', token: demoToken('RS-2001') }, '', '4.4.4.4')).status, 'research, same IP').toBe(200);
+    expect(store.dump()).not.toContain(wrong);
+    const keys = Object.keys(JSON.parse(store.dump()).rate || {}).filter(k => k.startsWith('lookfail:4.4.4.4'));
+    expect(keys.some(k => k.startsWith('lookfail:4.4.4.4:BK-2002:')), 'the per-ID key for a real ID exists').toBe(true);
+    expect(keys.every(k => k.split(':').length === 4), 'no per-IP total key').toBe(true);
   });
 
   test('right lookups are never counted', async () => {
@@ -234,7 +240,7 @@ test.describe('lookup limits', () => {
     for (let i = 0; i < 40; i++) expect((await call('POST', '/api/bookings/lookup', { id: 'BK-2001', token: demoToken('BK-2001') }, '', '6.6.6.6')).status).toBe(200);
     expect(store.dump()).not.toContain('lookfail');
     for (let i = 0; i < 10; i++) expect((await at(call, i, 'BK-2001', wrong, '6.6.6.6')).status, 'wrong ' + (i + 1)).toBe(404);
-    expect((await at(call, 0, 'BK-2001', wrong, '6.6.6.6')).status).toBe(429);
+    expect((await at(call, 0, 'BK-2001', demoToken('BK-2001'), '6.6.6.6')).status, 'the 10 wrong ones were counted').toBe(404);
   });
 
   test('a missing booking, a wrong token and a missing token give one body', async () => {

@@ -47,7 +47,7 @@ export function createCore(opts) {
   const NO_PAY = 'Payments are not open yet. Please check back soon.';
 
   const { fileRows, checkFile, saveFile, loadFile } = createFiles({ store, now, env });
-  const { limit, take, issueCode, checkCode, openWithToken, grantAccess, newSession, endSession, actor, can, audit, checkChallenge } = createAuth({ store, now, pepper: PEPPER });
+  const { limit, take, issueCode, checkCode, openWithToken, reissueAccess, grantAccess, newSession, endSession, actor, can, audit, checkChallenge } = createAuth({ store, now, pepper: PEPPER });
   const { settings, settingsFor, mentors, bookings, pathsLive, newId, declinesThisMonth, msgsFor, adminView, mentorView, studentView, researchStudentView, cleanLink } = createBookings({ store, now, can });
   const { mailCtx, compose, sendMail, bookingMails, processMail, MAIL_CAP, MAIL_LABEL } = createMail({ store, now, env, settings, MAIL_TICK });
   const { ensureSeed, seedOnce } = createSeed({ store, now, env, fileRows, compose, grantAccess });
@@ -57,7 +57,7 @@ export function createCore(opts) {
   const err = (status, error) => ({ status, data: { error } });
   const badFields = fe => ({ status: 400, data: { error: Object.values(fe)[0], fields: fe } });
 
-  const ctx = { store, ai, now, DEMO, NO_PAY, ok, err, badFields, limit, take, issueCode, checkCode, openWithToken, grantAccess, PEPPER, audit, checkChallenge, checkFile, saveFile, loadFile, sendMail, bookingMails,
+  const ctx = { store, ai, now, DEMO, NO_PAY, ok, err, badFields, limit, take, issueCode, checkCode, openWithToken, reissueAccess, grantAccess, PEPPER, audit, checkChallenge, checkFile, saveFile, loadFile, sendMail, bookingMails,
     settings, mentors, pathsLive, newId, msgsFor, studentView, researchStudentView, slotsFor, claimSlot, holdSlot, offerSlots, takenSet, isOpen,
     env, newSession, endSession, sessionCookie, actor, can, bookings, settingsFor, declinesThisMonth, mentorView, adminView, altChoicesFor, cleanLink, mailCtx, compose, MAIL_LABEL, MAIL_CAP, seedOnce, SHOW_OTP, ADMIN_EMAIL, ADMIN_PASSWORD };
 
