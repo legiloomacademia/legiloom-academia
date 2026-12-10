@@ -6,7 +6,7 @@ import { validateForm, normPhone, txt } from '../../../public/validate.mjs';
 
 export async function handle(ctx, req) {
   const { store, now, DEMO, NO_PAY, PEPPER, ok, err, badFields, limit, audit, openWithToken, grantAccess, checkFile, saveFile, newId, msgsFor, studentView, isOpen, holdSlot, bookingMails } = ctx;
-  // One reply for an unknown ID, a missing, wrong or another booking's token, and too many misses (429), so none tells the caller anything.
+  // One reply for an unknown ID, a missing, wrong or another booking's token, and too many misses, so none tells the caller anything.
   const NO_LINK = 'That link did not work. It may be wrong or replaced by a newer one.';
   const TAKEN = 'That slot was just taken or is less than 24 hours away. Please pick another.';
   const { method, seg, body, ip } = req;

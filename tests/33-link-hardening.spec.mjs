@@ -86,13 +86,25 @@ test.describe('core', () => {
     expect(store.dump().includes('lookfail:'), 'rate rows for unknown IDs').toBe(false);
   });
 
-  test('(b) the 11th wrong token for one ID is still 429 with the 404 body, and the rate keys hold no token', async () => {
-    const { store, call } = await mk({ lag: false });
-    const missing = await call('POST', '/api/bookings/lookup', { id: 'BK-9999', token: wrong }, '', '9.9.9.9');
-    for (let i = 0; i < 10; i++) expect((await call('POST', '/api/bookings/lookup', { id: 'BK-2001', token: wrong }, '', '2.2.2.2')).status).toBe(404);
-    const r = await call('POST', '/api/bookings/lookup', { id: 'BK-2001', token: wrong }, '', '2.2.2.2');
-    expect(r.status).toBe(429);
-    expect(r.data).toEqual(missing.data);
+  test('(b) 11 wrong lookups on a real ID and on an unknown ID get the same replies, so the limit does not show which IDs exist', async () => {
+    const { store, call } = await mk({ lag: false }); const ip = '2.2.2.2';
+    const routes = [
+      ['/api/bookings/lookup', 'BK-2001', 'BK-9999', id => ['/api/bookings/lookup', { id }]],
+      ['/api/bookings/<id>/msgs', 'BK-2002', 'BK-9998', id => [`/api/bookings/${id}/msgs`, {}]],
+      ['/api/research/lookup', 'RS-2001', 'RS-9999', id => ['/api/research/lookup', { id }]],
+    ];
+    for (const [name, real, unknown, req] of routes) {
+      const ask = (id, token) => { const [p, b] = req(id); return call('POST', p, { ...b, token }, '', ip); };
+      for (let i = 1; i <= 11; i++) {
+        const a = await ask(real, wrong), b = await ask(unknown, wrong);
+        expect(b.status, `${name}: unknown ID, try ${i}`).toBe(404);
+        expect(a, `${name}: real ID, try ${i}`).toEqual(b);
+      }
+      expect(await ask(real, demoToken(real)), name + ': the right token is refused once limited').toEqual(await ask(unknown, wrong));
+    }
+    expect((await call('POST', '/api/bookings/lookup', { id: 'BK-2003', token: demoToken('BK-2003') }, '', ip)).status, 'another booking, same IP').toBe(200);
+    const keys = Object.keys(JSON.parse(store.dump()).rate || {}).filter(k => k.startsWith('lookfail:')).map(k => k.split(':')[2]);
+    expect(keys.sort(), 'one rate row per real ID, none for unknown IDs').toEqual(['BK-2001', 'BK-2002', 'RS-2001']);
     expect(store.dump().includes(wrong), 'wrong token in the store').toBe(false);
   });
 });

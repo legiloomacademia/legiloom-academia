@@ -205,22 +205,21 @@ test.describe('lookup limits', () => {
   ];
   const at = (call, i, id, token, ip) => { const [p, b] = (id.startsWith('RS') ? (x => ['/api/research/lookup', { id: x }]) : tries[i % tries.length])(id); return call('POST', p, { ...b, token }, '', ip); };
 
-  test('the 11th wrong token for one ID from one IP in an hour → 429, with the 404 body', async () => {
+  test('after 10 wrong tokens for one ID from one IP in an hour, that IP gets the unknown-ID 404 even with the right token', async () => {
     const { call } = await mk();
     const missing = await call('POST', '/api/bookings/lookup', { id: 'BK-9999', token: wrong }, '', '9.9.9.9');
     for (let i = 0; i < 10; i++) expect((await at(call, i, 'BK-2001', wrong, '2.2.2.2')).status, 'wrong token ' + (i + 1)).toBe(404);
     const r = await at(call, 0, 'BK-2001', wrong, '2.2.2.2');
-    expect(r.status, '11th').toBe(429);
-    expect(r.data, 'the 429 body is the 404 body').toEqual(missing.data);
-    expect((await at(call, 0, 'BK-2001', demoToken('BK-2001'), '2.2.2.2')).status, 'the right token from the blocked IP').toBe(429);
+    expect(r, '11th').toEqual(missing);
+    expect(await at(call, 0, 'BK-2001', demoToken('BK-2001'), '2.2.2.2'), 'the right token from the blocked IP').toEqual(missing);
     expect((await call('POST', '/api/bookings/lookup', { id: 'BK-2001', token: demoToken('BK-2001') }, '', '3.3.3.3')).status, 'the right token from another IP').toBe(200);
     expect((await at(call, 0, 'BK-2002', wrong, '2.2.2.2')).status, 'another ID from the same IP').toBe(404);
   });
 
-  test('research: the 11th wrong token for one submission → 429', async () => {
+  test('research: after 10 wrong tokens for one submission, the right token from that IP → 404', async () => {
     const { call } = await mk();
     for (let i = 0; i < 10; i++) expect((await at(call, i, 'RS-2001', wrong, '2.2.2.2')).status).toBe(404);
-    expect((await at(call, 0, 'RS-2001', wrong, '2.2.2.2')).status).toBe(429);
+    expect((await at(call, 0, 'RS-2001', demoToken('RS-2001'), '2.2.2.2')).status).toBe(404);
     expect((await call('POST', '/api/research/report', { id: 'RS-2001', token: demoToken('RS-2001') }, '', '3.3.3.3')).status, 'the right token from another IP').toBe(200);
   });
 
@@ -241,7 +240,7 @@ test.describe('lookup limits', () => {
     for (let i = 0; i < 40; i++) expect((await call('POST', '/api/bookings/lookup', { id: 'BK-2001', token: demoToken('BK-2001') }, '', '6.6.6.6')).status).toBe(200);
     expect(store.dump()).not.toContain('lookfail');
     for (let i = 0; i < 10; i++) expect((await at(call, i, 'BK-2001', wrong, '6.6.6.6')).status, 'wrong ' + (i + 1)).toBe(404);
-    expect((await at(call, 0, 'BK-2001', wrong, '6.6.6.6')).status).toBe(429);
+    expect((await at(call, 0, 'BK-2001', demoToken('BK-2001'), '6.6.6.6')).status, 'the 10 wrong ones were counted').toBe(404);
   });
 
   test('a missing booking, a wrong token and a missing token give one body', async () => {

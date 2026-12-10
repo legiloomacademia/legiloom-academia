@@ -1963,8 +1963,8 @@ const app = Vue.createApp({
       try { const r = await api('POST', '/api/bookings/lookup', { id: this.track.id, token: this.track.token }, { page: !quiet }); this.track.res = r.booking; this.scrollChat(); }
       catch (e) { if (!quiet || this.linkGone(e)) { this.track.err = e.message; this.track.res = null; } }
     },
-    // 404: the link was replaced or is wrong; 429: too many misses from this network. Polling stops, so a stale tab adds no more misses.
-    linkGone(e) { return e.status === 404 || e.status === 429; },
+    // 404: the link was replaced or is wrong, or this network has too many misses on it. Polling stops, so a stale tab adds no more misses.
+    linkGone(e) { return e.status === 404; },
     mUnread(r) { if (this.mCur && this.mCur.id === r.id) return 0; const seen = this.mSeen[r.id] || 0; return (r.messages || []).filter(m => m.from === 'student' && (m.ts || 0) > seen).length; },
     mMarkSeen() { const c = this.mCur; if (!c) return; const last = (c.messages || []).reduce((x, m) => Math.max(x, m.ts || 0), 0); if (last > (this.mSeen[c.id] || 0)) { this.mSeen[c.id] = last; try { ls.set('mb_seen', JSON.stringify(this.mSeen)); } catch (e) {} } },
     // Live chat: every 3 s while a chat is on screen, fetch only messages newer than the last one shown.
