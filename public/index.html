@@ -1217,7 +1217,7 @@ body.noscroll{overflow:hidden}
             </dl>
             <div v-if="A.mail && bkMails.length" style="display:flex;flex-direction:column;gap:6px;" data-t="bk-mails">
               <b style="font-size:14px;">Emails for this booking</b>
-              <button v-for="x in bkMails" type="button" class="cbtn" style="justify-content:space-between;width:100%;min-height:36px;" @click="openMail(x)"><span>{{ x.label }} → {{ x.role }}</span><span style="font-weight:600;">{{ x.status==='sent' ? 'Sent ' + x.at : x.status==='scheduled' ? 'Scheduled ' + x.at : x.status }}</span></button>
+              <button v-for="x in bkMails" type="button" class="cbtn" style="justify-content:space-between;width:100%;min-height:36px;" @click="openMail(x)"><span>{{ x.label }} → {{ x.role }}</span><span style="font-weight:600;">{{ x.status==='sent' ? 'Sent ' + x.at : x.status==='scheduled' ? (x.why ? 'On hold ' : 'Scheduled ') + x.at : x.status }}</span></button>
             </div>
             <div v-if="['done','confirmed'].includes(aCur.status)" style="border:1.5px solid #FCD34D;background:#FFFBEB;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px;" data-t="verify-box">
               <b style="font-size:14px;">Session verification for payout</b>
@@ -1460,7 +1460,7 @@ body.noscroll{overflow:hidden}
       <div class="c-grid">
         <p v-if="!mailList.length" class="m-empty">No emails match.</p>
         <div v-for="x in mailList.slice(0,120)" :class="['m-card','click', x.status==='cancelled'||x.status==='skipped'?'dim':'']" @click="openMail(x)" :data-mail="x.kind">
-          <div class="m-row"><span class="tag" :class="x.status==='sent'?'t-ok':x.status==='scheduled'?'t-wait':x.status==='failed'?'t-fail':'t-grey'">{{ x.status==='sent' ? 'Sent' : x.status==='scheduled' ? 'Scheduled' : x.status==='skipped' ? 'Skipped' : x.status==='failed' ? 'Failed' : 'Cancelled' }} · {{ x.at }}</span><span class="tag" :class="x.role==='student'?'t-info':'t-purple'">{{ x.label }}</span></div>
+          <div class="m-row"><span class="tag" :class="x.status==='sent'?'t-ok':x.status==='scheduled'?'t-wait':x.status==='failed'?'t-fail':'t-grey'">{{ x.status==='sent' ? 'Sent' : x.status==='scheduled' ? (x.why ? 'On hold' : 'Scheduled') : x.status==='skipped' ? 'Skipped' : x.status==='failed' ? 'Failed' : 'Cancelled' }} · {{ x.at }}</span><span class="tag" :class="x.role==='student'?'t-info':'t-purple'">{{ x.label }}</span></div>
           <button type="button" class="m-name m-open" style="font-size:15px;" :aria-label="'Open email: ' + x.subject">{{ x.subject }}</button>
           <div class="m-meta" style="font-size:13px;">To {{ x.toName }} &lt;{{ x.to }}&gt;<span v-if="x.bookingId"> · {{ x.bookingId }}</span><span v-if="x.why"><br>{{ x.why }}</span></div>
         </div>

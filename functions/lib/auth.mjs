@@ -6,6 +6,13 @@ import { rnd, digits, clean } from './util.mjs';
 const enc = new TextEncoder();
 const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
 const sha = async t => hex(await crypto.subtle.digest('SHA-256', enc.encode(t)));
+// Compares hashes of equal length all the way through, so the time taken says nothing about the secret. No secret set: never true.
+export async function sameSecret(given, secret) {
+  if (!secret || typeof given !== 'string') return false;
+  const a = await sha(given), b = await sha(secret); let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
 // A view of a booking or submission without its access-token hash, for anything sent to a browser.
 export const withoutHash = ({ tokHash, ...doc }) => doc;
 // name: 'admin' (owner and team) or 'mentor'. An empty token with hours 0 clears the cookie.

@@ -4,6 +4,7 @@
 // OTP_IP_LIMIT (login-code requests per network per 15 minutes, default 20).
 // Real email (ignored in demo mode): BREVO_API_KEY (a secret), MAIL_FROM_EMAIL and MAIL_REPLY_TO, plus MAIL_FROM_NAME for the sender's name.
 // Without those three, emails are only recorded and, outside demo mode, login codes answer 503.
+// CRON_SECRET (a secret): lets the cron Worker (workers/cron) start the due reminders at /api/cron/mail. Without it that address answers 404.
 // Required outside demo mode: SESSION_PEPPER (a secret; login codes are hashed with it). Without it, mentor and team logins answer 503.
 import { d1Store } from '../lib/store.mjs';
 import { createCore, DOWN, isHealth } from '../lib/core.mjs';
@@ -32,7 +33,7 @@ export async function onRequest({ request, env, waitUntil }) {
   const jar = Object.fromEntries((request.headers.get('cookie') || '').split(';').map(c => c.trim().split('=')));
   const cookies = { admin: jar['__Host-lg_admin'] || '', mentor: jar['__Host-lg_mentor'] || '' };
   // Sessions travel only in these HttpOnly cookies; an Authorization header is ignored.
-  const r = await core.handle(request.method, url.pathname, body, ip, cookies);
+  const r = await core.handle(request.method, url.pathname, body, ip, cookies, request.headers.get('x-cron-secret'));
   const headers = new Headers(HEADERS);
   for (const c of r.cookies || []) headers.append('set-cookie', c);   // one header per cookie
   return new Response(JSON.stringify(r.data), { status: r.status, headers });
