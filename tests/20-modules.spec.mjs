@@ -178,3 +178,13 @@ test('routes: login, mentor and admin leave other paths alone; core stays small'
   const { readFileSync } = await import('node:fs');
   expect(readFileSync(new URL('../functions/lib/core.mjs', import.meta.url), 'utf8').split('\n').length).toBeLessThan(120);
 });
+
+test('the participant and mentor emails the client wrote carry the contact line before the sign-off', async () => {
+  const { compose } = createMail({ store: memoryStore(), now: () => 0, env: {}, settings: async () => ({}), MAIL_TICK: { at: 0 } });
+  const c = { b: { id: 'BK-1', student: 'Asha Rao', slot: '2026-12-13@8', link: { url: 'https://zoom.us/j/1' } }, m: { name: 'Adv. Rao' }, wa: '', when: 'x IST', dur: '20-minute', fee: '₹199' };
+  // the client's document puts the number in: payment received, confirmed (with the link), 1-hour reminder, and the mentor's new request
+  for (const kind of ['student_paid', 'student_link', 'student_reminder', 'mentor_request'])
+    expect(compose(kind, c).body, kind).toContain('\n\nContact: +91 93419 00487\n\nLegiloom Academia\n');
+  // the document has no contact slot in the mentor's same-day reminder, or in login codes
+  for (const kind of ['mentor_today', 'login_code']) expect(compose(kind, c).body, kind).not.toContain('Contact:');
+});

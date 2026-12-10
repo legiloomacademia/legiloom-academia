@@ -12,6 +12,8 @@ export function createMail({ store, now, env, settings, MAIL_TICK }) {
   const SITE = String(env.SITE_URL || '').replace(/\/+$/, '');
   const MAIL_CAP = Number(env.MAIL_DAILY_CAP) || 280;   // stay under a free provider's daily limit (e.g. 300/day)
   const SIGN = '\n\nLegiloom Academia\nEvery aspiration deserves a direction';
+  // The emails whose slot in the client's email document names a contact number.
+  const CONTACT = '\n\nContact: +91 93419 00487', WITH_CONTACT = ['student_paid', 'student_link', 'student_reminder', 'mentor_request'];
   const first = n => String(n || '').trim().replace(/^(Adv\.?|CS|Dr\.?|Prof\.?)\s+/i, '').split(/\s+/)[0] || 'there';
   const timeOnly = key => hourLabel(+String(key).split('@')[1]);
   async function mailCtx(bookingId) {
@@ -49,7 +51,7 @@ export function createMail({ store, now, env, settings, MAIL_TICK }) {
       research_result: ['Your report is ready: ' + c.r?.id, 'Hi ' + first(c.r?.name) + ',\n\nYour plagiarism and AI-content report for "' + c.r?.title + '" is ready.\n\nSimilarity: ' + (c.r?.result || {}).plag + '%\nAI-content indicator: ' + (c.r?.result || {}).ai + '%\n\nRead the reviewer\'s notes and download the full report: ' + link(c.r?.id) + help]
     };
     const t = T[kind] || [kind, ''];
-    return { subject: t[0], body: t[1] + SIGN };
+    return { subject: t[0], body: t[1] + (WITH_CONTACT.includes(kind) ? CONTACT : '') + SIGN };
   }
   const MAIL_LABEL = { student_paid: 'Payment received', student_link: 'Meeting link', student_reminder: '1-hour reminder', student_newtimes: 'New times offered', student_refund: 'Refund', mentor_request: 'New request', mentor_pending: 'Reply reminder', mentor_confirmed: 'Booking confirmed', mentor_today: 'Session today', login_code: 'Login code', research_paid: 'Paper received', research_result: 'Report ready' };
   // Sends (records) an email now, or schedules it for `opts.at`. `opts.cond` = what the booking must still look like when it falls due.
