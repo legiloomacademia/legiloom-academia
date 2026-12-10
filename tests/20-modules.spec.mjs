@@ -33,7 +33,7 @@ test('validate.mjs', () => {
 
 test('util.mjs, store.mjs and files.mjs', async () => {
   expect(maskContact('call 9811100001')).toContain('[number hidden]');
-  expect(Object.keys(d1Store({}))).toEqual(['ping', 'init', 'all', 'prefix', 'get', 'put', 'putMany', 'add', 'del', 'clear', 'replaceAll', 'slotClaim', 'saveBooked', 'slotRelease', 'slotsTaken']);
+  expect(Object.keys(d1Store({}))).toEqual(['ping', 'init', 'all', 'prefix', 'get', 'put', 'putMany', 'add', 'bump', 'del', 'clear', 'replaceAll', 'slotClaim', 'saveBooked', 'slotRelease', 'slotsTaken']);
   const files = createFiles({ store: memoryStore(), now: () => 1, env: {} });
   expect(files.checkFile({ name: 'a.exe', data: 'AAAA' }, 'paper').error).toBe('Only PDF, DOC or DOCX files are accepted.');
   const data = 'QUJD'.repeat(225000);

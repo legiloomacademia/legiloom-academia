@@ -8,3 +8,9 @@ export function maskContact(t) {
   return String(t).replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '[email hidden]').replace(/\+?\d[\d\s().-]{6,}\d/g, m => (m.replace(/\D/g, '').length >= 8 ? '[number hidden]' : m));
 }
 export function maskAcc(a) { a = String(a || ''); return a.length > 4 ? '•••• ' + a.slice(-4) : a; }
+// Who to count an anonymous request against: an IPv4 address, or the /64 of an IPv6 one, because one person can use every address in it.
+export function network(ip) {
+  if (!ip || !ip.includes(':')) return ip || 'x';
+  const [a, b] = ip.split('::').map(s => (s ? s.split(':') : []));
+  return (b ? [...a, ...Array(8 - a.length - b.length).fill('0'), ...b] : a).slice(0, 4).join(':');
+}

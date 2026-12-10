@@ -1,9 +1,11 @@
 // Login routes: mentor and team email codes, who is signed in, and logout.
 // Replies never tell whether an account exists: unknown and paused accounts get the same reply and a code row nobody receives.
+import { DAY } from '../../../public/time.mjs';
+import { network } from '../util.mjs';
 import { validEmail, normPhone, showPhone, txt } from '../../../public/validate.mjs';
 
 export async function handle(ctx, req) {
-  const { store, env, ok, err, badFields, limit, take, issueCode, checkCode, PEPPER, audit, sendMail, newSession, endSession, sessionCookie, actor, mentors, SHOW_OTP, DEMO, MAIL_LIVE, waitUntil } = ctx;
+  const { store, env, ok, err, badFields, take, issueCode, mayEmailCode, checkCode, PEPPER, audit, sendMail, newSession, endSession, sessionCookie, actor, mentors, SHOW_OTP, DEMO, MAIL_LIVE, waitUntil } = ctx;
   const { method, seg, body, ip, cookies } = req;
   const p0 = seg[0], p1 = seg[1], p2 = seg[2], p3 = seg[3];
     if (p0 === 'session' && !p1 && method === 'GET') {
@@ -29,8 +31,13 @@ export async function handle(ctx, req) {
       const okey = who ? kind + ':' + who.id : kind + ':?' + (email || phone);
       if (p1 === 'otp' && method === 'POST') {
         if (!DEMO && !MAIL_LIVE) return err(503, 'Login codes cannot be emailed yet, so no code was sent.');
-        // shortcut: the per-IP limit still uses the racy limit() (Task 17 audit #2); the per-account quota is exact.
-        if (!(await limit('otp-ip:' + ip, Number(env.OTP_IP_LIMIT) || 20, 900000)) || !(await take('otp:' + okey, 5, 900000))) return err(429, 'Too many codes requested. Wait 15 minutes.');
+        const net = network(ip), reply = { sent: true, message: email ? "If this email is registered, we've sent a code." : "If this phone number is registered, we've sent a code." };
+        // Demo mode emails nothing, so there the 5 codes per 15 minutes only limit guessing.
+        if (!(await take('otp-ip:' + net, Number(env.OTP_IP_LIMIT) || 20, 900000)) || (!MAIL_LIVE && !(await take('otp:' + okey, 5, 900000)))) return err(429, 'Too many codes requested. Wait 15 minutes.');
+        if (MAIL_LIVE) {
+          if (!(await take('otp-net:' + net, 30, DAY))) return err(429, 'Too many codes requested from your network today. Please try again tomorrow.');   // half the reserve for login codes (mail.mjs)
+          if (!(await mayEmailCode(okey, net))) return ok({ ...reply, demoCode: undefined });
+        }
         const code = await issueCode(okey);
         const live = who && who.active !== false;
         // Only the delivered email carries the code; the outbox keeps it masked. A live send runs after the reply, so its delay or failure does not show that the account exists.
@@ -38,7 +45,7 @@ export async function handle(ctx, req) {
           const sent = sendMail('login_code', { email: who.email, name: who.name, role: kind }, { name: who.name }, { secret: { code } });
           if (MAIL_LIVE && waitUntil) waitUntil(sent); else await sent;
         }
-        return ok({ sent: true, message: email ? "If this email is registered, we've sent a code." : "If this phone number is registered, we've sent a code.", demoCode: SHOW_OTP && live ? code : undefined });
+        return ok({ ...reply, demoCode: SHOW_OTP && live ? code : undefined });
       }
       if (p1 === 'login' && method === 'POST') {
         const r = await checkCode(okey, String(body.code || '').trim());

@@ -1,12 +1,12 @@
 // Student routes: book a session, look it up, pick a new slot, chat, open the room, leave feedback.
 import { DAY } from '../../../public/time.mjs';
 import { consentOf } from '../consent.mjs';
-import { rnd, digits, clean, num, maskContact } from '../util.mjs';
+import { rnd, digits, clean, num, maskContact, network } from '../util.mjs';
 import { mentorFees } from '../bookings.mjs';
 import { validateForm, normPhone, txt } from '../../../public/validate.mjs';
 
 export async function handle(ctx, req) {
-  const { store, now, DEMO, NO_PAY, PEPPER, ok, err, badFields, limit, audit, openWithToken, grantAccess, checkFile, saveFile, newId, msgsFor, studentView, isOpen, holdSlot, bookingMails } = ctx;
+  const { store, now, DEMO, NO_PAY, PEPPER, ok, err, badFields, limit, take, audit, openWithToken, grantAccess, checkFile, saveFile, newId, msgsFor, studentView, isOpen, holdSlot, bookingMails } = ctx;
   // One reply for an unknown ID, a missing, wrong or another booking's token, and too many misses, so none tells the caller anything.
   const NO_LINK = 'That link did not work. It may be wrong or replaced by a newer one.';
   const TAKEN = 'That slot was just taken or is less than 24 hours away. Please pick another.';
@@ -24,6 +24,7 @@ export async function handle(ctx, req) {
       let paper = null;
       if (free && body.paper && body.paper.data) { const c = checkFile(body.paper, 'paper'); if (c.error) return err(400, c.error); paper = c.file; }
       if (!(await isOpen(m.id, body.slot))) return err(409, TAKEN);
+      if (free && !(await take('book-net:' + network(ip), 10, DAY))) return err(429, 'Too many free bookings from your network today. Please try again tomorrow.');
       if (!(await limit('book:' + phone, 25, DAY))) return err(429, 'Too many booking attempts from this number today.');
       const fail = !free && !!body.simulateFail;
       const bid = await newId('booking', 'seq', 'BK-', 1042);

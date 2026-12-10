@@ -1,11 +1,11 @@
 // Research routes: plagiarism and AI check submissions.
 import { DAY } from '../../../public/time.mjs';
 import { consentOf } from '../consent.mjs';
-import { digits, clean } from '../util.mjs';
+import { digits, clean, network } from '../util.mjs';
 import { validateForm, normPhone } from '../../../public/validate.mjs';
 
 export async function handle(ctx, req) {
-  const { store, now, DEMO, NO_PAY, ok, err, badFields, limit, audit, openWithToken, grantAccess, checkChallenge, checkFile, saveFile, loadFile, settings, newId, sendMail, researchStudentView } = ctx;
+  const { store, now, DEMO, NO_PAY, ok, err, badFields, limit, take, audit, openWithToken, grantAccess, checkChallenge, checkFile, saveFile, loadFile, settings, newId, sendMail, researchStudentView } = ctx;
   const { method, seg, body, ip } = req;
   const p0 = seg[0], p1 = seg[1], p2 = seg[2], p3 = seg[3];
     if (p0 === 'research' && !p1 && method === 'POST') {
@@ -17,6 +17,7 @@ export async function handle(ctx, req) {
       if (!DEMO) return err(503, NO_PAY);
       if (!(await limit('rs:' + phone, 10, DAY))) return err(429, 'Too many submissions from this number today.');
       const bad = await checkChallenge(body); if (bad) return err(400, bad);
+      if (!(await take('rs-net:' + network(ip), 10, DAY))) return err(429, 'Too many submissions from your network today. Please try again tomorrow.');
       const sets = await settings(); const fee = body.service === 'remove' ? sets.removeFee : sets.checkFee;
       const fail = !!body.simulateFail;
       const id = await newId('research', 'rseq', 'RS-', 1000);

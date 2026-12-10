@@ -13,6 +13,7 @@ export function createMail({ store, now, env, settings, MAIL_TICK }) {
   // changed in the meantime (accepted, moved, cancelled) the reminder is dropped, so no stale mail goes out.
   const SITE = String(env.SITE_URL || '').replace(/\/+$/, '');
   const MAIL_CAP = Number(env.MAIL_DAILY_CAP) || 280;   // stay under a free provider's daily limit (e.g. 300/day)
+  const CODE_RESERVE = Math.min(60, Math.floor(MAIL_CAP / 4));   // the last part of the limit, which only login codes may use
   const MAIL_LIVE = !demoMode(env) && !!(env.BREVO_API_KEY && env.MAIL_FROM_EMAIL && env.MAIL_REPLY_TO);
   const SIGN = '\n\nLegiloom Academia\nEvery aspiration deserves a direction';
   // The emails whose slot in the client's email document names a contact number.
@@ -94,12 +95,10 @@ export function createMail({ store, now, env, settings, MAIL_TICK }) {
     await store.put('mail', rec.id, rec);
     return rec.status;
   }
-  // Counts today's emails; reminders give way first when close to the provider's daily limit.
-  async function mailQuota(kind) {
-    const id = dateKey(istParts(now())); const r = (await store.get('mailcount', id)) || { n: 0 };
-    const reminder = /pending|reminder|today/.test(kind);
-    if (r.n >= MAIL_CAP || (reminder && r.n >= MAIL_CAP * 0.9)) return false;
-    r.n++; await store.put('mailcount', id, r); return true;
+  // Counts today's emails. Close to the daily limit reminders give way first, then everything except login codes.
+  function mailQuota(kind) {
+    const rest = MAIL_CAP - CODE_RESERVE, reminder = /pending|reminder|today/.test(kind);
+    return store.bump('mailcount', dateKey(istParts(now())), kind === 'login_code' ? MAIL_CAP : reminder ? rest * 0.9 : rest);
   }
   // Booking emails in one place: who gets what at each step. `token`: the student's access token, when this request holds it.
   async function bookingMails(event, bookingId, token) {

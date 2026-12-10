@@ -23,6 +23,11 @@ export function d1Store(db) {
       }
     },
     async add(tbl, id, obj) { const r = await db.prepare('INSERT INTO docs (tbl, id, data) VALUES (?, ?, ?) ON CONFLICT(tbl, id) DO NOTHING').bind(tbl, id, JSON.stringify(obj)).run(); return !!(r.meta && r.meta.changes); },
+    // Counts one more use of a { n } row unless it already reached max (1 or more). One statement, so parallel calls never share a count.
+    async bump(tbl, id, max) {
+      const r = await db.prepare("INSERT INTO docs (tbl, id, data) VALUES (?, ?, '{\"n\":1}') ON CONFLICT(tbl, id) DO UPDATE SET data = json_set(data, '$.n', json_extract(data, '$.n') + 1) WHERE json_extract(data, '$.n') < ?").bind(tbl, id, max).run();
+      return !!(r.meta && r.meta.changes);
+    },
     async del(tbl, id) { await db.prepare('DELETE FROM docs WHERE tbl = ? AND id = ?').bind(tbl, id).run(); },
     async clear() { await db.prepare('DELETE FROM docs').run(); },
     // Replaces documents and slot rows in one D1 batch. A batch runs as a single transaction: other requests never see it half done.

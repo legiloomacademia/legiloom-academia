@@ -38,6 +38,14 @@ const doc = id => ({ id, mentorId: 'm1', slot: '2026-12-20@10', status: 'await' 
 const real = async s => (await s.all('booking')).filter(b => !b.reserved);
 
 for (const [kind, make] of Object.entries(STORES)) {
+  test(`${kind}: bump counts up to its limit and no further`, async () => {
+    const s = await make();
+    expect([await s.bump('rate', 'k', 2), await s.bump('rate', 'k', 2), await s.bump('rate', 'k', 2)]).toEqual([true, true, false]);
+    expect(await s.get('rate', 'k')).toEqual({ n: 2 });
+    expect(await s.bump('rate', 'k', 3)).toBe(true);
+    expect(await s.bump('rate', 'other', 1)).toBe(true);
+  });
+
   test(`${kind}: an unexpired hold blocks others; at its expiry another booking takes it over`, async () => {
     const s = await make();
     expect(await claim(s, 'BK-1')).toBe(true);
@@ -156,7 +164,7 @@ test('50 students book one slot at once, interleaved like D1 over the network: o
     const store = memoryStore({ lag: true }); await store.put('mentor', 'm7', asha);
     const core = createCore({ store, env: { SESSION_PEPPER: 'test-only-pepper' } });
     const slot = (await core.handle('GET', '/api/slots', { mentor: 'm7' }, '1.1.1.1')).data.days.flatMap(d => d.slots).find(s => s.state === 'open').key;
-    oneWinner((await Promise.all(phones.map(p => core.handle('POST', '/api/bookings', form(slot, p), '1.1.1.1')))).map(r => r.status));
+    oneWinner((await Promise.all(phones.map((p, i) => core.handle('POST', '/api/bookings', form(slot, p), '10.0.0.' + i)))).map(r => r.status));
     expect((await real(store)).length, 'round ' + round).toBe(1);
   }
 });

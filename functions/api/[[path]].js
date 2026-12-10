@@ -1,7 +1,7 @@
 // Cloudflare Pages Function: every /api/* request lands here.
 // Needs a D1 binding named DB. Optional secrets: GEMINI_API_KEY, GEMINI_MODEL,
 // ADMIN_EMAIL, ADMIN_PASSWORD, DEMO_SHOW_OTP ("false" hides demo codes), SITE_URL, MAIL_DAILY_CAP,
-// OTP_IP_LIMIT (login-code requests per IP per 15 minutes, default 20).
+// OTP_IP_LIMIT (login-code requests per network per 15 minutes, default 20).
 // Real email (ignored in demo mode): BREVO_API_KEY (a secret), MAIL_FROM_EMAIL and MAIL_REPLY_TO, plus MAIL_FROM_NAME for the sender's name.
 // Without those three, emails are only recorded and, outside demo mode, login codes answer 503.
 // Required outside demo mode: SESSION_PEPPER (a secret; login codes are hashed with it). Without it, mentor and team logins answer 503.
