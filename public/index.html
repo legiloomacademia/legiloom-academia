@@ -1863,7 +1863,7 @@ const app = Vue.createApp({
     linkFor(id, t) { return location.origin + '/#track?id=' + encodeURIComponent(id) + '&t=' + encodeURIComponent(t || ''); },
     async copyLink(url) { try { await navigator.clipboard.writeText(url); this.flash('Link copied.'); } catch (e) { this.flash('Could not copy. Select the link and copy it.'); } },
     async newAccessLink(kind, id) {
-      try { const r = await api('POST', '/api/admin/' + kind + '/' + id + '/access-link', {}, PAGE); this.aLink = { id, url: this.linkFor(id, r.accessToken) }; this.flash('New link ready. The old one no longer works.'); }
+      try { const r = await api('POST', '/api/admin/' + kind + '/' + id + '/access-link', {}, PAGE); this.aLink = { id, url: this.linkFor(id, r.accessToken) }; this.flash((!this.mailOn ? 'New link ready.' : r.mail === 'sent' ? 'New link emailed to the student.' : 'New link ready, but the email was not sent. Copy the link and send it yourself.') + ' The old one no longer works.'); }
       catch (e) { this.flash(e.message); }
     },
     showProblem(kind) {

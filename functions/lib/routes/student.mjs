@@ -36,8 +36,8 @@ export async function handle(ctx, req) {
       if (fail) await store.put('booking', b.id, b);
       // the hold ran out and someone else took the time while this booking was being written
       else if (!(await store.saveBooked(b))) { await store.del('booking', bid); return err(409, TAKEN); }
-      if (!fail) await bookingMails('booked', b.id);
-      return ok({ booking: await studentView(b), accessToken });   // the only time the token is sent
+      if (!fail) await bookingMails('booked', b.id, accessToken);
+      return ok({ booking: await studentView(b), accessToken });   // the token leaves only here and in the student's first email
     }
     if (p0 === 'bookings' && p1 === 'lookup' && method === 'POST') {
       const { doc: b, status } = await openWithToken('booking', clean(body.id, 20).toUpperCase(), body.token, ip);

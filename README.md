@@ -53,7 +53,9 @@ In the Brevo account:
 
 - Authenticate the domain `legiloom.org` (DNS records) and add the sender address. Brevo refuses unverified senders.
 - Settings, Security, Authorized IPs: keep blocking of unknown IP addresses **off** for API keys. Brevo can turn it on by itself after 30 days, and Cloudflare has no fixed address, so sending would then stop.
-- Brevo's own logs can show the text of delivered emails, login codes included. Give few people access to the account.
+- Brevo's own logs can show the text of delivered emails, login codes and student links included. Give few people access to the account.
+
+Student links: only the first email (booking or paper received) and the email sent by "Replace student link" contain the link, because the site stores only a hash of it. Other emails point to the first one. The Emails tab shows the link masked.
 
 Check: `/api/health` shows `"mail": "brevo"` when sending is on and `"outbox"` when it is not. It checks the settings, not the key, so also request a login code. An email that Brevo did not accept shows as **Failed** in the Emails tab with a short reason (`email provider answered 401` usually means a wrong key or a blocked IP address). Failed emails count toward the daily limit (`MAIL_DAILY_CAP`, default 280) and are not retried.
 

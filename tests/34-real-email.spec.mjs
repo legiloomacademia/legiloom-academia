@@ -2,8 +2,10 @@
 import { test, expect } from '@playwright/test';
 import { createCore } from '../functions/lib/core.mjs';
 import { createMail } from '../functions/lib/mail.mjs';
+import { createAuth } from '../functions/lib/auth.mjs';
+import { HOURS, DEGREES, SEMS, LANGS } from '../public/config.mjs';
 import { memoryStore } from './memory-store.mjs';
-import { onlyDesktop, MAIL_ENV, withMailApi, resetData, signIn } from './helpers.mjs';
+import { onlyDesktop, MAIL_ENV, withMailApi, resetData, signIn, sessKey } from './helpers.mjs';
 
 onlyDesktop(test);
 
@@ -110,7 +112,7 @@ const SENT = { sent: true, message: "If this email is registered, we've sent a c
 async function site(env, opts = {}) {
   const store = memoryStore(); const core = createCore({ store, env: { SESSION_PEPPER: 'test-only', ...env }, ...opts });
   await store.put('mentor', 'm1', asha); await store.put('staff', 's1', { id: 's1', name: 'Rahul Verma', email: 'rahul@example.com', phone: '9811100002', perms: [], active: true });
-  return { store, call: (p, body) => core.handle('POST', p, body, '1.1.1.1') };
+  return { store, call: (m, p, body, cookies) => core.handle(m, p, body || {}, '1.1.1.1', cookies) };
 }
 
 for (const [kind, email] of [['mentor', asha.email], ['team', 'rahul@example.com']]) {
@@ -120,7 +122,7 @@ for (const [kind, email] of [['mentor', asha.email], ['team', 'rahul@example.com
     let code, reply, login;
     try {
       await withMailApi(async calls => {
-        reply = await call(`/api/${kind}/otp`, { email });
+        reply = await call('POST', `/api/${kind}/otp`, { email });
         expect(calls).toHaveLength(1); expect(calls[0].body.to).toEqual([{ email }]);
         code = (calls[0].body.textContent.match(/login code is: (\d{6})\n/) || [])[1];
         expect(!!code, 'the real email has a 6-digit code').toBe(true);
@@ -128,7 +130,7 @@ for (const [kind, email] of [['mentor', asha.email], ['team', 'rahul@example.com
         expect(rec.status).toBe('sent'); expect(rec.body).toContain('login code is: ••••••');
         expect(calls[0].body.textContent === rec.body.replace('••••••', code), 'otherwise the same text').toBe(true);
         expect(store.dump().includes(code), 'code found in the store').toBe(false);
-        login = await call(`/api/${kind}/login`, { email, code });
+        login = await call('POST', `/api/${kind}/login`, { email, code });
       });
     } finally { Object.assign(console, real); }
     expect(reply).toEqual({ status: 200, data: { ...SENT, demoCode: undefined } });
@@ -143,7 +145,7 @@ for (const k of ['BREVO_API_KEY', 'MAIL_FROM_EMAIL', 'MAIL_REPLY_TO']) {
     const { store, call } = await site({ ...MAIL_ENV, [k]: '' });
     await withMailApi(async calls => {
       for (const kind of ['mentor', 'team']) for (const email of [asha.email, 'rahul@example.com', 'nobody@example.com']) {
-        expect(await call(`/api/${kind}/otp`, { email })).toEqual({ status: 503, data: { error: 'Login codes cannot be emailed yet, so no code was sent.' } });
+        expect(await call('POST', `/api/${kind}/otp`, { email })).toEqual({ status: 503, data: { error: 'Login codes cannot be emailed yet, so no code was sent.' } });
       }
       expect(calls).toHaveLength(0);
     });
@@ -156,13 +158,114 @@ test('a code request answers before Brevo does, and the same when the send fails
   const later = []; const { store, call } = await site(MAIL_ENV, { waitUntil: p => later.push(p) });
   let release; const held = new Promise(r => { release = r; });
   await withMailApi(async () => {
-    const known = await call('/api/mentor/otp', { email: asha.email });
+    const known = await call('POST', '/api/mentor/otp', { email: asha.email });
     expect(later).toHaveLength(1);
-    expect(known).toEqual(await call('/api/mentor/otp', { email: 'nobody@example.com' }));
+    expect(known).toEqual(await call('POST', '/api/mentor/otp', { email: 'nobody@example.com' }));
     release(); await Promise.all(later);
   }, async () => { await held; return new Response('{}', { status: 500 }); });
   expect((await store.all('mail')).map(x => [x.status, x.why])).toEqual([['failed', 'email provider answered 500']]);
 });
+
+// ---- access links ----
+const FROM_FIRST = what => `use the link from the first email we sent you about this ${what}. If we have sent you a newer link since then, use that one. Cannot find it? Reply to this email and we will send you a new one.`;
+const paper = { id: 'RS-1', name: 'Riya Shah', email: 'riya@example.com', phone: '9800000001', title: 'Consent notices', fee: 149, pay: 'paid', status: 'received', createdAt: T0, dueAt: T0, result: { plag: 4, ai: 2 } };
+const TOKEN = 'tok-test-only_123';
+
+test('only the paid and new-link emails carry a link; the others point to the first email, with no masked link', async () => {
+  const m = await mk(); const c = { ...(await m.mailCtx('BK-1')), r: paper };
+  for (const kind of ['student_paid', 'student_newlink']) expect(m.compose(kind, { ...c, token: TOKEN }).body, kind).toContain('/#track?id=BK-1&t=' + TOKEN + '\n');
+  for (const kind of ['research_paid', 'research_newlink']) expect(m.compose(kind, { ...c, token: TOKEN }).body, kind).toContain('/#track?id=RS-1&t=' + TOKEN + '\n');
+  for (const kind of ['student_link', 'student_reminder', 'student_newtimes', 'research_result']) {
+    const body = m.compose(kind, { ...c, token: TOKEN }).body;   // even if a token were passed
+    expect(body, kind).toContain(FROM_FIRST(kind === 'research_result' ? 'paper' : 'booking'));
+    expect(body, kind).not.toMatch(/••|#track|tok-test/);
+  }
+  // a resend, or a payment the admin confirms by hand: there is no token at that moment
+  for (const [kind, what] of [['student_paid', 'booking'], ['research_paid', 'paper']]) {
+    expect(m.compose(kind, c).body, kind).toContain(FROM_FIRST(what)); expect(m.compose(kind, c).body, kind).not.toMatch(/••|#track/);
+  }
+});
+
+// A live site with an owner session, one mentor with free sessions and one paper. said: everything written to the console.
+async function linkSite(fn, reply) {
+  const { store, call } = await site({ ...MAIL_ENV, SITE_URL: 'https://example.test' });
+  await store.put('mentor', 'm7', { ...asha, id: 'm7', cat: 'research', avail: [0, 1, 2, 3, 4, 5, 6].flatMap(d => HOURS.map(h => d + '-' + h)) });
+  await store.put('sess', sessKey('own'), { role: 'owner', sub: 'x', exp: Date.now() + 1e6 });
+  const rec = { ...paper }; await createAuth({ store, now: Date.now, pepper: 'test-only' }).grantAccess(rec); await store.put('research', rec.id, rec);
+  const said = [], real = { log: console.log, error: console.error, warn: console.warn };
+  for (const k of Object.keys(real)) console[k] = (...a) => said.push(a.join(' '));
+  try {
+    await withMailApi(async calls => {
+      const days = (await call('GET', '/api/slots', { mentor: 'm7' })).data.days;
+      const b = await call('POST', '/api/bookings', { name: 'Riya Shah', phone: '9800000001', email: 'riya@example.com', college: 'ILS Law College, Pune', agree: true, adult: true, mentorId: 'm7', duration: 20,
+        slot: days.flatMap(d => d.slots).find(x => x.state === 'open').key, degree: DEGREES[0], sem: SEMS[0], lang: LANGS[0], doubt: 'How should I prepare for my first court internship?' });
+      await fn({ store, call, calls, booked: b, own: { admin: 'own' } });
+    }, reply);
+  } finally { Object.assign(console, real); }
+  expect(said).toEqual([]);
+}
+const linkIn = text => (text.match(/https:\/\/example\.test\/#track\?id=(\S+?)&t=(\S+)/) || []).slice(1);
+const noTrace = (store, token) => expect(store.dump().includes(token), 'token found in the store (outbox and audit log included)').toBe(false);
+
+test('a new booking: the delivered email has the working link, the outbox copy is masked', async () => {
+  await linkSite(async ({ store, call, calls, booked }) => {
+    expect(booked.status).toBe(200);
+    const mine = calls.filter(c => c.body.to[0].email === 'riya@example.com');
+    expect(mine).toHaveLength(1);
+    const [id, token] = linkIn(mine[0].body.textContent);
+    expect(token === booked.data.accessToken, 'the link has the booking\'s token').toBe(true);
+    expect((await call('POST', '/api/bookings/lookup', { id, token })).status).toBe(200);
+    expect((await store.all('mail')).find(m => m.kind === 'student_paid').body).toContain(`/#track?id=${id}&t=••••••`);
+    expect(calls.filter(c => c !== mine[0]).some(c => c.body.textContent.includes(token)), 'token in the mentor\'s email').toBe(false);
+    noTrace(store, token);
+  });
+});
+
+for (const [path, kind, lookup] of [['bookings', 'student_newlink', '/api/bookings/lookup'], ['research', 'research_newlink', '/api/research/lookup']]) {
+  test(`Replace student link, ${path}: the student is emailed the new working link, and it is stored nowhere`, async () => {
+    await linkSite(async ({ store, call, calls, booked, own }) => {
+      const id = path === 'bookings' ? booked.data.booking.id : 'RS-1'; calls.length = 0;
+      const r = await call('POST', `/api/admin/${path}/${id}/access-link`, {}, own);
+      expect(r.status).toBe(200); expect(r.data.mail).toBe('sent');
+      expect(calls).toHaveLength(1); expect(calls[0].body.to).toEqual([{ email: 'riya@example.com' }]);
+      const [sentId, token] = linkIn(calls[0].body.textContent);
+      expect(sentId).toBe(id); expect(token === r.data.accessToken, 'the link has the new token').toBe(true);
+      expect((await call('POST', lookup, { id, token })).status).toBe(200);
+      expect((await store.all('mail')).find(m => m.kind === kind).body).toContain(`/#track?id=${id}&t=••••••`);
+      noTrace(store, token);
+    });
+  });
+}
+
+test('Replace student link when the email fails: the admin still gets the link and is told', async () => {
+  await linkSite(async ({ store, call, booked, own }) => {
+    const r = await call('POST', `/api/admin/bookings/${booked.data.booking.id}/access-link`, {}, own);
+    expect(r.status).toBe(200); expect(r.data.mail).toBe('failed'); expect(!!r.data.accessToken).toBe(true);
+    noTrace(store, r.data.accessToken);
+  }, () => new Response('{}', { status: 500 }));
+});
+
+test('a retried research payment emails the link the student already holds', async () => {
+  // Payments exist only in demo mode, so this reads the outbox: a masked link there means the delivered copy has the real one.
+  const { store, call } = await site({ DEMO_MODE: 'true' }); await call('GET', '/api/mentors');
+  const rec = { ...paper, pay: 'failed', status: 'unpaid' };
+  const token = await createAuth({ store, now: Date.now, pepper: 'test-only' }).grantAccess(rec); await store.put('research', rec.id, rec);
+  expect((await call('POST', '/api/research/retry', { id: rec.id, token })).status).toBe(200);
+  expect((await store.all('mail')).find(m => m.bookingId === 'RS-1').body).toContain('/#track?id=RS-1&t=••••••');
+  noTrace(store, token);
+});
+
+for (const [mail, said] of [['sent', 'New link emailed to the student. The old one no longer works.'], ['failed', 'New link ready, but the email was not sent. Copy the link and send it yourself. The old one no longer works.']]) {
+  test(`the page tells the admin when the new link email is ${mail}`, async ({ page, context }) => {
+    await signIn(context, { admin: await resetData() });
+    await page.route('**/api/health', async r => { const res = await r.fetch(); await r.fulfill({ response: res, json: { ...(await res.json()), mail: 'brevo' } }); });
+    await page.route('**/access-link', async r => { const res = await r.fetch(); await r.fulfill({ response: res, json: { ...(await res.json()), mail } }); });
+    await page.goto('/#/admin');
+    await page.click('button:has-text("BK-2001"), tr:has-text("BK-2001"), .m-card:has-text("BK-2001")');
+    await page.click('[data-t="a-newlink"]');
+    await expect(page.getByText(said, { exact: true })).toBeVisible();
+  });
+}
 
 // ---- the admin's Emails tab ----
 test('the Emails tab shows a failed email as Failed, with its reason', async ({ page, context }) => {

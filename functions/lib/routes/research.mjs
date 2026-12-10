@@ -26,16 +26,16 @@ export async function handle(ctx, req) {
       Object.assign(rec, consentOf(body, t));
       const accessToken = await grantAccess(rec);
       await store.put('research', id, rec);
-      if (!fail) await sendMail('research_paid', { email: rec.email, name, role: 'student' }, { r: rec, wa: sets.waGroup });
+      if (!fail) await sendMail('research_paid', { email: rec.email, name, role: 'student' }, { r: rec, wa: sets.waGroup }, { secret: { token: accessToken } });
       await audit(name, id + (fail ? ' submitted (payment failed)' : ' submitted for ' + (body.service === 'remove' ? 'check + removal help' : 'plagiarism & AI check')));
-      return ok({ submission: researchStudentView(rec), accessToken });   // the only time the token is sent
+      return ok({ submission: researchStudentView(rec), accessToken });   // the token leaves only here and in the student's first email
     }
     if (p0 === 'research' && (p1 === 'lookup' || p1 === 'report' || p1 === 'retry') && method === 'POST') {
       const { doc: r, status } = await openWithToken('research', clean(body.id, 20).toUpperCase(), body.token, ip);
       // the same reply as the booking routes: an unknown ID, a missing, wrong or another record's token, and too many misses look alike
       if (!r) return err(status, 'That link did not work. It may be wrong or replaced by a newer one.');
       if (p1 === 'lookup') return ok({ submission: researchStudentView(r) });
-      if (p1 === 'retry') { if (r.pay !== 'failed') return err(400, 'This submission is already paid.'); if (!DEMO) return err(503, NO_PAY); if (body.simulateFail) return err(402, 'Payment failed again. Please try another UPI app or card.'); r.pay = 'paid'; r.status = 'received'; r.createdAt = now(); r.dueAt = now() + 2 * DAY; await store.put('research', r.id, r); await audit(r.name, r.id + ' payment completed'); await sendMail('research_paid', { email: r.email, name: r.name, role: 'student' }, { r, wa: (await settings()).waGroup }); return ok({ submission: researchStudentView(r) }); }
+      if (p1 === 'retry') { if (r.pay !== 'failed') return err(400, 'This submission is already paid.'); if (!DEMO) return err(503, NO_PAY); if (body.simulateFail) return err(402, 'Payment failed again. Please try another UPI app or card.'); r.pay = 'paid'; r.status = 'received'; r.createdAt = now(); r.dueAt = now() + 2 * DAY; await store.put('research', r.id, r); await audit(r.name, r.id + ' payment completed'); await sendMail('research_paid', { email: r.email, name: r.name, role: 'student' }, { r, wa: (await settings()).waGroup }, { secret: { token: body.token } }); return ok({ submission: researchStudentView(r) }); }
       if (!r.result || !r.result.report) return err(404, 'The report is not ready yet.');
       const f = await loadFile(r.result.report.id); if (!f) return err(404, 'Report file missing.');
       return ok({ file: { name: f.name, mime: f.mime, data: f.data } });

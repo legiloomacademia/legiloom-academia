@@ -4,6 +4,8 @@ import { IST, dateKey, istParts, slotMs, slotLabel, hourLabel } from '../../publ
 import { validEmail } from '../../public/validate.mjs';
 import { rnd } from './util.mjs';
 
+export const MASK = '••••••';   // what the outbox shows in place of a login code or an access token
+
 export function createMail({ store, now, env, settings, MAIL_TICK }) {
   // ----- email: every notification, confirmation and login code goes by email -----
   // Each email is recorded in an outbox the admin can read. With MAIL_LIVE, Brevo also delivers it; otherwise
@@ -25,19 +27,22 @@ export function createMail({ store, now, env, settings, MAIL_TICK }) {
   // Builds the subject and text of one email. `c` comes from mailCtx (bookings) or is passed directly.
   function compose(kind, c) {
     const b = c.b || {}, m = c.m || {}; const help = c.wa ? '\n\nQuestions or a payment problem? Join our WhatsApp help group: ' + c.wa : '';
-    // shortcut: only the token's hash is stored, so the token is masked in the outbox and in the delivered email too.
-    // To deliver a working link, pass the token to sendMail in opts.secret, as login codes do.
-    const link = id => SITE + '/#track?id=' + id + '&t=••••••';
-    const track = '\n\nTrack your booking any time: ' + link(b.id);
+    // Only the token's hash is stored, so an email can carry the link only when the request that sends it holds the token
+    // (c.token). Every other email points to the first one.
+    const link = id => SITE + '/#track?id=' + id + '&t=' + c.token;
+    const firstEmail = what => 'use the link from the first email we sent you about this ' + what + '. If we have sent you a newer link since then, use that one. Cannot find it? Reply to this email and we will send you a new one.';
+    const openPage = '\n\nTo open your booking page, ' + firstEmail('booking');
     const T = {
       student_paid: [b.pay === 'free' ? 'Request received: ' + b.id + ' with ' + m.name : 'Payment received: ' + b.id + ' with ' + m.name,
-        'Hi ' + first(b.student) + ',\n\n' + (b.pay === 'free' ? 'Your free ' + c.dur + ' session request' : 'We have received your payment of ' + c.fee + ' for a ' + c.dur + ' session') + ' with ' + m.name + ' on ' + c.when + '.\n\nYour mentor will reply within ' + REPLY_HOURS + ' hours. As soon as they confirm and add the meeting link, we will email it to you.' + track + help],
+        'Hi ' + first(b.student) + ',\n\n' + (b.pay === 'free' ? 'Your free ' + c.dur + ' session request' : 'We have received your payment of ' + c.fee + ' for a ' + c.dur + ' session') + ' with ' + m.name + ' on ' + c.when + '.\n\nYour mentor will reply within ' + REPLY_HOURS + ' hours. As soon as they confirm and add the meeting link, we will email it to you.' + (c.token ? '\n\nTrack your booking any time: ' + link(b.id) : openPage) + help],
       student_link: ['Your session is confirmed: meeting link for ' + c.when,
-        'Hi ' + first(b.student) + ',\n\n' + m.name + ' has confirmed your ' + c.dur + ' session on ' + c.when + '.\n\nJoin the meeting: ' + (b.link ? b.link.url : '(link coming soon)') + '\n\nBefore you join:\n- Join with your first name only. Your phone number is never shared.\n- Keep your questions ready so you make the most of the time.\n- You can also open the link from your booking page.' + track + help],
+        'Hi ' + first(b.student) + ',\n\n' + m.name + ' has confirmed your ' + c.dur + ' session on ' + c.when + '.\n\nJoin the meeting: ' + (b.link ? b.link.url : '(link coming soon)') + '\n\nBefore you join:\n- Join with your first name only. Your phone number is never shared.\n- Keep your questions ready so you make the most of the time.\n- You can also open the link from your booking page.' + openPage + help],
       student_reminder: ['Reminder: your session with ' + m.name + ' is at ' + timeOnly(b.slot) + ' today',
-        'Hi ' + first(b.student) + ',\n\nYour ' + c.dur + ' session with ' + m.name + ' starts in about 1 hour, at ' + c.when + '.\n\nJoin the meeting: ' + (b.link ? b.link.url : 'your mentor will add the link on your booking page before the session') + track + help],
+        'Hi ' + first(b.student) + ',\n\nYour ' + c.dur + ' session with ' + m.name + ' starts in about 1 hour, at ' + c.when + '.\n\nJoin the meeting: ' + (b.link ? b.link.url : 'your mentor will add the link on your booking page before the session') + openPage + help],
       student_newtimes: [m.name + ' offered new times for ' + b.id,
-        'Hi ' + first(b.student) + ',\n\n' + m.name + ' cannot make your original time and has offered these instead:\n' + (b.alts || []).map(k => '- ' + slotLabel(k) + ' IST').join('\n') + '\n\nPick one on your booking page to confirm. There is no extra cost.' + track + help],
+        'Hi ' + first(b.student) + ',\n\n' + m.name + ' cannot make your original time and has offered these instead:\n' + (b.alts || []).map(k => '- ' + slotLabel(k) + ' IST').join('\n') + '\n\nPick one on your booking page to confirm. There is no extra cost.' + openPage + help],
+      student_newlink: ['Your new link for booking ' + b.id,
+        'Hi ' + first(b.student) + ',\n\nHere is your new link for booking ' + b.id + ' with ' + m.name + ':\n' + link(b.id) + '\n\nThe old link no longer works. Keep this email and do not share the link: anyone who has it can open your booking.' + help],
       student_refund: ['Refund processed for ' + b.id, 'Hi ' + first(b.student) + ',\n\nWe have refunded ' + c.fee + ' for booking ' + b.id + ' with ' + m.name + '. It usually reaches your account in 5 to 7 working days.' + help],
       mentor_request: ['New session request from ' + b.student,
         'Hi ' + first(m.name) + ',\n\n' + b.student + ' has booked a ' + c.dur + ' session with you for ' + c.when + '.\n\nPlease open your mentor portal and accept it, or offer other times, within ' + REPLY_HOURS + ' hours:\n' + SITE + '/#/mentor\n\nYou will see their college, degree and question there.'],
@@ -47,14 +52,15 @@ export function createMail({ store, now, env, settings, MAIL_TICK }) {
         'Hi ' + first(m.name) + ',\n\nYou have confirmed a ' + c.dur + ' session with ' + b.student + ' on ' + c.when + ' (booking ' + b.id + ').\n\n' + (b.link ? 'Your meeting link is saved and the student has it.' : 'Next step: create a new Zoom meeting for this session and paste the link on the booking in your portal. The student gets it by email straight away.') + '\n\n' + SITE + '/#/mentor'],
       mentor_today: ['Today: session with ' + b.student + ' at ' + timeOnly(b.slot),
         'Hi ' + first(m.name) + ',\n\nYou have a ' + c.dur + ' session today with ' + b.student + ' at ' + c.when + '.\n\n' + (b.link ? 'Meeting link: ' + b.link.url : 'You have not added the meeting link yet. Please add it on your portal now so the student can join.') + '\n\n' + SITE + '/#/mentor'],
-      login_code: ['Your Legiloom Academia login code', 'Hi ' + first(c.name) + ',\n\nYour one-time login code is: ' + (c.code || '••••••') + '\n\nIt works for 10 minutes. If you did not ask for it, you can ignore this email.'],
-      research_paid: ['We have received your paper: ' + c.r?.id, 'Hi ' + first(c.r?.name) + ',\n\nWe have received your payment of ₹' + c.r?.fee + ' and your paper "' + c.r?.title + '".\n\nYour plagiarism and AI-content report will be ready within 48 hours. Track it any time: ' + link(c.r?.id) + help],
-      research_result: ['Your report is ready: ' + c.r?.id, 'Hi ' + first(c.r?.name) + ',\n\nYour plagiarism and AI-content report for "' + c.r?.title + '" is ready.\n\nSimilarity: ' + (c.r?.result || {}).plag + '%\nAI-content indicator: ' + (c.r?.result || {}).ai + '%\n\nRead the reviewer\'s notes and download the full report: ' + link(c.r?.id) + help]
+      login_code: ['Your Legiloom Academia login code', 'Hi ' + first(c.name) + ',\n\nYour one-time login code is: ' + (c.code || MASK) + '\n\nIt works for 10 minutes. If you did not ask for it, you can ignore this email.'],
+      research_paid: ['We have received your paper: ' + c.r?.id, 'Hi ' + first(c.r?.name) + ',\n\nWe have received your payment of ₹' + c.r?.fee + ' and your paper "' + c.r?.title + '".\n\nYour plagiarism and AI-content report will be ready within 48 hours. ' + (c.token ? 'Track it any time: ' + link(c.r?.id) : 'To track it, ' + firstEmail('paper')) + help],
+      research_newlink: ['Your new link for paper ' + c.r?.id, 'Hi ' + first(c.r?.name) + ',\n\nHere is your new link for your paper "' + c.r?.title + '" (' + c.r?.id + '):\n' + link(c.r?.id) + '\n\nThe old link no longer works. Keep this email and do not share the link: anyone who has it can open your submission.' + help],
+      research_result: ['Your report is ready: ' + c.r?.id, 'Hi ' + first(c.r?.name) + ',\n\nYour plagiarism and AI-content report for "' + c.r?.title + '" is ready.\n\nSimilarity: ' + (c.r?.result || {}).plag + '%\nAI-content indicator: ' + (c.r?.result || {}).ai + '%\n\nTo read the reviewer\'s notes and download the full report, ' + firstEmail('paper') + help]
     };
     const t = T[kind] || [kind, ''];
     return { subject: t[0], body: t[1] + (WITH_CONTACT.includes(kind) ? CONTACT : '') + SIGN };
   }
-  const MAIL_LABEL = { student_paid: 'Payment received', student_link: 'Meeting link', student_reminder: '1-hour reminder', student_newtimes: 'New times offered', student_refund: 'Refund', mentor_request: 'New request', mentor_pending: 'Reply reminder', mentor_confirmed: 'Booking confirmed', mentor_today: 'Session today', login_code: 'Login code', research_paid: 'Paper received', research_result: 'Report ready' };
+  const MAIL_LABEL = { student_paid: 'Payment received', student_link: 'Meeting link', student_reminder: '1-hour reminder', student_newtimes: 'New times offered', student_newlink: 'New access link', student_refund: 'Refund', mentor_request: 'New request', mentor_pending: 'Reply reminder', mentor_confirmed: 'Booking confirmed', mentor_today: 'Session today', login_code: 'Login code', research_paid: 'Paper received', research_newlink: 'New access link', research_result: 'Report ready' };
   // Hands one email to Brevo. Returns '' when it was accepted, else a short reason for the outbox.
   // The reason never quotes Brevo's reply or the thrown error: either can repeat the key or the text.
   async function deliver(to, { subject, body }) {
@@ -67,16 +73,18 @@ export function createMail({ store, now, env, settings, MAIL_TICK }) {
       return r.ok ? '' : 'email provider answered ' + r.status;
     } catch (e) { return 'email provider could not be reached'; }
   }
-  // Writes the text into the outbox record and, when live, delivers it. `secret` (a login code) goes only into the delivered copy.
+  // Writes the text into the outbox record and, when live, delivers it. `secret` goes only into the delivered copy.
   async function sendNow(rec, ctx, secret) {
     const c = compose(rec.kind, ctx); rec.subject = c.subject; rec.body = c.body; rec.status = 'sent';
     const why = MAIL_LIVE ? await deliver(rec.to, secret ? compose(rec.kind, { ...ctx, ...secret }) : c) : '';
     if (why) { rec.status = 'failed'; rec.why = why; }
   }
   // Sends (records) an email now, or schedules it for `opts.at`. `opts.cond` = what the booking must still look like when it falls due.
-  // `opts.secret` = values for the delivered email that must never be stored; a scheduled email cannot carry any.
+  // `opts.secret` = a login code or access token: the delivered email has it, the outbox shows MASK. A scheduled email cannot carry one.
+  // Returns the status it was recorded with.
   async function sendMail(kind, to, ctx, opts) {
     opts = opts || {}; if (!to || !validEmail(to.email)) return;
+    if (opts.secret) ctx = { ...ctx, ...Object.fromEntries(Object.keys(opts.secret).map(k => [k, MASK])) };
     const t = now(); const due = opts.at && opts.at > t;
     const rec = { id: 'ML' + t + rnd(4), kind, to: to.email, toName: to.name, role: to.role, bookingId: (ctx && ctx.b && ctx.b.id) || (ctx && ctx.r && ctx.r.id) || '', created: t, at: due ? opts.at : t, status: due ? 'scheduled' : 'sent', cond: opts.cond || null };
     if (!due) {
@@ -84,6 +92,7 @@ export function createMail({ store, now, env, settings, MAIL_TICK }) {
       else { const c = compose(kind, ctx); rec.subject = c.subject; rec.body = c.body; rec.status = 'skipped'; rec.why = 'daily email limit reached'; }
     } else rec.subject = compose(kind, ctx).subject;
     await store.put('mail', rec.id, rec);
+    return rec.status;
   }
   // Counts today's emails; reminders give way first when close to the provider's daily limit.
   async function mailQuota(kind) {
@@ -92,8 +101,8 @@ export function createMail({ store, now, env, settings, MAIL_TICK }) {
     if (r.n >= MAIL_CAP || (reminder && r.n >= MAIL_CAP * 0.9)) return false;
     r.n++; await store.put('mailcount', id, r); return true;
   }
-  // Booking emails in one place: who gets what at each step.
-  async function bookingMails(event, bookingId) {
+  // Booking emails in one place: who gets what at each step. `token`: the student's access token, when this request holds it.
+  async function bookingMails(event, bookingId, token) {
     const c = await mailCtx(bookingId); if (!c) return; const { b, m } = c;
     // drop scheduled reminders that no longer fit this booking (accepted, moved, cancelled...)
     for (const x of await store.all('mail')) {
@@ -102,7 +111,7 @@ export function createMail({ store, now, env, settings, MAIL_TICK }) {
     }
     const student = { email: b.email, name: b.student, role: 'student' }, mentor = { email: m.email, name: m.name, role: 'mentor' };
     if (event === 'booked') {
-      await sendMail('student_paid', student, c); await sendMail('mentor_request', mentor, c);
+      await sendMail('student_paid', student, c, token && { secret: { token } }); await sendMail('mentor_request', mentor, c);
       // up to 2 reply reminders, only if the request is still waiting by then
       for (const h of [4, 9]) await sendMail('mentor_pending', mentor, c, { at: b.createdAt + h * 3600000, cond: { status: 'await', mentorId: b.mentorId, slot: b.slot } });
     }
