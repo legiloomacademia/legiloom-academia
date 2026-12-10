@@ -210,6 +210,7 @@ export function createSeed({ store, now, env, fileRows, compose, grantAccess }) 
   // Builds the sample data, then swaps it in as one step (a single D1 transaction), so a request that
   // arrives during a reset sees either the old data or the new data, never an empty database it would reseed.
   async function seed() {
+    if (!demoMode(env)) throw new Error('Sample data is only for demo mode.');   // it replaces the whole database
     const t = now();
     const S = seedAll(t);
     const rows = [];

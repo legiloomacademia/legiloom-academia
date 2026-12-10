@@ -8,13 +8,14 @@ export const MASK = '••••••';   // what the outbox shows in place of
 
 export function createMail({ store, now, env, settings, MAIL_TICK }) {
   // ----- email: every notification, confirmation and login code goes by email -----
-  // Each email is recorded in an outbox the admin can read. With MAIL_LIVE, Brevo also delivers it; otherwise
-  // (demo mode, or a mail setting is missing) nothing leaves the site. Reminders are scheduled and checked when they fall due; if the booking
+  // Each email is recorded in an outbox the admin can read. With MAIL_LIVE, Brevo also delivers it. In demo mode
+  // nothing leaves the site. With MAIL_OFF (a mail setting is missing) emails are marked held: not sent, and not sent later either. Reminders are scheduled and checked when they fall due; if the booking
   // changed in the meantime (accepted, moved, cancelled) the reminder is dropped, so no stale mail goes out.
   const SITE = String(env.SITE_URL || '').replace(/\/+$/, '');
   const MAIL_CAP = Number(env.MAIL_DAILY_CAP) || 280;   // stay under a free provider's daily limit (e.g. 300/day)
   const CODE_RESERVE = Math.min(60, Math.floor(MAIL_CAP / 4));   // the last part of the limit, which only login codes may use
   const MAIL_LIVE = !demoMode(env) && !!(env.BREVO_API_KEY && env.MAIL_FROM_EMAIL && env.MAIL_REPLY_TO);
+  const MAIL_OFF = !MAIL_LIVE && !demoMode(env);
   const SIGN = '\n\nLegiloom Academia\nEvery aspiration deserves a direction';
   // The emails whose slot in the client's email document names a contact number.
   const CONTACT = '\n\nContact: +91 93419 00487', WITH_CONTACT = ['student_paid', 'student_link', 'student_reminder', 'mentor_request'];
@@ -77,6 +78,7 @@ export function createMail({ store, now, env, settings, MAIL_TICK }) {
   // Writes the text into the outbox record and, when live, delivers it. `secret` goes only into the delivered copy.
   async function sendNow(rec, ctx, secret) {
     const c = compose(rec.kind, ctx); rec.subject = c.subject; rec.body = c.body; rec.status = 'sent';
+    if (MAIL_OFF) { rec.status = 'held'; rec.why = 'email is not set up on this site'; return; }
     const why = MAIL_LIVE ? await deliver(rec.to, secret ? compose(rec.kind, { ...ctx, ...secret }) : c) : '';
     if (why) { rec.status = 'failed'; rec.why = why; }
   }
@@ -97,6 +99,7 @@ export function createMail({ store, now, env, settings, MAIL_TICK }) {
   }
   // Counts today's emails. Close to the daily limit reminders give way first, then everything except login codes.
   function mailQuota(kind) {
+    if (MAIL_OFF) return true;   // nothing is sent, so nothing counts
     const rest = MAIL_CAP - CODE_RESERVE, reminder = /pending|reminder|today/.test(kind);
     return store.bump('mailcount', dateKey(istParts(now())), kind === 'login_code' ? MAIL_CAP : reminder ? rest * 0.9 : rest);
   }
@@ -143,5 +146,5 @@ export function createMail({ store, now, env, settings, MAIL_TICK }) {
     }
   }
 
-  return { mailCtx, compose, sendMail, bookingMails, processMail, MAIL_CAP, MAIL_LABEL, MAIL_LIVE };
+  return { mailCtx, compose, sendMail, bookingMails, processMail, MAIL_CAP, MAIL_LABEL, MAIL_LIVE, MAIL_OFF };
 }

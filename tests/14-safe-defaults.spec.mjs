@@ -2,7 +2,7 @@
 import { test, expect } from '@playwright/test';
 import { createCore, HOURS, DEGREES, SEMS, LANGS, PTYPES } from '../functions/lib/core.mjs';
 import { createAuth } from '../functions/lib/auth.mjs';
-import { onlyDesktop, BASE, api, resetData, firstOpenSlot, student as apiStudent, sessKey, cookieToken, MAIL_ENV, withMailApi } from './helpers.mjs';
+import { onlyDesktop, BASE, api, resetData, firstOpenSlot, student as apiStudent, sessKey, cookieToken, MAIL_ENV, DEMO_ENV, withMailApi } from './helpers.mjs';
 import { memoryStore } from './memory-store.mjs';
 
 onlyDesktop(test);
@@ -57,26 +57,27 @@ test('without demo mode the owner logs in with ADMIN_EMAIL and ADMIN_PASSWORD on
   expect((await call('POST', '/api/admin/login', { email: 'admin@demo.in', password: 'Demo@2026' })).status).toBe(401);
 });
 test('demo mode keeps the default login, hint, demo accounts and codes', async () => {
-  const { call } = mk({ DEMO_MODE: 'true' });
+  const { call } = mk(DEMO_ENV);
   expect((await call('POST', '/api/admin/login', { email: 'admin@demo.in', password: 'Demo@2026' })).status).toBe(200);
   expect((await call('GET', '/api/admin/hint')).data).toEqual({ show: true, email: 'admin@demo.in', password: 'Demo@2026' });
   const accounts = (await call('GET', '/api/mentor/demo-accounts')).data.accounts; expect(accounts.length).toBeGreaterThan(0);
   expect((await call('POST', '/api/mentor/otp', { email: accounts[0].email })).data.demoCode).toBeTruthy();
 });
 test('demo mode: an owner password hides the hint and DEMO_SHOW_OTP=false hides codes', async () => {
-  const { store, call } = mk({ DEMO_MODE: 'true', DEMO_SHOW_OTP: 'false', ...OWNER }); await store.put('mentor', 'm1', asha);
+  const { store, call } = mk({ ...DEMO_ENV, DEMO_SHOW_OTP: 'false', ...OWNER }); await store.put('mentor', 'm1', asha);
   expect((await call('POST', '/api/admin/login', { email: 'owner@example.com', password: 'test-only' })).status).toBe(200);
   expect((await call('GET', '/api/admin/hint')).data.show).toBe(false);
   expect((await call('POST', '/api/mentor/otp', { email: 'asha@example.com' })).data.demoCode).toBeUndefined();
 });
 test('health reports whether demo mode is on', async () => {
   expect((await mk({}).call('GET', '/api/health')).data.demo).toBe(false);
-  expect((await mk({ DEMO_MODE: 'true' }).call('GET', '/api/health')).data.demo).toBe(true);
+  expect((await mk(DEMO_ENV).call('GET', '/api/health')).data.demo).toBe(true);
 });
 
 for (const v of [undefined, '', 'false', 'TRUE', 'True', '1', 'yes', 'on', ' true', 'true ', 'production']) {
-  test(`production refuses demo behaviour: DEMO_MODE=${JSON.stringify(v)}`, async () => {
-    const env = { DEMO_MODE: v, DEMO_SHOW_OTP: 'true', ADMIN_EMAIL: 'owner@example.com', ADMIN_PASSWORD: 'test-only', SESSION_PEPPER: 'test-only', ...MAIL_ENV };
+  // Staging address: there only the value counts. On a production address any demo setting closes the site (36-production-safety).
+  test(`no demo behaviour: DEMO_MODE=${JSON.stringify(v)}`, async () => {
+    const env = { ...DEMO_ENV, DEMO_MODE: v, DEMO_SHOW_OTP: 'true', ADMIN_EMAIL: 'owner@example.com', ADMIN_PASSWORD: 'test-only', SESSION_PEPPER: 'test-only', ...MAIL_ENV };
     const store = memoryStore(); const core = createCore({ store, env });
     const call = (m, path, body, t = '') => core.handle(m, path, body || {}, '1.1.1.1', { admin: t, mentor: t });
     expect((await call('GET', '/api/mentors')).data.mentors).toEqual([]);          // no sample data
@@ -110,18 +111,6 @@ for (const simulateFail of [false, true]) {
     expect(await store.slotsTaken('m1', 0)).toEqual([]);
   });
 }
-test('without demo mode a free booking still works', async () => {
-  const { store, call } = mk({ SESSION_PEPPER: 'test-only-pepper' }); await store.put('mentor', 'm7', { ...asha, id: 'm7', cat: 'research', avail });
-  const r = await call('POST', '/api/bookings', await booking(call, 'm7'));
-  expect(r.status).toBe(200); expect(r.data.booking.pay).toBe('free');
-  expect(store.count('booking')).toBe(1); expect((await store.slotsTaken('m7', 0)).length).toBe(1);
-});
-test('without demo mode and without SESSION_PEPPER a free booking is refused and nothing is stored', async () => {
-  const { store, call } = mk({}); await store.put('mentor', 'm7', { ...asha, id: 'm7', cat: 'research', avail });
-  expect(await call('POST', '/api/bookings', await booking(call, 'm7'))).toEqual({ status: 503, data: { error: 'Booking is not set up yet.' } });
-  for (const t of ['booking', 'meta']) expect(store.count(t), t).toBe(0);
-  expect(await store.slotsTaken('m7', 0)).toEqual([]);
-});
 test('without demo mode a research submission is refused and nothing is stored', async () => {
   const { store, call } = mk({});
   const c = (await call('GET', '/api/challenge')).data; const [a, b] = c.q.match(/\d+/g).map(Number);
@@ -143,13 +132,13 @@ test('without demo mode a failed research payment cannot be retried', async () =
 });
 
 // ---- email links point at the right site ----
-for (const SITE_URL of ['https://example.test', undefined]) {
+for (const SITE_URL of ['https://staging.example.test', 'http://localhost:8788']) {
   test(`email links follow SITE_URL=${SITE_URL}, never an old default`, async () => {
-    const { store, call } = mk({ DEMO_MODE: 'true', SITE_URL });
+    const { store, call } = mk({ ...DEMO_ENV, SITE_URL });
     const id = (await call('GET', '/api/mentors')).data.mentors[0].id;   // seeds the sample mails
     const b = (await call('POST', '/api/bookings', await booking(call, id))).data.booking;
     const mail = await store.all('mail');
-    expect(mail.find(m => m.bookingId === b.id && m.kind === 'student_paid').body).toContain('any time: ' + (SITE_URL || '') + '/#track');
+    expect(mail.find(m => m.bookingId === b.id && m.kind === 'student_paid').body).toContain('any time: ' + SITE_URL + '/#track');
     expect(mail.filter(m => String(m.body).includes('mentor-demo'))).toEqual([]);
   });
 }

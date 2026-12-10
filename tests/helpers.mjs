@@ -1,6 +1,7 @@
 // Shared helpers for the Legiloom Academia Playwright suite.
 import { expect } from '@playwright/test';
 import { createHash } from 'node:crypto';
+import { SEED_VERSION } from '../functions/lib/seed.mjs';
 export { demoToken } from '../functions/lib/seed.mjs';
 
 export const BASE = `http://127.0.0.1:${process.env.PORT || 8788}`;
@@ -126,6 +127,11 @@ export function watchErrors(page) {
 // Call at the top of a spec file to limit it to one project.
 export const onlyDesktop = (test) => test.skip(({ isMobile }) => isMobile, 'Runs once, in the desktop project');
 export const onlyPhone = (test) => test.skip(({ isMobile }) => !isMobile, 'Phone-only checks');
+
+/** Env that turns demo mode on: it counts only with a local or staging SITE_URL. */
+export const DEMO_ENV = { DEMO_MODE: 'true', SITE_URL: 'http://localhost' };
+/** The store row (spread into put) that says the sample data is loaded, so a demo-mode core keeps the test's own rows. */
+export const SEEDED = ['meta', 'seed', { at: 1, v: SEED_VERSION }];
 
 /** Env that turns real email on. Made-up values: every test that uses it also stubs fetch. */
 export const MAIL_ENV = { BREVO_API_KEY: 'brevo-key-test-only', MAIL_FROM_NAME: 'Legiloom Academia', MAIL_FROM_EMAIL: 'from@example.com', MAIL_REPLY_TO: 'help@example.com' };

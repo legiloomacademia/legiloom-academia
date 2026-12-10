@@ -2,7 +2,7 @@
 // database that adds a small delay to every operation (like D1 over the network), so requests interleave.
 import { test } from '@playwright/test';
 import { createCore } from '../functions/lib/core.mjs';
-import { check, onlyDesktop, cookieToken } from './helpers.mjs';
+import { DEMO_ENV, check, onlyDesktop, cookieToken } from './helpers.mjs';
 import { memoryStore } from './memory-store.mjs';
 
 onlyDesktop(test);
@@ -12,7 +12,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 test('reset is atomic: concurrent requests never cause a second seed', async () => {
   for (let round = 1; round <= 5; round++) {
     const store = memoryStore({ lag: true });
-    const core = createCore({ store, env: { DEMO_MODE: 'true' } });
+    const core = createCore({ store, env: DEMO_ENV });
     await core.handle('GET', '/api/mentors', {}, '1.1.1.1');
     const declogBase = store.count('declog'), msgBase = store.count('msg');
     const at = cookieToken(await core.handle('POST', '/api/admin/login', { email: 'admin@demo.in', password: 'Demo@2026' }, '1.1.1.1'));

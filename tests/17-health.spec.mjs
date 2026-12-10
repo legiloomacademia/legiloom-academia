@@ -31,7 +31,7 @@ for (const env of [{}, { DEMO_MODE: 'true' }]) {
     const f = fakeDb();
     const r = await call({ ...env, DB: f.db });
     expect(r.status).toBe(200);
-    expect(r.body).toEqual({ ok: true, db: true, ai: false, calls: 'zoom', mail: 'outbox', demo: !!env.DEMO_MODE });
+    expect(r.body).toEqual({ ok: true, db: true, ai: false, calls: 'zoom', mail: env.DEMO_MODE ? 'outbox' : 'not configured', demo: !!env.DEMO_MODE });
     expect(f.prepared).toEqual(['SELECT 1']);
     expect(r.logs).toEqual([]);
   });
@@ -52,9 +52,9 @@ for (const env of [{}, { DEMO_MODE: 'true' }]) {
 for (const [name, env, mail] of [
   ['real sending configured', MAIL_ENV, 'brevo'],
   ['demo mode wins over the mail settings', { ...MAIL_ENV, DEMO_MODE: 'true' }, 'outbox'],
-  ['no API key', { ...MAIL_ENV, BREVO_API_KEY: '' }, 'outbox'],
-  ['no sender address', { ...MAIL_ENV, MAIL_FROM_EMAIL: '' }, 'outbox'],
-  ['no reply-to address', { ...MAIL_ENV, MAIL_REPLY_TO: '' }, 'outbox'],
+  ['no API key', { ...MAIL_ENV, BREVO_API_KEY: '' }, 'not configured'],
+  ['no sender address', { ...MAIL_ENV, MAIL_FROM_EMAIL: '' }, 'not configured'],
+  ['no reply-to address', { ...MAIL_ENV, MAIL_REPLY_TO: '' }, 'not configured'],
 ]) {
   test(`mail is "${mail}": ${name}`, async () => {
     const r = await call({ ...env, DB: fakeDb().db });

@@ -19,7 +19,7 @@ export async function handle(ctx, req) {
       if (!body.agree) return err(400, 'Please accept the privacy note and terms.');
       const duration = Number(body.duration); const amount = mentorFees(m)['p' + duration];
       const free = amount === 0;
-      if (!free && !DEMO) return err(503, NO_PAY);
+      if (!DEMO) return err(503, NO_PAY);   // every session is paid, so a fee of 0 opens nothing
       if (!PEPPER) return err(503, 'Booking is not set up yet.');   // the access token is hashed with SESSION_PEPPER
       let paper = null;
       if (free && body.paper && body.paper.data) { const c = checkFile(body.paper, 'paper'); if (c.error) return err(400, c.error); paper = c.file; }

@@ -4,7 +4,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { createCore } from '../functions/lib/core.mjs';
 import { TERMS_VERSION, PRIVACY_VERSION } from '../public/config.mjs';
 import { memoryStore } from './memory-store.mjs';
-import { cookieToken, student, paperBody, check, resetData, mentorLoginUI, watchErrors, RECORDING_WORDS } from './helpers.mjs';
+import { DEMO_ENV, cookieToken, student, paperBody, check, resetData, mentorLoginUI, watchErrors, RECORDING_WORDS } from './helpers.mjs';
 
 const pdf = Buffer.from('%PDF-1.4\n% test paper content ' + 'x'.repeat(500)).toString('base64');
 const ADULT_MSG = 'Tell us whether you are 18 or older.';
@@ -13,7 +13,7 @@ const GUARDIAN = { name: 'Sunita Verma', email: 'sunita.verma@gmail.com', agree:
 
 // A demo core on a memory store, with helpers that make valid bookings and research submissions.
 async function mk() {
-  const store = memoryStore(); const core = createCore({ store, env: { DEMO_MODE: 'true', OTP_IP_LIMIT: '1000' } });
+  const store = memoryStore(); const core = createCore({ store, env: { ...DEMO_ENV, OTP_IP_LIMIT: '1000' } });
   const call = (m, p, b, t = '', ip = '1.1.1.1') => core.handle(m, p, b || {}, ip, { admin: t, mentor: t });
   await call('GET', '/api/mentors');   // seeds
   const login = async (kind, email) => { const o = await call('POST', `/api/${kind}/otp`, { email }); return cookieToken(await call('POST', `/api/${kind}/login`, { email, code: o.data.demoCode })); };

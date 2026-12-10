@@ -5,13 +5,13 @@ import { createCore } from '../functions/lib/core.mjs';
 import { createAuth } from '../functions/lib/auth.mjs';
 import { demoToken } from '../functions/lib/seed.mjs';
 import { memoryStore } from './memory-store.mjs';
-import { api, resetData, firstOpenSlot, student, cookieToken } from './helpers.mjs';
+import { DEMO_ENV, api, resetData, firstOpenSlot, student, cookieToken } from './helpers.mjs';
 
 const TOKEN = /^[A-Za-z0-9_-]{22,}$/;
 
 // A demo core on a memory store: the showcase bookings BK-2001..2004 and RS-2001..2002 have known tokens.
 function mk() {
-  const store = memoryStore(); const core = createCore({ store, env: { DEMO_MODE: 'true' } });
+  const store = memoryStore(); const core = createCore({ store, env: DEMO_ENV });
   const call = (m, p, b, t = '', ip = '1.1.1.1') => core.handle(m, p, b || {}, ip, { admin: t, mentor: t });
   return { store, call };
 }

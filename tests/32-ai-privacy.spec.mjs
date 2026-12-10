@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import * as aiMod from '../functions/lib/ai.mjs';
 import { createCore } from '../functions/lib/core.mjs';
 import { memoryStore } from './memory-store.mjs';
-import { onlyDesktop, cookieToken } from './helpers.mjs';
+import { onlyDesktop, DEMO_ENV, cookieToken } from './helpers.mjs';
 
 onlyDesktop(test);
 
@@ -59,7 +59,7 @@ test('no booking, login or token detail ever reaches Gemini, and the prompt neve
   const bk = { id: 'BK-2001', student: 'Asha Rao', email: 'asha.rao@example.com', phone: '9811100001', college: 'ILS Law College, Pune', slot: '2026-12-13@17', token: 'tok-secret-abc', mentorId: 'm1', status: 'confirmed', at: 1 };
   await store.put('booking', bk.id, bk);
   await withFetch(() => ({ status: 200, body: GOOD }), async calls => {
-    const { call } = mkCore({ DEMO_MODE: 'true' }, store);
+    const { call } = mkCore(DEMO_ENV, store);
     const admin = cookieToken(await call('POST', '/api/admin/login', { email: 'admin@demo.in', password: 'Demo@2026' }));
     expect(admin).toBeTruthy();
     const mo = await call('POST', '/api/mentor/otp', { phone: '9811100001' });

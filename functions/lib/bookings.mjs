@@ -4,7 +4,7 @@ import { slotMs, slotLabel, stamp, monthStart } from '../../public/time.mjs';
 import { showPhone } from '../../public/validate.mjs';
 import { withoutHash } from './auth.mjs';
 
-// A mentor's 10-min and 20-min fees (₹). 0 = free. Research mentors are free unless the admin sets a fee.
+// A mentor's 10-min and 20-min fees (₹). 0 = free, in demo mode only; on production the admin cannot save it and no booking opens.
 export function mentorFees(m) {
   const f = (m && m.fees) || {}; const d = m && m.cat === 'research' ? [0, 0] : [199, 349];
   return { p10: Number.isFinite(f.p10) ? f.p10 : d[0], p20: Number.isFinite(f.p20) ? f.p20 : d[1] };

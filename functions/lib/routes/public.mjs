@@ -45,7 +45,7 @@ export async function handle(ctx, req) {
       if (!cat) { cat = classify(q); res = SUGG[cat]; }
       const p = (await pathsLive()).find(x => x.id === cat);
       // aiStatus: which Gemini models were tried and their HTTP status (429 = free-tier limit, 503 = busy), only when the built-in answer was used
-      return ok({ category: cat, name: p.name, avail: p.avail, other: !!p.other, free: !!p.free, summary: res.summary, steps: res.steps, mentor: res.mentor, answer: res.summary, source, aiStatus: source === 'demo' && ai && ai.last ? ai.last.tries : undefined });
+      return ok({ category: cat, name: p.name, avail: p.avail, other: !!p.other, free: false, summary: res.summary, steps: res.steps, mentor: res.mentor, answer: res.summary, source, aiStatus: source === 'demo' && ai && ai.last ? ai.last.tries : undefined });
     }
 
     if (p0 === 'interest' && method === 'POST') {

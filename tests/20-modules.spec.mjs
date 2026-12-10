@@ -13,7 +13,7 @@ import { createMail } from '../functions/lib/mail.mjs';
 import { mentorFees, createBookings } from '../functions/lib/bookings.mjs';
 import { createSlots } from '../functions/lib/slots.mjs';
 import { memoryStore } from './memory-store.mjs';
-import { onlyDesktop } from './helpers.mjs';
+import { onlyDesktop, DEMO_ENV } from './helpers.mjs';
 
 onlyDesktop(test);
 
@@ -55,7 +55,7 @@ test('the server core is not served from the public folder', async ({ request })
 
 test('seed.mjs', async () => {
   const store = memoryStore(); const now = () => Date.UTC(2026, 11, 5, 6);
-  const env = { DEMO_MODE: 'true' };
+  const env = DEMO_ENV;
   const { fileRows } = createFiles({ store, now, env });
   const { grantAccess, checkAccessToken } = createAuth({ store, now, pepper: 'demo-pepper' });
   const { seed, ensureSeed } = createSeed({ store, now, env, fileRows, compose: () => ({ subject: 's', body: 'b' }), grantAccess });

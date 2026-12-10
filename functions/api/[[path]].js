@@ -1,9 +1,10 @@
 // Cloudflare Pages Function: every /api/* request lands here.
 // Needs a D1 binding named DB. Optional secrets: GEMINI_API_KEY, GEMINI_MODEL,
-// ADMIN_EMAIL, ADMIN_PASSWORD, DEMO_SHOW_OTP ("false" hides demo codes), SITE_URL, MAIL_DAILY_CAP,
+// ADMIN_EMAIL, ADMIN_PASSWORD, SITE_URL, MAIL_DAILY_CAP,
 // OTP_IP_LIMIT (login-code requests per network per 15 minutes, default 20).
+// Demo only: DEMO_MODE and DEMO_SHOW_OTP ("false" hides demo codes). Set on any address that is not local or staging, they close the site.
 // Real email (ignored in demo mode): BREVO_API_KEY (a secret), MAIL_FROM_EMAIL and MAIL_REPLY_TO, plus MAIL_FROM_NAME for the sender's name.
-// Without those three, emails are only recorded and, outside demo mode, login codes answer 503.
+// Without those three, emails are only recorded; outside demo mode they are marked held and login codes answer 503.
 // Required outside demo mode: SESSION_PEPPER (a secret; login codes are hashed with it). Without it, mentor and team logins answer 503.
 import { d1Store } from '../lib/store.mjs';
 import { createCore, DOWN, isHealth } from '../lib/core.mjs';

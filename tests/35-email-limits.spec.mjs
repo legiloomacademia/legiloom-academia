@@ -7,7 +7,7 @@ import { network } from '../functions/lib/util.mjs';
 import { HOURS } from '../public/config.mjs';
 import { dateKey, istParts } from '../public/time.mjs';
 import { memoryStore } from './memory-store.mjs';
-import { onlyDesktop, MAIL_ENV, withMailApi, student, paperBody } from './helpers.mjs';
+import { onlyDesktop, MAIL_ENV, DEMO_ENV, SEEDED, withMailApi, student, paperBody } from './helpers.mjs';
 
 onlyDesktop(test);
 
@@ -194,16 +194,17 @@ const TOO_MANY_B = { status: 429, data: { error: 'Too many free bookings from yo
 const TOO_MANY_R = { status: 429, data: { error: 'Too many submissions from your network today. Please try again tomorrow.' } };
 
 test('one network makes 10 free bookings a day, whatever the phone numbers', async () => {
-  await site(async ({ store, call, calls }) => {
+  await site(async ({ store, call }) => {
+    await store.put(...SEEDED); await store.put('mentor', 'm1', asha);
     const open = (await call('/api/slots', { mentor: 'm1' }, '', 'GET')).data.days.flatMap(d => d.slots).filter(s => s.state === 'open');
     const book = (i, ip) => call('/api/bookings', student({ mentorId: 'm1', slot: open[i].key, phone: '98111' + (10000 + i) }), ip);
     for (let i = 0; i < 10; i++) expect((await book(i, '6.6.6.6')).status).toBe(200);
-    const sent = calls.length;
+    const sent = store.count('mail');
     expect(await book(10, '6.6.6.6')).toEqual(TOO_MANY_B);
-    expect(calls, 'a refused booking sends nothing').toHaveLength(sent);
+    expect(store.count('mail'), 'a refused booking sends nothing').toBe(sent);
     expect(store.count('booking')).toBe(10);
     expect((await book(10, '2.2.2.2')).status).toBe(200);
-  });
+  }, DEMO_ENV);   // bookings exist only in demo mode until payments do
 });
 
 test('one network sends 10 research requests a day, whatever the phone numbers', async () => {
@@ -219,5 +220,5 @@ test('one network sends 10 research requests a day, whatever the phone numbers',
     expect(await submit(10, '6.6.6.6')).toEqual(TOO_MANY_R);
     expect(store.count('research') - before).toBe(10);
     expect((await submit(10, '2.2.2.2')).status).toBe(200);
-  }, { DEMO_MODE: 'true' });   // payments, so research requests too, exist only in demo mode
+  }, DEMO_ENV);   // payments, so research requests too, exist only in demo mode
 });
