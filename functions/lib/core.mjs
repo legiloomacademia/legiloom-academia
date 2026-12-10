@@ -35,6 +35,7 @@ export function createCore(opts) {
   const store = opts.store;            // { ping, all, get, put, putMany, add, del, clear } async; add = insert only if absent, returns true/false
   const env = opts.env || {};
   const ai = opts.ai || null;          // async (q) => { category, summary, steps, mentor } | null
+  const waitUntil = opts.waitUntil || null;   // keeps work running after the reply is sent
   const now = () => Date.now();
   const DEMO = demoMode(env);
   // Outside demo mode there is no default owner login and no visible code.
@@ -47,9 +48,9 @@ export function createCore(opts) {
   const NO_PAY = 'Payments are not open yet. Please check back soon.';
 
   const { fileRows, checkFile, saveFile, loadFile } = createFiles({ store, now, env });
-  const { limit, take, issueCode, checkCode, openWithToken, reissueAccess, grantAccess, newSession, endSession, actor, can, audit, checkChallenge } = createAuth({ store, now, pepper: PEPPER });
+  const { limit, take, issueCode, mayEmailCode, checkCode, openWithToken, reissueAccess, grantAccess, newSession, endSession, actor, can, audit, checkChallenge } = createAuth({ store, now, pepper: PEPPER });
   const { settings, settingsFor, mentors, bookings, pathsLive, newId, declinesThisMonth, msgsFor, adminView, mentorView, studentView, researchStudentView, cleanLink } = createBookings({ store, now, can });
-  const { mailCtx, compose, sendMail, bookingMails, processMail, MAIL_CAP, MAIL_LABEL } = createMail({ store, now, env, settings, MAIL_TICK });
+  const { mailCtx, compose, sendMail, bookingMails, processMail, MAIL_CAP, MAIL_LABEL, MAIL_LIVE } = createMail({ store, now, env, settings, MAIL_TICK });
   const { ensureSeed, seedOnce } = createSeed({ store, now, env, fileRows, compose, grantAccess });
   const { slotsFor, claimSlot, holdSlot, offerSlots, takenSet, altChoicesFor, isOpen } = createSlots({ store, now, bookings });
 
@@ -57,9 +58,9 @@ export function createCore(opts) {
   const err = (status, error) => ({ status, data: { error } });
   const badFields = fe => ({ status: 400, data: { error: Object.values(fe)[0], fields: fe } });
 
-  const ctx = { store, ai, now, DEMO, NO_PAY, ok, err, badFields, limit, take, issueCode, checkCode, openWithToken, reissueAccess, grantAccess, PEPPER, audit, checkChallenge, checkFile, saveFile, loadFile, sendMail, bookingMails,
+  const ctx = { store, ai, now, DEMO, NO_PAY, ok, err, badFields, limit, take, issueCode, mayEmailCode, checkCode, openWithToken, reissueAccess, grantAccess, PEPPER, audit, checkChallenge, checkFile, saveFile, loadFile, sendMail, bookingMails,
     settings, mentors, pathsLive, newId, msgsFor, studentView, researchStudentView, slotsFor, claimSlot, holdSlot, offerSlots, takenSet, isOpen,
-    env, newSession, endSession, sessionCookie, actor, can, bookings, settingsFor, declinesThisMonth, mentorView, adminView, altChoicesFor, cleanLink, mailCtx, compose, MAIL_LABEL, MAIL_CAP, seedOnce, SHOW_OTP, ADMIN_EMAIL, ADMIN_PASSWORD };
+    env, newSession, endSession, sessionCookie, actor, can, bookings, settingsFor, declinesThisMonth, mentorView, adminView, altChoicesFor, cleanLink, mailCtx, compose, MAIL_LABEL, MAIL_CAP, MAIL_LIVE, waitUntil, seedOnce, SHOW_OTP, ADMIN_EMAIL, ADMIN_PASSWORD };
 
   async function route(method, path, body, ip, cookies) {
     body = body || {};
@@ -81,7 +82,7 @@ export function createCore(opts) {
       console.error('Health check failed:', e);
       return { status: 503, data: DOWN };
     } finally { clearTimeout(timer); }
-    return ok({ ok: true, db: true, ai: !!ai, calls: 'zoom', mail: 'outbox', demo: DEMO });
+    return ok({ ok: true, db: true, ai: !!ai, calls: 'zoom', mail: MAIL_LIVE ? 'brevo' : 'outbox', demo: DEMO });
   }
 
   return {

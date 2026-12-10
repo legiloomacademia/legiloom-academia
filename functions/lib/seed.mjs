@@ -1,4 +1,5 @@
 // The sample data for the demo and staging sites, and the code that loads it.
+import { MASK } from './mail.mjs';
 import { DEFAULT_SETTINGS, HOURS, BLOCKING, demoMode, TERMS_VERSION, PRIVACY_VERSION } from '../../public/config.mjs';
 import { IST, DAY, istParts, dateKey, slotKey, slotMs, slotLabel, monthStart, weekKey } from '../../public/time.mjs';
 import { rnd, digits, maskContact } from './util.mjs';
@@ -187,7 +188,7 @@ export function createSeed({ store, now, env, fileRows, compose, grantAccess }) 
   function seedMails(t, S, rows) {
     const out = []; const ms = {}; MENTORS.forEach(m => { ms[m.id] = m; });
     const sets = Object.assign({}, DEFAULT_SETTINGS);
-    const ctx = b => ({ b, m: ms[b.mentorId], wa: sets.waGroup, when: slotLabel(b.slot) + ' IST', dur: (b.duration || 20) + '-minute', fee: b.amount ? '₹' + b.amount : 'Free' });
+    const ctx = b => ({ b, m: ms[b.mentorId], wa: sets.waGroup, when: slotLabel(b.slot) + ' IST', dur: (b.duration || 20) + '-minute', fee: b.amount ? '₹' + b.amount : 'Free', token: MASK });
     const add = (kind, b, toStudent, at, status, cond) => {
       const c = ctx(b); const m = compose(kind, c);
       const to = toStudent ? { email: b.email, name: b.student, role: 'student' } : { email: ms[b.mentorId].email, name: ms[b.mentorId].name, role: 'mentor' };

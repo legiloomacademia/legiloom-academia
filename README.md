@@ -7,7 +7,7 @@ A working demo of the student–mentor booking platform. Everything runs on free
 - **Student site**: career paths (Research & Publication first and free, Judiciary, Litigation, CS, CLAT, Moot Court, ADR, Internships, "Something else"), a detailed AI guide (Gemini), mentor booking with 10-minute and 20-minute sessions priced per mentor (no platform fee) and full form validation, free research sessions with paper upload, a **plagiarism & AI-content check** (upload, consent, simulated Razorpay payment, 48-hour result, tracking and report download), private **live chat** (new messages appear within ~3 seconds, phone/email masking) and a **Zoom link** the mentor adds to each booking, so phone numbers are never shared, session feedback, a WhatsApp help group link, an About section, Terms and Privacy pages, and real student reviews.
 - **Mentor portal** (`/#/mentor`): login with a one-time code sent by email, accept or offer other slots, decline warnings (1, 2, final, then auto-pause), live chat with unread badges, a Zoom link box with privacy tips, paper download and review, "mark session held", weekly availability, and a Team console when the admin grants extra access.
 - **Admin console** (`/#/admin`): owner login (email + password, works on several devices at once) and team login (one-time code by email). Role-based tabs: Bookings (with session verification for payouts), Transactions, Research desk, Feedback, Payouts (weekly, the fees of verified sessions), Requests, Alerts, Emails (every email sent or scheduled), and owner-only Mentors (register, fees, pause, restore, extra access), Team & access (grant/revoke per section) and Settings (fees per mentor, research fees, WhatsApp help group, decline rules).
-- **Emails**: students get "payment received" (mentor replies within 12 hours), the meeting link when the mentor adds it, and a reminder 2 hours before. Mentors get "new request", up to 2 reply reminders while a request waits, "booking confirmed" and "session today". Reminders that are no longer needed are cancelled, and reminders stop first when the daily email limit (`MAIL_DAILY_CAP`, default 280) is close.
+- **Emails**: students get "payment received" (mentor replies within 12 hours), the meeting link when the mentor adds it, and a reminder 2 hours before. Mentors get "new request", up to 2 reply reminders while a request waits, "booking confirmed" and "session today". Reminders that are no longer needed are cancelled, and reminders stop first when the daily email limit is close (see "Email limits" below).
 
 All data lives in one Cloudflare D1 database, so every phone and laptop sees the same bookings.
 
@@ -17,7 +17,7 @@ All data lives in one Cloudflare D1 database, so every phone and laptop sees the
 |---|---|---|
 | Session payment (mentor fee) | Simulated (tick "Fail payment" in the bottom bar to show a failure) | Razorpay checkout + webhook |
 | Mentor and team login code | Shown on screen and recorded in the admin's Emails tab | Sent by email only |
-| Email notifications | Recorded in the admin's Emails tab, not delivered | Delivered through an email provider (for example Brevo or Resend, free tier) |
+| Email notifications | Recorded in the admin's Emails tab, not delivered | Delivered through Brevo (see "Real email" below) |
 | About us team cards | Placeholders | Real names, roles, descriptions and photos |
 | Terms and Privacy pages | Placeholder outline | Final text from Legiloom Academia |
 | Admin login | Email + password | Email one-time code (see below) |
@@ -37,6 +37,43 @@ The owner sets this up once, before the first staging deploy. Never share or com
 - The production branch of `legiloom-staging` is `main`.
 
 After a deploy, open `/api/health` on the staging address. Expected: `ok`, `db` and `demo` are all `true`. `db: false` means the database did not answer, or the `DB` binding was not used (the production branch is not `main`); the Cloudflare log says which.
+
+## Real email (Brevo)
+
+The site sends real email only when `DEMO_MODE` is off and the first, third and fourth variables below are set. Otherwise emails are only recorded in the admin's Emails tab and, outside demo mode, mentor and team logins answer 503 instead of saying a code was sent. Set them on the Pages project's Production environment, then redeploy.
+
+| Variable | Value |
+|---|---|
+| `BREVO_API_KEY` | A secret: the owner sets it with `wrangler`. A v3 API key, not the SMTP key. Never commit or share it |
+| `MAIL_FROM_NAME` | `Legiloom Academia` |
+| `MAIL_FROM_EMAIL` | `academia@legiloom.org` |
+| `MAIL_REPLY_TO` | `support.legiloomacademia@gmail.com` |
+
+In the Brevo account:
+
+- Authenticate the domain `legiloom.org` (DNS records) and add the sender address. Brevo refuses unverified senders.
+- Settings, Security, Authorized IPs: keep blocking of unknown IP addresses **off** for API keys. Brevo can turn it on by itself after 30 days, and Cloudflare has no fixed address, so sending would then stop.
+- Brevo's own logs can show the text of delivered emails, login codes and student links included. Give few people access to the account.
+
+Student links: only the first email (booking or paper received) and the email sent by "Replace student link" contain the link, because the site stores only a hash of it. Other emails point to the first one. The Emails tab shows the link masked.
+
+Check: `/api/health` shows `"mail": "brevo"` when sending is on and `"outbox"` when it is not. It checks the settings, not the key, so also request a login code. An email that Brevo did not accept shows as **Failed** in the Emails tab with a short reason (`email provider answered 401` usually means a wrong key or a blocked IP address). Failed emails count toward the daily limit (`MAIL_DAILY_CAP`, default 280) and are not retried.
+
+### Email limits
+
+These keep anonymous visitors from using up the daily email limit. Days end at midnight in India. A network is one IPv4 address, or one IPv6 /64.
+
+| Limit | Number |
+|---|---|
+| All email in a day | 280 (`MAIL_DAILY_CAP`) |
+| Kept for login codes | the last 60 (a quarter when the limit is under 240). Other email stops at 220, reminders at 198 |
+| Login codes for one account | 1 a minute, 20 a day |
+| Login codes for one account from one network | 5 an hour, 8 a day |
+| Login-code requests from one network | 20 in 15 minutes (`OTP_IP_LIMIT`), 30 a day |
+| Free bookings from one network | 10 a day |
+| Research requests from one network | 10 a day |
+
+Over an account limit no new code is sent, but the reply is the same as always, so it does not show which accounts exist. If a mentor or team member says no code arrives, the Emails tab shows how many were sent to them that day. The login-code limits apply only when real email is on, except the 20 in 15 minutes; demo mode allows 5 codes per account in 15 minutes.
 
 ## Logins in the demo
 

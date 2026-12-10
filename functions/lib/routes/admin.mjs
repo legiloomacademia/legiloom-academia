@@ -92,14 +92,17 @@ export async function handle(ctx, req) {
         return ok({ file: { name: f.name, mime: f.mime, data: f.data } });
       }
 
-      // A new access link for a student who lost theirs. The old token stops working; the new one is sent once and never logged.
+      // A new access link for a student who lost theirs. The old token stops working; the new one goes to the admin and to the student's email, and is never logged or stored.
       if ((p1 === 'bookings' || p1 === 'research') && p2 && p3 === 'access-link' && method === 'POST') {
         if (!can(a, p1)) return deny();
         const tbl = p1 === 'bookings' ? 'booking' : 'research';
         const d = await store.get(tbl, p2); if (!d || d.reserved) return err(404, p1 === 'bookings' ? 'Booking not found' : 'Submission not found');
         const accessToken = await reissueAccess(tbl, d.id);
         await audit(a.name, d.id + ' access link replaced');
-        return ok({ id: d.id, accessToken });
+        const secret = { token: accessToken };
+        const mail = p1 === 'bookings' ? await sendMail('student_newlink', { email: d.email, name: d.student, role: 'student' }, await mailCtx(d.id), { secret })
+          : await sendMail('research_newlink', { email: d.email, name: d.name, role: 'student' }, { r: d, wa: sets.waGroup }, { secret });
+        return ok({ id: d.id, accessToken, mail });   // mail: 'sent', 'failed' or 'skipped'
       }
 
       // ----- bookings & payments -----

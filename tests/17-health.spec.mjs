@@ -1,7 +1,7 @@
 // Health check: it asks the database, and answers before table setup, sample data and email.
 import { test, expect } from '@playwright/test';
 import { onRequest } from '../functions/api/[[path]].js';
-import { onlyDesktop } from './helpers.mjs';
+import { onlyDesktop, MAIL_ENV } from './helpers.mjs';
 
 onlyDesktop(test);
 
@@ -46,6 +46,20 @@ for (const env of [{}, { DEMO_MODE: 'true' }]) {
     expect(r.logs).toHaveLength(1);
     expect(r.logs[0]).toContain('D1_ERROR: secret detail');
     expect(r.args[0], 'the error itself, so the stack and cause reach the log').toContain(boom);
+  });
+}
+
+for (const [name, env, mail] of [
+  ['real sending configured', MAIL_ENV, 'brevo'],
+  ['demo mode wins over the mail settings', { ...MAIL_ENV, DEMO_MODE: 'true' }, 'outbox'],
+  ['no API key', { ...MAIL_ENV, BREVO_API_KEY: '' }, 'outbox'],
+  ['no sender address', { ...MAIL_ENV, MAIL_FROM_EMAIL: '' }, 'outbox'],
+  ['no reply-to address', { ...MAIL_ENV, MAIL_REPLY_TO: '' }, 'outbox'],
+]) {
+  test(`mail is "${mail}": ${name}`, async () => {
+    const r = await call({ ...env, DB: fakeDb().db });
+    expect(r.body.mail).toBe(mail);
+    expect(JSON.stringify(r.body)).not.toContain(MAIL_ENV.BREVO_API_KEY);
   });
 }
 

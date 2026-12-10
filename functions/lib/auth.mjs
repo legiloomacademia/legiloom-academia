@@ -1,5 +1,6 @@
 // Sessions, who is calling, what they may do, the audit log, rate limits, login codes and the bot challenge.
 import { PERM_IDS } from '../../public/config.mjs';
+import { DAY, IST } from '../../public/time.mjs';
 import { rnd, digits, clean } from './util.mjs';
 
 const enc = new TextEncoder();
@@ -18,13 +19,9 @@ export function createAuth({ store, now, pepper }) {
   }
   // Reads the count limit() keeps, without adding to it: true once max calls were counted in this window.
   async function overLimit(key, max, windowMs) { const r = await store.get('rate', key + ':' + Math.floor(now() / windowMs)); return !!r && r.n >= max; }
-  // Like limit(), but parallel calls cannot share a count: each call must win one of max insert-only rows.
+  // Like limit(), but parallel calls cannot share a count. A day ends at midnight in India, as the daily email quota does.
   // shortcut: rate, otptry and otpused rows are never deleted; clean them up with the rate table (Task 17 audit #6).
-  async function take(key, max, windowMs) {
-    const w = key + ':' + Math.floor(now() / windowMs);
-    for (let n = 1; n <= max; n++) if (await store.add('rate', w + ':' + n, { at: now() })) return true;
-    return false;
-  }
+  const take = (key, max, windowMs) => store.bump('rate', key + ':' + Math.floor((now() + IST) / windowMs), max);
   const hmacKey = () => crypto.subtle.importKey('raw', enc.encode(pepper), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
   const codeMsg = (okey, nonce, code) => enc.encode(okey + ':' + nonce + ':' + code);
   // The stored row holds only an HMAC of the code; the code itself exists only in the email (and the demo reply).
@@ -33,6 +30,14 @@ export function createAuth({ store, now, pepper }) {
     const hash = hex(await crypto.subtle.sign('HMAC', await hmacKey(), codeMsg(okey, nonce, code)));
     await store.put('otp', okey, { nonce, hash, exp: now() + 600000 });
     return code;
+  }
+  // Whether a login code may be emailed now. Callers answer a refusal exactly like a sent code and ask for unknown accounts too.
+  // Each network has its own share of an account's 20 a day, so one attacker cannot lock the owner out; a code from the last minute still works.
+  // shortcut: parallel requests can all pass the one-minute check; the hourly limit still holds.
+  async function mayEmailCode(okey, net) {
+    const o = await store.get('otp', okey);
+    if (o && o.exp - now() > 540000) return false;   // a code lives 10 minutes
+    return (await take('otp-hour:' + okey + ':' + net, 5, 3600000)) && (await take('otp-day:' + okey + ':' + net, 8, DAY)) && take('otp-all:' + okey, 20, DAY);
   }
   async function checkCode(okey, code) {
     const o = await store.get('otp', okey);
@@ -113,5 +118,5 @@ export function createAuth({ store, now, pepper }) {
     if (String(body.chalAns || '').trim() !== String(c.a)) return 'The verification answer is wrong. Please try the new question.';
     return null;
   }
-  return { limit, overLimit, take, issueCode, checkCode, newAccessToken, checkAccessToken, openWithToken, reissueAccess, grantAccess, newSession, endSession, actor, can, audit, checkChallenge };
+  return { limit, overLimit, take, issueCode, mayEmailCode, checkCode, newAccessToken, checkAccessToken, openWithToken, reissueAccess, grantAccess, newSession, endSession, actor, can, audit, checkChallenge };
 }

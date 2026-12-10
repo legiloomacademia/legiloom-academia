@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 import { createHmac } from 'node:crypto';
 import { createCore } from '../functions/lib/core.mjs';
 import { createAuth } from '../functions/lib/auth.mjs';
-import { onlyDesktop, api, resetData, mentorLoginUI } from './helpers.mjs';
+import { onlyDesktop, api, resetData, mentorLoginUI, MAIL_ENV } from './helpers.mjs';
 import { memoryStore } from './memory-store.mjs';
 
 onlyDesktop(test);
@@ -79,7 +79,7 @@ test('without SESSION_PEPPER outside demo mode, mentor and team logins answer 50
 });
 
 test('the 21st code request from one IP in 15 minutes is refused, whatever the emails', async () => {
-  const { call } = mk({ SESSION_PEPPER: PEPPER });
+  const { call } = mk({ SESSION_PEPPER: PEPPER, ...MAIL_ENV });   // unknown emails, so nothing is sent
   for (let i = 1; i <= 20; i++) expect((await call('POST', '/api/mentor/otp', { email: `person${i}@example.com` })).status).toBe(200);
   expect((await call('POST', '/api/mentor/otp', { email: 'person21@example.com' })).status).toBe(429);
   expect((await call('POST', '/api/mentor/otp', { email: 'person21@example.com' }, '2.2.2.2')).status).toBe(200);

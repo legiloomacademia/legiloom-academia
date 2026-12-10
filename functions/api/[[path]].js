@@ -1,7 +1,9 @@
 // Cloudflare Pages Function: every /api/* request lands here.
 // Needs a D1 binding named DB. Optional secrets: GEMINI_API_KEY, GEMINI_MODEL,
 // ADMIN_EMAIL, ADMIN_PASSWORD, DEMO_SHOW_OTP ("false" hides demo codes), SITE_URL, MAIL_DAILY_CAP,
-// OTP_IP_LIMIT (login-code requests per IP per 15 minutes, default 20).
+// OTP_IP_LIMIT (login-code requests per network per 15 minutes, default 20).
+// Real email (ignored in demo mode): BREVO_API_KEY (a secret), MAIL_FROM_EMAIL and MAIL_REPLY_TO, plus MAIL_FROM_NAME for the sender's name.
+// Without those three, emails are only recorded and, outside demo mode, login codes answer 503.
 // Required outside demo mode: SESSION_PEPPER (a secret; login codes are hashed with it). Without it, mentor and team logins answer 503.
 import { d1Store } from '../lib/store.mjs';
 import { createCore, DOWN, isHealth } from '../lib/core.mjs';
@@ -9,7 +11,7 @@ import { geminiClient } from '../lib/ai.mjs';
 
 const HEADERS = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
 
-export async function onRequest({ request, env }) {
+export async function onRequest({ request, env, waitUntil }) {
   const url = new URL(request.url);
   if (!env.DB) {
     console.error('Database not connected: add a D1 binding named DB in Cloudflare Pages settings.');
@@ -22,7 +24,7 @@ export async function onRequest({ request, env }) {
   }
   const store = d1Store(env.DB);
   if (!isHealth(url.pathname)) await store.init();
-  const core = createCore({ store, env: { ...env, SITE_URL: env.SITE_URL || url.origin }, ai: geminiClient(env.GEMINI_API_KEY, env.GEMINI_MODEL) });
+  const core = createCore({ store, env: { ...env, SITE_URL: env.SITE_URL || url.origin }, waitUntil, ai: geminiClient(env.GEMINI_API_KEY, env.GEMINI_MODEL) });
   let body = {};
   if (request.method === 'GET') url.searchParams.forEach((v, k) => { body[k] = v; });
   else { try { body = await request.json(); } catch (e) { body = {}; } }
