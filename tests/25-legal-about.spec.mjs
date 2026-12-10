@@ -48,6 +48,7 @@ test('Terms of Service and Privacy Policy show the client text', async ({ page }
   check('privacy 14: the new address and the grievance contact', p14.includes('Address: ' + ADDRESS) && p14.includes('Privacy/Grievance contact: ' + GRIEVANCE) && !p14.includes('Prem Nagar'), p14);
   check('privacy: no placeholder is left', !pb.includes('['), pb.match(/\[[^\]]*\]/g));
   check('privacy: no recording wording or 90-day line', !RECORDING_WORDS.test(pb) && !/90 days/.test(pb), pb.match(RECORDING_WORDS));
+  check('privacy 10: recording of personal data stays as the client wrote it', pb.includes("the collection, use and recording of a minor's personal information."));
   check('privacy: dated from the version constant', pb.includes('Last updated 10 December 2026'));
   check('privacy: placeholder note is gone', (await page.locator('[data-t="legal-note"]').count()) === 0);
   const six = await page.locator('#legal h2', { hasText: '6. Sharing of Information' }).evaluate(h => { let e = h.nextElementSibling; while (e && e.tagName !== 'UL') e = e.nextElementSibling; return [...e.querySelectorAll('li')].map(l => l.textContent.trim()); }, null, { timeout: 3000 }).catch(() => []);
