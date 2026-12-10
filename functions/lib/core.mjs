@@ -5,7 +5,7 @@ import { DAY, DOW, MON, istParts, pad, dateKey, slotKey, slotMs, hourLabel, slot
 import { rnd, digits, clean, num, maskContact, maskAcc } from './util.mjs';
 import { createFiles } from './files.mjs';
 import { createSeed, defaultAvail } from './seed.mjs';
-import { createAuth, sessionCookie } from './auth.mjs';
+import { createAuth, sessionCookie, sameSecret } from './auth.mjs';
 import { createMail } from './mail.mjs';
 import { createSlots } from './slots.mjs';
 import { createBookings, mentorFees } from './bookings.mjs';
@@ -85,10 +85,20 @@ export function createCore(opts) {
     return ok({ ok: true, db: true, ai: !!ai, calls: 'zoom', mail: MAIL_LIVE ? 'brevo' : 'outbox', demo: DEMO });
   }
 
+  // The cron Worker's call. Without the secret it answers like any unknown address, before reading or writing anything.
+  async function cronMail(method, key) {
+    if (method !== 'POST' || !(await sameSecret(key, env.CRON_SECRET))) return err(404, 'Not found');
+    if (!MAIL_LIVE) return ok({ ran: false, why: DEMO ? 'demo mode is on' : 'real email is not set up' });
+    try { return ok({ ran: true, ...(await processMail(true)) }); }
+    catch (e) { console.error('Reminder run failed:', e); return err(500, 'The reminder run failed.'); }
+  }
+
   return {
-    async handle(method, path, body, ip, cookies) {
+    // cronKey: the x-cron-secret header, used only by the cron Worker's call.
+    async handle(method, path, body, ip, cookies, cronKey) {
       // Ahead of seeding and mail: both use the database, so either can throw or hang when it is down.
       if (isHealth(path)) return health();
+      if (path === '/api/cron/mail') return cronMail(method, cronKey);
       await ensureSeed();
       try { await processMail(); } catch (e) { /* never block a request on email */ }
       try { return await route(method, path, body, ip, cookies); }

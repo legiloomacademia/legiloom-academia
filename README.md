@@ -75,6 +75,57 @@ These keep anonymous visitors from using up the daily email limit. Days end at m
 
 Over an account limit no new code is sent, but the reply is the same as always, so it does not show which accounts exist. If a mentor or team member says no code arrives, the Emails tab shows how many were sent to them that day. The login-code limits apply only when real email is on, except the 20 in 15 minutes; demo mode allows 5 codes per account in 15 minutes.
 
+A reminder that meets its limit is not dropped. The Emails tab shows it as **On hold** with the reason, and the site tries it again on every run until the session starts or the day ends, then marks it **Skipped**. The day's count only goes up, so a held reminder goes out the same day only if `MAIL_DAILY_CAP` is raised (and the site redeployed).
+
+## Reminders on time (the cron Worker)
+
+Cloudflare Pages cannot run anything on a schedule. Without the Worker in `workers/cron`, reminders go out only when someone uses the site. The Worker calls `/api/cron/mail` on the site every 5 minutes, and the site sends what is due: the student reminder 1 hour before the session, and the mentor's "session today" email at 8 AM or 1 hour before, whichever is earlier. The Worker has no database access and no email key. No workflow deploys it; the owner does, by hand.
+
+It is for the site that sends real email. On a site in demo mode, such as staging, or without the Brevo settings, each call answers `"ran":false` and does nothing.
+
+| Where | Name | Type | Value |
+|---|---|---|---|
+| The Pages project, Production | `CRON_SECRET` | Secret | A long random value |
+| The Worker `legiloom-cron` | `CRON_SECRET` | Secret | The same value |
+| The Worker `legiloom-cron` | `SITE_URL` | Text | The site's address, starting with `https://` |
+
+Cron expression: `*/5 * * * *` (every 5 minutes; Cloudflare uses UTC, which makes no difference here).
+
+### Set it up in the Cloudflare dashboard
+
+Button names can differ slightly. Merge and deploy the site first, so `/api/cron/mail` exists.
+
+1. On your own computer, make the secret with `openssl rand -hex 32`. Never put it in code, chat or a ticket.
+2. **Workers & Pages**, the Pages project, **Settings**, **Variables and Secrets**, Production: add `CRON_SECRET` as a **Secret**. Redeploy the site, or it does not take effect.
+3. **Workers & Pages**, **Create application**, create a new Worker from the basic "Hello World" start, name it `legiloom-cron` and deploy it.
+4. **Edit code**: replace everything with the contents of `workers/cron/index.mjs` and deploy.
+5. The Worker's **Settings**, **Variables and Secrets**: add `SITE_URL` (Text) and `CRON_SECRET` (Secret), then deploy.
+6. The Worker's **Settings**, **Domains & Routes**: turn off the `workers.dev` address and preview URLs. The Worker needs no public address.
+7. The Worker's **Settings**, **Observability**: turn on Workers Logs.
+8. The Worker's **Settings**, **Triggers**, **Cron Triggers**: add `*/5 * * * *`. It can take 15 minutes to start.
+
+`workers/cron/wrangler.toml` holds the same settings for anyone who deploys with Wrangler instead. Use one way or the other: a Wrangler deploy replaces the cron triggers set in the dashboard.
+
+### Check that it ran
+
+The Worker's **Settings**, **Trigger Events**, **View events** lists the last 100 runs (a new Worker's first runs can take 30 minutes to show). Its **Logs** show one line for each run:
+
+| What you see | Meaning |
+|---|---|
+| `Reminder run: {"ran":true,"sent":1,"failed":0,"waiting":0,"skipped":0,"cancelled":0}` | It works. All zeros means nothing was due |
+| `Reminder run: {"ran":false,"why":"demo mode is on"}` or `"real email is not set up"` | The site was reached but does not send real email |
+| `The site answered 404` | The two `CRON_SECRET` values differ, the site was not redeployed after step 2, or `SITE_URL` is wrong |
+| `The site answered 500` | The site's database failed. The next run tries again |
+| `Set SITE_URL (starting with https://) and CRON_SECRET on this Worker` | Step 5 is missing |
+
+Then check the Emails tab: a reminder changes from **Scheduled** to **Sent**, within about 5 minutes of its time. **Failed** with "sending was interrupted" means a run stopped halfway. The email may have arrived, so it is not sent again.
+
+On the Workers Free plan one run can handle about 6 due emails, because Cloudflare allows 50 database calls a request. Use Workers Paid before launch.
+
+### Turn it off
+
+Delete the Cron Trigger (the Worker's **Settings**, **Triggers**; it can take 15 minutes), or remove `CRON_SECRET` from the Pages project and redeploy, which refuses every call. Reminders then go out only when someone uses the site, as before. To stop all real email, login codes included, remove `BREVO_API_KEY` from the Pages project and redeploy.
+
 ## Logins in the demo
 
 - **Admin:** `/#/admin`, using `ADMIN_EMAIL` and `ADMIN_PASSWORD`. If you set no password, the demo uses `admin@demo.in` / `Demo@2026` and shows that hint on the login page.
@@ -125,6 +176,7 @@ Playwright starts a local server by itself (`wrangler pages dev` with a local da
 | `16-workflows` | The only deploy in GitHub Actions goes to staging, from a push to `main`, after the tests; the Cloudflare secrets reach the deploy step only |
 | `17-health` | `/api/health` asks the database and answers before anything else uses it; a failed, slow or missing database gives 503, and the cause goes to the server log only |
 | `18-error-pages` | The not-found, "Something went wrong" and offline pages: which failed requests open one and which stay inline, "Try again" and "Go to the home page", and typed fields surviving, desktop and phone |
+| `31-cron` | The scheduled reminder run: who may start it, due and not due, the mentor's 8 AM email, no duplicates, the daily limit, and no sending in demo mode; the cron Worker and its settings |
 
 Useful options: `npm run test:desktop`, `npm run test:phone`, `npx playwright test tests/04-live-chat.spec.mjs`, `npx playwright test --ui`. A failed check is listed by name in the report, with a screenshot and a trace.
 
@@ -136,6 +188,7 @@ If your `.dev.vars` sets a different admin login, run with `ADMIN_EMAIL=... ADMI
 - `functions/lib/core.mjs`: builds the shared context and hands each request to a route file (the page imports its constants and form checks)
 - `functions/lib/routes/`: one file per area: `public`, `student`, `research`, `login`, `mentor`, `admin`. Each exports `handle(ctx, req)` and returns `null` for paths that are not its own
 - `functions/api/[[path]].js`: the Cloudflare Pages Function that serves `/api/*`, backed by D1
+- `workers/cron/`: the scheduled Worker that starts the due reminders, deployed by hand
 
 ## Free limits that matter
 
