@@ -126,3 +126,13 @@ export function watchErrors(page) {
 // Call at the top of a spec file to limit it to one project.
 export const onlyDesktop = (test) => test.skip(({ isMobile }) => isMobile, 'Runs once, in the desktop project');
 export const onlyPhone = (test) => test.skip(({ isMobile }) => !isMobile, 'Phone-only checks');
+
+/** Env that turns real email on. Made-up values: every test that uses it also stubs fetch. */
+export const MAIL_ENV = { BREVO_API_KEY: 'brevo-key-test-only', MAIL_FROM_NAME: 'Legiloom Academia', MAIL_FROM_EMAIL: 'from@example.com', MAIL_REPLY_TO: 'help@example.com' };
+
+/** Replaces fetch while fn(calls) runs. reply(call) returns the Response or throws; by default Brevo accepts. */
+export async function withMailApi(fn, reply = () => new Response('{"messageId":"<1@example.com>"}', { status: 201 })) {
+  const real = globalThis.fetch; const calls = [];
+  globalThis.fetch = async (url, init) => { const c = { url: String(url), init, body: JSON.parse(init.body) }; calls.push(c); return reply(c); };
+  try { return await fn(calls); } finally { globalThis.fetch = real; }
+}

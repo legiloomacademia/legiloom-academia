@@ -1,16 +1,17 @@
 // Every email: compose, send or schedule, quota and the due-reminder sweep.
-import { REPLY_HOURS } from '../../public/config.mjs';
+import { REPLY_HOURS, demoMode } from '../../public/config.mjs';
 import { IST, dateKey, istParts, slotMs, slotLabel, hourLabel } from '../../public/time.mjs';
 import { validEmail } from '../../public/validate.mjs';
 import { rnd } from './util.mjs';
 
 export function createMail({ store, now, env, settings, MAIL_TICK }) {
   // ----- email: every notification, confirmation and login code goes by email -----
-  // The demo records each email in an outbox the admin can read (nothing leaves the site). At launch a mail
-  // provider sends the same messages. Reminders are scheduled and checked when they fall due; if the booking
+  // Each email is recorded in an outbox the admin can read. With MAIL_LIVE, Brevo also delivers it; otherwise
+  // (demo mode, or a mail setting is missing) nothing leaves the site. Reminders are scheduled and checked when they fall due; if the booking
   // changed in the meantime (accepted, moved, cancelled) the reminder is dropped, so no stale mail goes out.
   const SITE = String(env.SITE_URL || '').replace(/\/+$/, '');
   const MAIL_CAP = Number(env.MAIL_DAILY_CAP) || 280;   // stay under a free provider's daily limit (e.g. 300/day)
+  const MAIL_LIVE = !demoMode(env) && !!(env.BREVO_API_KEY && env.MAIL_FROM_EMAIL && env.MAIL_REPLY_TO);
   const SIGN = '\n\nLegiloom Academia\nEvery aspiration deserves a direction';
   const first = n => String(n || '').trim().replace(/^(Adv\.?|CS|Dr\.?|Prof\.?)\s+/i, '').split(/\s+/)[0] || 'there';
   const timeOnly = key => hourLabel(+String(key).split('@')[1]);
@@ -22,8 +23,8 @@ export function createMail({ store, now, env, settings, MAIL_TICK }) {
   // Builds the subject and text of one email. `c` comes from mailCtx (bookings) or is passed directly.
   function compose(kind, c) {
     const b = c.b || {}, m = c.m || {}; const help = c.wa ? '\n\nQuestions or a payment problem? Join our WhatsApp help group: ' + c.wa : '';
-    // shortcut: the outbox only records mail, so the token is always masked here. When a mail provider sends the
-    // booking email (Phase 2), pass the token to the sender only and keep this masked copy in the outbox.
+    // shortcut: only the token's hash is stored, so the token is masked in the outbox and in the delivered email too.
+    // To deliver a working link, pass the token to sendMail in opts.secret, as login codes do.
     const link = id => SITE + '/#track?id=' + id + '&t=••••••';
     const track = '\n\nTrack your booking any time: ' + link(b.id);
     const T = {
@@ -52,13 +53,34 @@ export function createMail({ store, now, env, settings, MAIL_TICK }) {
     return { subject: t[0], body: t[1] + SIGN };
   }
   const MAIL_LABEL = { student_paid: 'Payment received', student_link: 'Meeting link', student_reminder: '1-hour reminder', student_newtimes: 'New times offered', student_refund: 'Refund', mentor_request: 'New request', mentor_pending: 'Reply reminder', mentor_confirmed: 'Booking confirmed', mentor_today: 'Session today', login_code: 'Login code', research_paid: 'Paper received', research_result: 'Report ready' };
+  // Hands one email to Brevo. Returns '' when it was accepted, else a short reason for the outbox.
+  // The reason never quotes Brevo's reply or the thrown error: either can repeat the key or the text.
+  async function deliver(to, { subject, body }) {
+    try {
+      const r = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST', signal: AbortSignal.timeout(8000),
+        headers: { 'content-type': 'application/json', 'api-key': env.BREVO_API_KEY },
+        body: JSON.stringify({ sender: { name: env.MAIL_FROM_NAME, email: env.MAIL_FROM_EMAIL }, replyTo: { email: env.MAIL_REPLY_TO }, to: [{ email: to }], subject, textContent: body })
+      });
+      return r.ok ? '' : 'email provider answered ' + r.status;
+    } catch (e) { return 'email provider could not be reached'; }
+  }
+  // Writes the text into the outbox record and, when live, delivers it. `secret` (a login code) goes only into the delivered copy.
+  async function sendNow(rec, ctx, secret) {
+    const c = compose(rec.kind, ctx); rec.subject = c.subject; rec.body = c.body; rec.status = 'sent';
+    const why = MAIL_LIVE ? await deliver(rec.to, secret ? compose(rec.kind, { ...ctx, ...secret }) : c) : '';
+    if (why) { rec.status = 'failed'; rec.why = why; }
+  }
   // Sends (records) an email now, or schedules it for `opts.at`. `opts.cond` = what the booking must still look like when it falls due.
+  // `opts.secret` = values for the delivered email that must never be stored; a scheduled email cannot carry any.
   async function sendMail(kind, to, ctx, opts) {
     opts = opts || {}; if (!to || !validEmail(to.email)) return;
     const t = now(); const due = opts.at && opts.at > t;
     const rec = { id: 'ML' + t + rnd(4), kind, to: to.email, toName: to.name, role: to.role, bookingId: (ctx && ctx.b && ctx.b.id) || (ctx && ctx.r && ctx.r.id) || '', created: t, at: due ? opts.at : t, status: due ? 'scheduled' : 'sent', cond: opts.cond || null };
-    if (!due) { if (!(await mailQuota(kind))) { rec.status = 'skipped'; rec.why = 'daily email limit reached'; } const c = compose(kind, ctx); rec.subject = c.subject; rec.body = c.body; }
-    else rec.subject = compose(kind, ctx).subject;
+    if (!due) {
+      if (await mailQuota(kind)) await sendNow(rec, ctx, opts.secret);
+      else { const c = compose(kind, ctx); rec.subject = c.subject; rec.body = c.body; rec.status = 'skipped'; rec.why = 'daily email limit reached'; }
+    } else rec.subject = compose(kind, ctx).subject;
     await store.put('mail', rec.id, rec);
   }
   // Counts today's emails; reminders give way first when close to the provider's daily limit.
@@ -95,6 +117,7 @@ export function createMail({ store, now, env, settings, MAIL_TICK }) {
     if (event === 'refund') await sendMail('student_refund', student, c);
   }
   // Sends scheduled emails that have fallen due (checked at most every 20 seconds per server instance).
+  // shortcut: runs inside a visitor's request, one email after another, so a slow provider slows that request; the cron Worker (Task 27C) takes it over.
   async function processMail() {
     const t = now(); if (t - MAIL_TICK.at < 20000) return; MAIL_TICK.at = t;
     const due = (await store.all('mail')).filter(x => x.status === 'scheduled' && x.at <= t);
@@ -103,11 +126,12 @@ export function createMail({ store, now, env, settings, MAIL_TICK }) {
       const k = x.cond || {}; const b = c && c.b;
       const still = b && (!k.status || b.status === k.status) && (!k.slot || b.slot === k.slot) && (!k.mentorId || b.mentorId === k.mentorId);
       if (!still) { x.status = 'cancelled'; x.why = 'booking changed before it was due'; }
+      else if (!(await store.add('mailsend', x.id, { at: t }))) continue;   // another server instance is sending it
       else if (!(await mailQuota(x.kind))) { x.status = 'skipped'; x.why = 'daily email limit reached'; }
-      else { const m = compose(x.kind, c); x.subject = m.subject; x.body = m.body; x.status = 'sent'; x.at = t; }
+      else { x.at = t; await sendNow(x, c); }
       await store.put('mail', x.id, x);
     }
   }
 
-  return { mailCtx, compose, sendMail, bookingMails, processMail, MAIL_CAP, MAIL_LABEL };
+  return { mailCtx, compose, sendMail, bookingMails, processMail, MAIL_CAP, MAIL_LABEL, MAIL_LIVE };
 }

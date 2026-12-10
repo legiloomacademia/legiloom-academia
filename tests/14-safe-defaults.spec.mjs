@@ -2,7 +2,7 @@
 import { test, expect } from '@playwright/test';
 import { createCore, HOURS, DEGREES, SEMS, LANGS, PTYPES } from '../functions/lib/core.mjs';
 import { createAuth } from '../functions/lib/auth.mjs';
-import { onlyDesktop, BASE, api, resetData, firstOpenSlot, student as apiStudent, sessKey, cookieToken } from './helpers.mjs';
+import { onlyDesktop, BASE, api, resetData, firstOpenSlot, student as apiStudent, sessKey, cookieToken, MAIL_ENV, withMailApi } from './helpers.mjs';
 import { memoryStore } from './memory-store.mjs';
 
 onlyDesktop(test);
@@ -47,8 +47,8 @@ test('without demo mode the admin hint and demo accounts show nothing', async ()
   expect((await call('GET', '/api/team/demo-accounts')).data).toEqual({ show: false, accounts: [] });
 });
 test('without demo mode a mentor code is never returned', async () => {
-  const { store, call } = mk({ SESSION_PEPPER: 'test-only' }); await store.put('mentor', 'm1', asha);
-  const r = await call('POST', '/api/mentor/otp', { email: 'asha@example.com' });
+  const { store, call } = mk({ SESSION_PEPPER: 'test-only', ...MAIL_ENV }); await store.put('mentor', 'm1', asha);
+  const r = await withMailApi(() => call('POST', '/api/mentor/otp', { email: 'asha@example.com' }));
   expect(r.status).toBe(200); expect(r.data.demoCode).toBeUndefined();
 });
 test('without demo mode the owner logs in with ADMIN_EMAIL and ADMIN_PASSWORD only', async () => {
@@ -76,7 +76,7 @@ test('health reports whether demo mode is on', async () => {
 
 for (const v of [undefined, '', 'false', 'TRUE', 'True', '1', 'yes', 'on', ' true', 'true ', 'production']) {
   test(`production refuses demo behaviour: DEMO_MODE=${JSON.stringify(v)}`, async () => {
-    const env = { DEMO_MODE: v, DEMO_SHOW_OTP: 'true', ADMIN_EMAIL: 'owner@example.com', ADMIN_PASSWORD: 'test-only', SESSION_PEPPER: 'test-only' };
+    const env = { DEMO_MODE: v, DEMO_SHOW_OTP: 'true', ADMIN_EMAIL: 'owner@example.com', ADMIN_PASSWORD: 'test-only', SESSION_PEPPER: 'test-only', ...MAIL_ENV };
     const store = memoryStore(); const core = createCore({ store, env });
     const call = (m, path, body, t = '') => core.handle(m, path, body || {}, '1.1.1.1', { admin: t, mentor: t });
     expect((await call('GET', '/api/mentors')).data.mentors).toEqual([]);          // no sample data
@@ -85,7 +85,7 @@ for (const v of [undefined, '', 'false', 'TRUE', 'True', '1', 'yes', 'on', ' tru
     const t = cookieToken(await call('POST', '/api/admin/login', { email: env.ADMIN_EMAIL, password: env.ADMIN_PASSWORD }));
     expect((await call('POST', '/api/admin/reset', {}, t)).status).toBe(403);       // no reset, even for the owner
     expect(store.count('mentor')).toBe(1);
-    const otp = await call('POST', '/api/mentor/otp', { email: 'asha@example.com' });
+    const otp = await withMailApi(() => call('POST', '/api/mentor/otp', { email: 'asha@example.com' }));
     expect(otp.status).toBe(200); expect(otp.data.demoCode).toBeUndefined();         // no visible code
     expect((await call('GET', '/api/admin/hint')).data).toEqual({ show: false });
     expect((await call('GET', '/api/mentor/demo-accounts')).data.accounts).toEqual([]);

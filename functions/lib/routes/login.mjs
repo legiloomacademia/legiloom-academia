@@ -3,7 +3,7 @@
 import { validEmail, normPhone, showPhone, txt } from '../../../public/validate.mjs';
 
 export async function handle(ctx, req) {
-  const { store, env, ok, err, badFields, limit, take, issueCode, checkCode, PEPPER, audit, sendMail, newSession, endSession, sessionCookie, actor, mentors, SHOW_OTP } = ctx;
+  const { store, env, ok, err, badFields, limit, take, issueCode, checkCode, PEPPER, audit, sendMail, newSession, endSession, sessionCookie, actor, mentors, SHOW_OTP, DEMO, MAIL_LIVE, waitUntil } = ctx;
   const { method, seg, body, ip, cookies } = req;
   const p0 = seg[0], p1 = seg[1], p2 = seg[2], p3 = seg[3];
     if (p0 === 'session' && !p1 && method === 'GET') {
@@ -28,12 +28,16 @@ export async function handle(ctx, req) {
       const who = email ? list.find(x => String(x.email || '').toLowerCase() === email) : list.find(x => x.phone === phone);
       const okey = who ? kind + ':' + who.id : kind + ':?' + (email || phone);
       if (p1 === 'otp' && method === 'POST') {
+        if (!DEMO && !MAIL_LIVE) return err(503, 'Login codes cannot be emailed yet, so no code was sent.');
         // shortcut: the per-IP limit still uses the racy limit() (Task 17 audit #2); the per-account quota is exact.
         if (!(await limit('otp-ip:' + ip, Number(env.OTP_IP_LIMIT) || 20, 900000)) || !(await take('otp:' + okey, 5, 900000))) return err(429, 'Too many codes requested. Wait 15 minutes.');
         const code = await issueCode(okey);
         const live = who && who.active !== false;
-        // the outbox keeps the email without the code itself
-        if (live) await sendMail('login_code', { email: who.email, name: who.name, role: kind }, { name: who.name });
+        // Only the delivered email carries the code; the outbox keeps it masked. A live send runs after the reply, so its delay or failure does not show that the account exists.
+        if (live) {
+          const sent = sendMail('login_code', { email: who.email, name: who.name, role: kind }, { name: who.name }, { secret: { code } });
+          if (MAIL_LIVE && waitUntil) waitUntil(sent); else await sent;
+        }
         return ok({ sent: true, message: email ? "If this email is registered, we've sent a code." : "If this phone number is registered, we've sent a code.", demoCode: SHOW_OTP && live ? code : undefined });
       }
       if (p1 === 'login' && method === 'POST') {

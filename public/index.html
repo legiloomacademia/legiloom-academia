@@ -1452,15 +1452,15 @@ body.noscroll{overflow:hidden}
 
     <!-- EMAILS -->
     <template v-if="aTab==='mail' && A.mail">
-      <div class="note">Every email the site sends: confirmations, meeting links, reminders and login codes. <b>Demo:</b> emails are kept here instead of being delivered; at launch they go to each person's inbox. Reminders that are no longer needed (for example the mentor already replied) are cancelled automatically, and login codes are never shown here.</div>
+      <div class="note">Every email the site sends: confirmations, meeting links, reminders and login codes. <template v-if="!mailOn"><b>Demo:</b> emails are kept here instead of being delivered; at launch they go to each person's inbox. </template>Reminders that are no longer needed (for example the mentor already replied) are cancelled automatically, and login codes are never shown here.</div>
       <div class="a-filters">
-        <button v-for="f in [['all','All'],['sent','Sent'],['scheduled','Scheduled'],['student','To students'],['mentor','To mentors'],['cancelled','Cancelled']]" type="button" :class="['pill', mailFilter===f[0]?'on':'']" @click="mailFilter=f[0]" :data-mf="f[0]">{{ f[1] }}</button>
+        <button v-for="f in [['all','All'],['sent','Sent'],['scheduled','Scheduled'],['student','To students'],['mentor','To mentors'],['failed','Failed'],['cancelled','Cancelled']]" type="button" :class="['pill', mailFilter===f[0]?'on':'']" @click="mailFilter=f[0]" :data-mf="f[0]">{{ f[1] }}</button>
         <input type="search" v-model="mailQ" placeholder="Search email, name or booking ID" aria-label="Search emails" style="flex:1 1 220px;min-width:0;font:400 14px 'Nunito',sans-serif;border:1.5px solid var(--line2);border-radius:999px;padding:9px 14px;min-height:40px;">
       </div>
       <div class="c-grid">
         <p v-if="!mailList.length" class="m-empty">No emails match.</p>
         <div v-for="x in mailList.slice(0,120)" :class="['m-card','click', x.status==='cancelled'||x.status==='skipped'?'dim':'']" @click="openMail(x)" :data-mail="x.kind">
-          <div class="m-row"><span class="tag" :class="x.status==='sent'?'t-ok':x.status==='scheduled'?'t-wait':'t-grey'">{{ x.status==='sent' ? 'Sent' : x.status==='scheduled' ? 'Scheduled' : x.status==='skipped' ? 'Skipped' : 'Cancelled' }} · {{ x.at }}</span><span class="tag" :class="x.role==='student'?'t-info':'t-purple'">{{ x.label }}</span></div>
+          <div class="m-row"><span class="tag" :class="x.status==='sent'?'t-ok':x.status==='scheduled'?'t-wait':x.status==='failed'?'t-fail':'t-grey'">{{ x.status==='sent' ? 'Sent' : x.status==='scheduled' ? 'Scheduled' : x.status==='skipped' ? 'Skipped' : x.status==='failed' ? 'Failed' : 'Cancelled' }} · {{ x.at }}</span><span class="tag" :class="x.role==='student'?'t-info':'t-purple'">{{ x.label }}</span></div>
           <button type="button" class="m-name m-open" style="font-size:15px;" :aria-label="'Open email: ' + x.subject">{{ x.subject }}</button>
           <div class="m-meta" style="font-size:13px;">To {{ x.toName }} &lt;{{ x.to }}&gt;<span v-if="x.bookingId"> · {{ x.bookingId }}</span><span v-if="x.why"><br>{{ x.why }}</span></div>
         </div>
@@ -1525,7 +1525,7 @@ body.noscroll{overflow:hidden}
         <!-- email preview -->
         <template v-if="modal.type==='mail' && mailCur">
           <div class="mailcard">
-            <div class="mh"><b>To:</b> {{ mailCur.toName }} &lt;{{ mailCur.to }}&gt;<br><b>From:</b> Legiloom Academia (the sending address is set up at launch)<br><b>Subject:</b> {{ mailCur.subject }}<br><b>{{ mailCur.status==='scheduled' ? 'Scheduled for' : mailCur.status==='sent' ? 'Sent' : 'Was due' }}:</b> {{ mailCur.at }}<span v-if="mailCur.why"> · {{ mailCur.why }}</span></div>
+            <div class="mh"><b>To:</b> {{ mailCur.toName }} &lt;{{ mailCur.to }}&gt;<br><b>From:</b> Legiloom Academia<template v-if="!mailOn"> (the sending address is set up at launch)</template><br><b>Subject:</b> {{ mailCur.subject }}<br><b>{{ mailCur.status==='scheduled' ? 'Scheduled for' : mailCur.status==='sent' ? 'Sent' : 'Was due' }}:</b> {{ mailCur.at }}<span v-if="mailCur.why"> · {{ mailCur.why }}</span></div>
             <pre>{{ mailCur.body || '(the text is written when it is sent)' }}</pre>
           </div>
           <span v-if="mailCur.status==='scheduled'" style="font-size:13px;color:var(--mut);">This is a preview. It goes out at the scheduled time only if the booking still needs it.</span>
@@ -1615,10 +1615,10 @@ async function detect() {
     try {
       const r = await fetch('/api/health', { signal: ctl.signal, cache: 'no-store' });
       const j = await r.json();
-      if (r.ok && j.ok && j.db) return { ok: true, ai: !!j.ai, demo: j.demo === true };
+      if (r.ok && j.ok && j.db) return { ok: true, ai: !!j.ai, demo: j.demo === true, mail: j.mail === 'brevo' };
     } catch (e) {} finally { clearTimeout(t); }
   }
-  return { ok: false, ai: false, demo: false };
+  return { ok: false, ai: false, demo: false, mail: false };
 }
 // Set by the app. Only calls marked { page: true } report here: screen loads and things a person pressed.
 let onProblem = () => {};
@@ -1676,7 +1676,7 @@ function blankRs() { return { adult: null, guardian: { name: '', email: '', agre
 const app = Vue.createApp({
   data() {
     return {
-      brand: BRAND, tagline: TAGLINE, helpline: HELPLINE, support: SUPPORT_EMAIL, PROBLEMS, problem: null, offline: false, down: false, checking: false, retryFailed: false, demo: false, aiOn: false, screen: 'main', toast: '', failPay: false, isMobile: false,
+      brand: BRAND, tagline: TAGLINE, helpline: HELPLINE, support: SUPPORT_EMAIL, PROBLEMS, problem: null, offline: false, down: false, checking: false, retryFailed: false, demo: false, aiOn: false, mailOn: false, screen: 'main', toast: '', failPay: false, isMobile: false,
       paths: PATHS, mentors: [], fees: { check: 149, remove: 499 }, showPaths: false, cat: 'research',
       degrees: DEGREES, sems: SEMS, langs: LANGS, ptypes: PTYPES, replyHours: REPLY_HOURS, waGroup: '', waLabel: 'Join our WhatsApp help group',
       dur: 0, fe: {}, feOn: false, rsFe: {}, othFe: {}, intFe: {}, rv: { count: 0, avg: 0, reviews: [] }, rvShow: 6, about: ABOUT, legal: LEGAL,
@@ -1783,7 +1783,7 @@ const app = Vue.createApp({
         if (!this.down) { this.down = true; this.$nextTick(() => this.$refs.downTitle.focus()); }
         return;
       }
-      this.down = false; this.demo = h.demo; this.aiOn = h.ai;
+      this.down = false; this.demo = h.demo; this.aiOn = h.ai; this.mailOn = h.mail;
       // Sessions live in HttpOnly cookies; the server says who is signed in. Older versions kept tokens in localStorage.
       ls.set('mb_atoken', ''); ls.set('mb_mtoken', ''); ls.set('mb_mname', '');
       try {

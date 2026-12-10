@@ -17,7 +17,7 @@ All data lives in one Cloudflare D1 database, so every phone and laptop sees the
 |---|---|---|
 | Session payment (mentor fee) | Simulated (tick "Fail payment" in the bottom bar to show a failure) | Razorpay checkout + webhook |
 | Mentor and team login code | Shown on screen and recorded in the admin's Emails tab | Sent by email only |
-| Email notifications | Recorded in the admin's Emails tab, not delivered | Delivered through an email provider (for example Brevo or Resend, free tier) |
+| Email notifications | Recorded in the admin's Emails tab, not delivered | Delivered through Brevo (see "Real email" below) |
 | About us team cards | Placeholders | Real names, roles, descriptions and photos |
 | Terms and Privacy pages | Placeholder outline | Final text from Legiloom Academia |
 | Admin login | Email + password | Email one-time code (see below) |
@@ -37,6 +37,25 @@ The owner sets this up once, before the first staging deploy. Never share or com
 - The production branch of `legiloom-staging` is `main`.
 
 After a deploy, open `/api/health` on the staging address. Expected: `ok`, `db` and `demo` are all `true`. `db: false` means the database did not answer, or the `DB` binding was not used (the production branch is not `main`); the Cloudflare log says which.
+
+## Real email (Brevo)
+
+The site sends real email only when `DEMO_MODE` is off and the first, third and fourth variables below are set. Otherwise emails are only recorded in the admin's Emails tab and, outside demo mode, mentor and team logins answer 503 instead of saying a code was sent. Set them on the Pages project's Production environment, then redeploy.
+
+| Variable | Value |
+|---|---|
+| `BREVO_API_KEY` | A secret: the owner sets it with `wrangler`. A v3 API key, not the SMTP key. Never commit or share it |
+| `MAIL_FROM_NAME` | `Legiloom Academia` |
+| `MAIL_FROM_EMAIL` | `academia@legiloom.org` |
+| `MAIL_REPLY_TO` | `support.legiloomacademia@gmail.com` |
+
+In the Brevo account:
+
+- Authenticate the domain `legiloom.org` (DNS records) and add the sender address. Brevo refuses unverified senders.
+- Settings, Security, Authorized IPs: keep blocking of unknown IP addresses **off** for API keys. Brevo can turn it on by itself after 30 days, and Cloudflare has no fixed address, so sending would then stop.
+- Brevo's own logs can show the text of delivered emails, login codes included. Give few people access to the account.
+
+Check: `/api/health` shows `"mail": "brevo"` when sending is on and `"outbox"` when it is not. It checks the settings, not the key, so also request a login code. An email that Brevo did not accept shows as **Failed** in the Emails tab with a short reason (`email provider answered 401` usually means a wrong key or a blocked IP address). Failed emails count toward the daily limit (`MAIL_DAILY_CAP`, default 280) and are not retried.
 
 ## Logins in the demo
 
