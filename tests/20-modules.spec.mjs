@@ -59,7 +59,7 @@ test('seed.mjs', async () => {
   const { fileRows } = createFiles({ store, now, env });
   const { grantAccess, checkAccessToken } = createAuth({ store, now, pepper: 'demo-pepper' });
   const { seed, ensureSeed } = createSeed({ store, now, env, fileRows, compose: () => ({ subject: 's', body: 'b' }), grantAccess });
-  expect(SEED_VERSION).toBe(12);
+  expect(SEED_VERSION).toBe(13);
   const off = memoryStore();
   await createSeed({ store: off, now, env: {}, fileRows, compose: () => ({}) }).ensureSeed();
   expect(await off.all('mentor')).toEqual([]);

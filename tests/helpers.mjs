@@ -112,6 +112,9 @@ export async function solveChallenge(page, selector) {
   await page.fill(selector, String(+m[1] + +m[2]));
 }
 
+/** Call-recording wording (Task 26B: the client dropped recording). Business "records" and "record-keeping" are fine. */
+export const RECORDING_WORDS = /\brecord(ing|ings|ed)?\b(?!-keeping)/i;
+
 /** Collects page errors and console errors (ignoring blocked web fonts and expected 400s). */
 export function watchErrors(page) {
   const errors = [];

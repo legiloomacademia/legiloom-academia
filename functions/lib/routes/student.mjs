@@ -30,7 +30,7 @@ export async function handle(ctx, req) {
       if (!fail && !(await holdSlot(m.id, body.slot, bid))) { await store.del('booking', bid); return err(409, TAKEN); }
       const b = { id: bid, mentorId: m.id, duration, amount, student: name, phone, email: clean(body.email, 120).toLowerCase(), college: clean(body.college, 120), degree: clean(body.degree, 40), sem: clean(body.sem, 20), lang: clean(body.lang, 20), doubt: clean(body.doubt, 600), challenge: clean(body.challenge, 600),
         slot: body.slot, pay: free ? 'free' : fail ? 'failed' : 'paid', status: fail ? 'none' : 'await', createdAt: now(), order: free ? '' : 'order_' + rnd(14), pid: free || fail ? '' : 'pay_' + rnd(14), utr: free ? '' : digits(12), alts: [], pin: digits(4), calls: [] };
-      Object.assign(b, consentOf(body, b.createdAt), { recording: { consent: body.recording === true, at: b.createdAt } });
+      Object.assign(b, consentOf(body, b.createdAt));
       const accessToken = await grantAccess(b);
       if (paper) b.paper = await saveFile(paper, { type: 'booking', id: bid });
       if (fail) await store.put('booking', b.id, b);

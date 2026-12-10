@@ -1,11 +1,10 @@
-// Task 26A: terms, under-18 guardian and call-recording consent at booking and on a research submission.
+// Task 26A: terms and under-18 guardian consent at booking and on a research submission. Task 26B: no recording consent.
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { createCore } from '../functions/lib/core.mjs';
 import { TERMS_VERSION, PRIVACY_VERSION } from '../public/config.mjs';
-import { DAY, dateKey, istParts, slotMs } from '../public/time.mjs';
 import { memoryStore } from './memory-store.mjs';
-import { cookieToken, student, paperBody, api, check, resetData, firstOpenSlot, mentorLoginUI, watchErrors } from './helpers.mjs';
+import { cookieToken, student, paperBody, check, resetData, mentorLoginUI, watchErrors, RECORDING_WORDS } from './helpers.mjs';
 
 const pdf = Buffer.from('%PDF-1.4\n% test paper content ' + 'x'.repeat(500)).toString('base64');
 const ADULT_MSG = 'Tell us whether you are 18 or older.';
@@ -112,18 +111,16 @@ test.describe('core', () => {
     expect(s.adult).toBe(true); expect(s).not.toHaveProperty('guardian');
   });
 
-  test('recording: omitted → false and no delete-by date; true → the call date plus 90 days', async () => {
+  test('a booking needs no recording consent, and none is stored or shown even if an old page sends it', async () => {
     const { store, call, mentor, book } = await mk();
-    const off = await book({ adult: true }), on = await book({ adult: true, recording: true });
-    expect(off.status).toBe(200); expect(on.status).toBe(200);
-    const so = await store.get('booking', off.data.booking.id), sn = await store.get('booking', on.data.booking.id);
-    expect(so.recording.consent).toBe(false); expect(typeof so.recording.at).toBe('number');
-    expect(sn.recording.consent).toBe(true); expect(typeof sn.recording.at).toBe('number');
-    const list = (await call('GET', '/api/mentor/me', {}, await mentor('m1'))).data.bookings;
-    const vo = list.find(b => b.id === so.id), vn = list.find(b => b.id === sn.id);
-    expect(vo.recording).toBe(false); expect(vo).not.toHaveProperty('recordingDeleteBy');
-    expect(vn.recording).toBe(true);
-    expect(vn.recordingDeleteBy).toBe(dateKey(istParts(slotMs(sn.slot) + 90 * DAY)));
+    for (const x of [{}, { recording: true }]) {
+      const r = await book({ adult: true, ...x });
+      expect(r.status).toBe(200);
+      expect(await store.get('booking', r.data.booking.id)).not.toHaveProperty('recording');
+      const v = (await call('GET', '/api/mentor/me', {}, await mentor('m1'))).data.bookings.find(b => b.id === r.data.booking.id);
+      expect(v, 'the mentor sees the booking').toBeTruthy();
+      expect(v).not.toHaveProperty('recording'); expect(v).not.toHaveProperty('recordingDeleteBy');
+    }
   });
 
   test('every stored booking and research submission has the consent versions and a time', async () => {
@@ -134,21 +131,16 @@ test.describe('core', () => {
       const c = (await store.get(t, id)).consent;
       expect(c.terms, t).toBe(TERMS_VERSION); expect(c.privacy, t).toBe(PRIVACY_VERSION); expect(typeof c.at, t).toBe('number');
     }
-    expect(await store.get('research', r.data.submission.id)).not.toHaveProperty('recording');
   });
 
-  test('sample data: bookings show both recording states and the sample confirmation mail agrees with its booking', async () => {
+  test('sample data: no booking holds a recording consent and no sample email mentions recording', async () => {
     const { store } = await mk();
-    const bookings = (await store.all('booking')).filter(b => !b.reserved);
-    expect(bookings.some(b => b.recording.consent), 'some sample booking allows recording').toBe(true);
-    expect(bookings.some(b => !b.recording.consent), 'some sample booking does not').toBe(true);
-    const mails = (await store.all('mail')).filter(m => m.kind === 'mentor_confirmed' && m.body);
-    expect(mails.length, 'a sent mentor_confirmed sample mail exists').toBeGreaterThan(0);
-    for (const m of mails) {
-      const b = bookings.find(x => x.id === m.bookingId);
-      expect(m.body.includes('the student allowed this call to be recorded'), m.bookingId).toBe(b.recording.consent);
-      expect(m.body.includes('do not record this call'), m.bookingId).toBe(!b.recording.consent);
-    }
+    const bookings = await store.all('booking');
+    expect(bookings.length).toBeGreaterThan(0);
+    expect(bookings.filter(b => 'recording' in b).map(b => b.id)).toEqual([]);
+    const mails = (await store.all('mail')).filter(m => m.body);
+    expect(mails.some(m => m.kind === 'mentor_confirmed'), 'a sent mentor_confirmed sample mail exists').toBe(true);
+    expect(mails.filter(m => RECORDING_WORDS.test(m.subject + m.body)).map(m => m.kind)).toEqual([]);
   });
 
   test('the student lookup never carries the guardian', async () => {
@@ -158,13 +150,6 @@ test.describe('core', () => {
     expect(l.status).toBe(200);
     expect(l.data.booking).not.toHaveProperty('guardian');
     expect(JSON.stringify(l.data)).not.toContain('sunita');
-  });
-
-  test('recording sent as the string "true" is not consent', async () => {
-    const { store, book } = await mk();
-    const r = await book({ adult: true, recording: 'true' });
-    expect(r.status).toBe(200);
-    expect((await store.get('booking', r.data.booking.id)).recording.consent).toBe(false);
   });
 
   test('agree missing is still refused', async () => {
@@ -197,16 +182,12 @@ test.describe('core', () => {
 
 // Page: the booking form and the mentor portal, in both projects.
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
-const RECORDING = 'Optional: I agree that this call may be recorded for quality assurance, record-keeping and dispute resolution. The recording is kept for 90 days and then deleted.';
 const GUARDIAN_TICK = 'My parent or guardian has read the Terms of Service and Privacy Policy and agrees to this booking.';
 
-test('booking form: 18+ question, guardian, terms and recording ticks; the mentor portal shows the choice', async ({ page }) => {
+test('booking form: 18+ question, guardian and terms tick, no recording tick; nor does the mentor portal mention recording', async ({ page }) => {
   test.setTimeout(120000);
   const errs = watchErrors(page);
   await resetData();
-  // a recorded booking made through the API first, so the form below takes another slot
-  const rec = await api('POST', '/api/bookings', student({ mentorId: 'm1', slot: await firstOpenSlot('m1'), name: 'Recorded Rita', phone: '98' + String(Date.now()).slice(-8), recording: true }));
-  check('API booking with recording goes through', rec.status === 200, rec.data);
 
   await page.goto('/'); await page.waitForTimeout(900);
   await page.click('.mentor-btn'); await page.click('[data-path="judiciary"]'); await page.waitForTimeout(700);
@@ -241,8 +222,8 @@ test('booking form: 18+ question, guardian, terms and recording ticks; the mento
   check('the terms tick reads exactly as the brief says', await terms.count() === 1);
   const tl = terms.locator('xpath=ancestor::label');
   check('both documents are linked in the terms tick', await tl.getByRole('link', { name: 'Terms of Service' }).count() === 1 && await tl.getByRole('link', { name: 'Privacy Policy' }).count() === 1);
-  const recBox = form.getByRole('checkbox', { name: RECORDING });
-  check('the recording tick is unticked and optional', await recBox.count() === 1 && !(await recBox.isChecked()) && !(await recBox.evaluate(e => e.required)) && (await recBox.getAttribute('aria-required')) !== 'true');
+  const formText = await form.innerText();
+  check('the form has no recording tick or wording', await form.locator('[data-t="recording"]').count() === 0 && !RECORDING_WORDS.test(formText), formText.match(RECORDING_WORDS));
 
   await q.getByRole('radio', { name: 'No' }).check();
   check('No reveals the guardian name, email and tick', await gTick.count() === 1 && await form.getByLabel(/guardian.*name|parent.*name/i).count() === 1 && await form.getByLabel(/guardian.*email|parent.*email/i).count() === 1, await form.locator('.fld').allInnerTexts());
@@ -256,16 +237,14 @@ test('booking form: 18+ question, guardian, terms and recording ticks; the mento
   await page.fill('[data-t="college"]', 'ILS Law College, Pune'); await page.selectOption('[data-t="degree"]', 'BA LLB'); await page.selectOption('[data-t="sem"]', '7');
   await page.fill('[data-t="doubt"]', 'How should I plan judiciary preparation with my final year exams?');
   await terms.check();
-  check('the recording tick is still unticked', !(await recBox.isChecked()));
   await page.click('[data-t="pay"]');
-  await page.waitForSelector('#book :text("Paid!")', { timeout: 8000 });   // a booking goes through without the recording tick
+  await page.waitForSelector('#book :text("Paid!")', { timeout: 8000 });
 
   const mp = await page.context().newPage();
   await mentorLoginUI(mp, 'Meera');
   await mp.locator('.row', { hasText: 'Plain Priya' }).click();
-  check('mentor portal: "Do not record" without consent', /Do not record/.test(await mp.textContent('#m-detail')), (await mp.textContent('#m-detail')).slice(0, 300));
-  await mp.locator('.row', { hasText: 'Recorded Rita' }).click();
-  check('mentor portal: "Recording allowed, delete by <date>" with consent', /Recording allowed, delete by \S+/.test(await mp.textContent('#m-detail')), (await mp.textContent('#m-detail')).slice(0, 300));
+  const detail = await mp.innerText('#m-detail');
+  check('mentor portal: the booking shows, with no recording wording', detail.includes('ILS Law College') && !RECORDING_WORDS.test(detail), detail.slice(0, 300));
   const r2 = await new AxeBuilder({ page: mp }).withTags(TAGS).analyze();
   check('mentor portal: axe clean', r2.violations.length === 0, r2.violations.map(v => v.id + ' ' + v.nodes.length));
   check('no page errors', errs.length === 0, errs);
