@@ -3,9 +3,8 @@ import { test, expect } from '@playwright/test';
 import { createCore } from '../functions/lib/core.mjs';
 import { createMail } from '../functions/lib/mail.mjs';
 import { createAuth } from '../functions/lib/auth.mjs';
-import { HOURS, DEGREES, SEMS, LANGS } from '../public/config.mjs';
 import { memoryStore } from './memory-store.mjs';
-import { onlyDesktop, MAIL_ENV, withMailApi, resetData, signIn, sessKey } from './helpers.mjs';
+import { onlyDesktop, MAIL_ENV, withMailApi, resetData, signIn, sessKey, DEMO_ENV } from './helpers.mjs';
 
 onlyDesktop(test);
 
@@ -42,11 +41,11 @@ test('an email goes to Brevo with the sender, reply-to, recipient, subject and t
   expect(m.store.dump()).not.toContain(KEY);
 });
 
-for (const [name, env] of [
-  ['demo mode', { ...MAIL_ENV, DEMO_MODE: 'true' }],
-  ...['BREVO_API_KEY', 'MAIL_FROM_EMAIL', 'MAIL_REPLY_TO'].map(k => ['no ' + k, { ...MAIL_ENV, [k]: undefined }]),
+for (const [name, env, status] of [
+  ['demo mode', { ...MAIL_ENV, ...DEMO_ENV }, 'sent'],
+  ...['BREVO_API_KEY', 'MAIL_FROM_EMAIL', 'MAIL_REPLY_TO'].map(k => ['no ' + k, { ...MAIL_ENV, [k]: undefined }, 'held']),
 ]) {
-  test(`${name}: emails are only recorded in the outbox, now and when due`, async () => {
+  test(`${name}: emails are only recorded in the outbox as ${status}, now and when due`, async () => {
     const m = await mk(env);
     await withMailApi(async calls => {
       await m.sendMail('student_link', toRiya, await m.mailCtx('BK-1'));
@@ -54,7 +53,7 @@ for (const [name, env] of [
       m.clock.t += 30000; await m.processMail();
       expect(calls).toHaveLength(0);
     });
-    expect((await m.mails()).map(x => x.status)).toEqual(['sent', 'sent']);
+    expect((await m.mails()).map(x => x.status)).toEqual([status, status]);
   });
 }
 
@@ -186,20 +185,20 @@ test('only the paid and new-link emails carry a link; the others point to the fi
   }
 });
 
-// A live site with an owner session, one mentor with free sessions and one paper. said: everything written to the console.
+// A live site with an owner session, one paid booking and one paper. said: everything written to the console.
 async function linkSite(fn, reply) {
-  const { store, call } = await site({ ...MAIL_ENV, SITE_URL: 'https://example.test' });
-  await store.put('mentor', 'm7', { ...asha, id: 'm7', cat: 'research', avail: [0, 1, 2, 3, 4, 5, 6].flatMap(d => HOURS.map(h => d + '-' + h)) });
+  const env = { ...MAIL_ENV, SITE_URL: 'https://example.test' }, { store, call } = await site(env);
   await store.put('sess', sessKey('own'), { role: 'owner', sub: 'x', exp: Date.now() + 1e6 });
   const rec = { ...paper }; await createAuth({ store, now: Date.now, pepper: 'test-only' }).grantAccess(rec); await store.put('research', rec.id, rec);
+  // Production takes no booking until payments exist, so this one is stored directly and its first emails go out as the booking route sends them.
+  const b = { ...booking, status: 'await', pay: 'paid', amount: 349, duration: 20, createdAt: Date.now() }, accessToken = await createAuth({ store, now: Date.now, pepper: 'test-only' }).grantAccess(b); await store.put('booking', b.id, b);
+  const { bookingMails } = createMail({ store, now: Date.now, env, settings: async () => ({}), MAIL_TICK: { at: 0 } });
   const said = [], real = { log: console.log, error: console.error, warn: console.warn };
   for (const k of Object.keys(real)) console[k] = (...a) => said.push(a.join(' '));
   try {
     await withMailApi(async calls => {
-      const days = (await call('GET', '/api/slots', { mentor: 'm7' })).data.days;
-      const b = await call('POST', '/api/bookings', { name: 'Riya Shah', phone: '9800000001', email: 'riya@example.com', college: 'ILS Law College, Pune', agree: true, adult: true, mentorId: 'm7', duration: 20,
-        slot: days.flatMap(d => d.slots).find(x => x.state === 'open').key, degree: DEGREES[0], sem: SEMS[0], lang: LANGS[0], doubt: 'How should I prepare for my first court internship?' });
-      await fn({ store, call, calls, booked: b, own: { admin: 'own' } });
+      await bookingMails('booked', b.id, accessToken);
+      await fn({ store, call, calls, booked: { id: b.id, accessToken }, own: { admin: 'own' } });
     }, reply);
   } finally { Object.assign(console, real); }
   expect(said).toEqual([]);
@@ -209,11 +208,10 @@ const noTrace = (store, token) => expect(store.dump().includes(token), 'token fo
 
 test('a new booking: the delivered email has the working link, the outbox copy is masked', async () => {
   await linkSite(async ({ store, call, calls, booked }) => {
-    expect(booked.status).toBe(200);
     const mine = calls.filter(c => c.body.to[0].email === 'riya@example.com');
     expect(mine).toHaveLength(1);
     const [id, token] = linkIn(mine[0].body.textContent);
-    expect(token === booked.data.accessToken, 'the link has the booking\'s token').toBe(true);
+    expect(token === booked.accessToken, 'the link has the booking\'s token').toBe(true);
     expect((await call('POST', '/api/bookings/lookup', { id, token })).status).toBe(200);
     expect((await store.all('mail')).find(m => m.kind === 'student_paid').body).toContain(`/#track?id=${id}&t=••••••`);
     expect(calls.filter(c => c !== mine[0]).some(c => c.body.textContent.includes(token)), 'token in the mentor\'s email').toBe(false);
@@ -224,7 +222,7 @@ test('a new booking: the delivered email has the working link, the outbox copy i
 for (const [path, kind, lookup] of [['bookings', 'student_newlink', '/api/bookings/lookup'], ['research', 'research_newlink', '/api/research/lookup']]) {
   test(`Replace student link, ${path}: the student is emailed the new working link, and it is stored nowhere`, async () => {
     await linkSite(async ({ store, call, calls, booked, own }) => {
-      const id = path === 'bookings' ? booked.data.booking.id : 'RS-1'; calls.length = 0;
+      const id = path === 'bookings' ? booked.id : 'RS-1'; calls.length = 0;
       const r = await call('POST', `/api/admin/${path}/${id}/access-link`, {}, own);
       expect(r.status).toBe(200); expect(r.data.mail).toBe('sent');
       expect(calls).toHaveLength(1); expect(calls[0].body.to).toEqual([{ email: 'riya@example.com' }]);
@@ -239,7 +237,7 @@ for (const [path, kind, lookup] of [['bookings', 'student_newlink', '/api/bookin
 
 test('Replace student link when the email fails: the admin still gets the link and is told', async () => {
   await linkSite(async ({ store, call, booked, own }) => {
-    const r = await call('POST', `/api/admin/bookings/${booked.data.booking.id}/access-link`, {}, own);
+    const r = await call('POST', `/api/admin/bookings/${booked.id}/access-link`, {}, own);
     expect(r.status).toBe(200); expect(r.data.mail).toBe('failed'); expect(!!r.data.accessToken).toBe(true);
     noTrace(store, r.data.accessToken);
   }, () => new Response('{}', { status: 500 }));
@@ -247,7 +245,7 @@ test('Replace student link when the email fails: the admin still gets the link a
 
 test('a retried research payment emails the link the student already holds', async () => {
   // Payments exist only in demo mode, so this reads the outbox: a masked link there means the delivered copy has the real one.
-  const { store, call } = await site({ DEMO_MODE: 'true' }); await call('GET', '/api/mentors');
+  const { store, call } = await site(DEMO_ENV); await call('GET', '/api/mentors');
   const rec = { ...paper, pay: 'failed', status: 'unpaid' };
   const token = await createAuth({ store, now: Date.now, pepper: 'test-only' }).grantAccess(rec); await store.put('research', rec.id, rec);
   expect((await call('POST', '/api/research/retry', { id: rec.id, token })).status).toBe(200);

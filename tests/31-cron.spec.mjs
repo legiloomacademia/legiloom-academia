@@ -7,7 +7,7 @@ import { createMail } from '../functions/lib/mail.mjs';
 import { dateKey, istParts, slotMs } from '../public/time.mjs';
 import worker from '../workers/cron/index.mjs';
 import { memoryStore } from './memory-store.mjs';
-import { onlyDesktop, MAIL_ENV, withMailApi, resetData, signIn } from './helpers.mjs';
+import { onlyDesktop, MAIL_ENV, DEMO_ENV, withMailApi, resetData, signIn } from './helpers.mjs';
 
 onlyDesktop(test);
 
@@ -74,7 +74,7 @@ test('the Pages Function takes the secret from the x-cron-secret header only', a
 
 // ---- off switches ----
 for (const [name, extra, why] of [
-  ['demo mode', { DEMO_MODE: 'true' }, 'demo mode is on'],
+  ['demo mode', DEMO_ENV, 'demo mode is on'],
   ...['BREVO_API_KEY', 'MAIL_FROM_EMAIL', 'MAIL_REPLY_TO'].map(k => ['no ' + k, { [k]: '' }, 'real email is not set up']),
 ]) {
   test(`${name}: a run does nothing and says why`, async () => {

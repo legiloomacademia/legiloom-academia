@@ -7,12 +7,13 @@ import { mentorFees } from '../bookings.mjs';
 import { defaultAvail } from '../seed.mjs';
 import { withoutHash } from '../auth.mjs';
 
-const DEMAND_BASE = { corporate: { count: 15, price: '₹299' } };
+const DEMAND_BASE = { corporate: { count: 15, price: '₹299' } };   // demo mode only
 
 export async function handle(ctx, req) {
-  const { store, env, now, ok, err, take, audit, reissueAccess, sendMail, bookingMails, newSession, endSession, actor, can, settings, settingsFor, mentors, bookings, pathsLive, adminView, altChoicesFor, holdSlot, offerSlots, mailCtx, compose, MAIL_LABEL, MAIL_CAP, seedOnce, loadFile, checkFile, saveFile, SHOW_OTP, ADMIN_EMAIL, ADMIN_PASSWORD, sessionCookie } = ctx;
+  const { store, env, now, DEMO, MAIL_OFF, ok, err, take, audit, reissueAccess, sendMail, bookingMails, newSession, endSession, actor, can, settings, settingsFor, mentors, bookings, pathsLive, adminView, altChoicesFor, holdSlot, offerSlots, mailCtx, compose, MAIL_LABEL, MAIL_CAP, seedOnce, loadFile, checkFile, saveFile, SHOW_OTP, ADMIN_EMAIL, ADMIN_PASSWORD, sessionCookie } = ctx;
   const { method, seg, body, ip, cookies } = req;
   const p0 = seg[0], p1 = seg[1], p2 = seg[2], p3 = seg[3];
+  const MIN_FEE = DEMO ? 0 : 1;   // every session and paper is paid; the sample research mentors have 0
     if (p0 === 'admin' && p1 === 'login' && method === 'POST') {
       if (!ADMIN_EMAIL || !ADMIN_PASSWORD) return err(503, 'Admin login is not set up yet.');
       if (!(await take('alogin:' + (ip || 'x'), 8, 900000))) return err(429, 'Too many attempts. Wait 15 minutes.');
@@ -46,7 +47,7 @@ export async function handle(ctx, req) {
         if (can(a, 'feedback')) out.feedback = fbs.sort((x, y) => y.at - x.at).map(f => { const b = all.find(x => x.id === f.bookingId) || {}; return Object.assign({}, f, { at: stamp(f.at), student: b.student || '', mentor: (mmap[f.mentorId] || {}).name || '', slotLabel: slotLabel(b.slot) }); });
         if (can(a, 'requests')) {
           const ints = await store.all('interest'); const live = (await store.get('meta', 'live')) || {};
-          out.demand = PATHS.filter(x => x.id === 'corporate').map(x => { const base = DEMAND_BASE[x.id] || { count: 0, price: 'not given' }; const mine = ints.filter(i => i.path === x.id); return { id: x.id, name: x.name, count: base.count + mine.length, real: mine.length, price: base.price, latest: mine.length ? stamp(Math.max(...mine.map(i => i.at))) : 'none yet', live: !!live[x.id] || ms.some(m => m.cat === x.id && m.active !== false), contacts: mine.map(i => ({ name: i.name || '', phone: showPhone(i.phone), email: i.email, price: i.price, note: i.note })) }; });
+          out.demand = PATHS.filter(x => x.id === 'corporate').map(x => { const base = (DEMO && DEMAND_BASE[x.id]) || { count: 0, price: 'not given' }; const mine = ints.filter(i => i.path === x.id); return { id: x.id, name: x.name, count: base.count + mine.length, real: mine.length, price: base.price, latest: mine.length ? stamp(Math.max(...mine.map(i => i.at))) : 'none yet', live: !!live[x.id] || ms.some(m => m.cat === x.id && m.active !== false), contacts: mine.map(i => ({ name: i.name || '', phone: showPhone(i.phone), email: i.email, price: i.price, note: i.note })) }; });
           out.other = ints.filter(i => i.path === 'other').sort((x, y) => y.at - x.at).map(i => ({ name: i.name || '', phone: showPhone(i.phone), email: i.email, price: i.price, note: i.note, at: stamp(i.at) }));
         }
         if (can(a, 'payouts')) {
@@ -102,7 +103,7 @@ export async function handle(ctx, req) {
         const secret = { token: accessToken };
         const mail = p1 === 'bookings' ? await sendMail('student_newlink', { email: d.email, name: d.student, role: 'student' }, await mailCtx(d.id), { secret })
           : await sendMail('research_newlink', { email: d.email, name: d.name, role: 'student' }, { r: d, wa: sets.waGroup }, { secret });
-        return ok({ id: d.id, accessToken, mail });   // mail: 'sent', 'failed' or 'skipped'
+        return ok({ id: d.id, accessToken, mail });   // mail: 'sent', 'failed', 'skipped' or 'held'
       }
 
       // ----- bookings & payments -----
@@ -125,7 +126,7 @@ export async function handle(ctx, req) {
           msg = b.verified ? 'verified as held (mentor and student confirmed on call): counts for payout' : 'verification saved (' + (b.verify.mentor ? 'mentor confirmed' : 'mentor not confirmed') + ', ' + (b.verify.student ? 'student confirmed' : 'student not confirmed') + ')';
         }
         else if (act === 'refund') { if (b.pay !== 'paid' && b.pay !== 'manual') return err(400, 'Only paid bookings can be refunded.'); b.pay = 'refunded'; b.status = 'cancelled'; release = true; msg = 'refunded ₹' + (b.amount || 0); b._mail = 'refund'; }
-        else if (act === 'resend') { msg = 'confirmation emails resent'; b._mail = b.status === 'confirmed' ? 'resend' : b.status === 'await' ? 'resendreq' : ''; }
+        else if (act === 'resend') { msg = MAIL_OFF ? 'emails not sent: email is not set up on this site' : 'confirmation emails resent'; b._mail = b.status === 'confirmed' ? 'resend' : b.status === 'await' ? 'resendreq' : ''; }
         else if (act === 'verify') { if (b.pay !== 'failed' && b.pay !== 'pending') return err(400, 'This payment is already settled.'); if (!clean(body.proof, 200)) return err(400, 'Note what proof you checked.'); b.pay = 'manual'; b.proof = clean(body.proof, 200); if (slotMs(b.slot) > now() + 3600000 && await holdSlot(b.mentorId, b.slot, b.id)) { b.status = 'await'; b.createdAt = now(); save = true; msg = 'manually booked after matching UPI ' + b.utr + ' (' + b.proof + ')'; b._mail = 'booked'; } else { b.alts = await offerSlots(b.mentorId, (await altChoicesFor(b.mentorId)).map(x => x.key), b.id, 4); b.status = 'repick'; msg = 'payment verified (UPI ' + b.utr + '); original slot was taken, so the student was sent ' + b.alts.length + ' new slots to pick from'; b._mail = 'newtimes'; } }
         else return err(400, 'Unknown action');
         const mailEv = b._mail; delete b._mail;
@@ -188,7 +189,7 @@ export async function handle(ctx, req) {
       if (['mentors', 'team', 'settings', 'fees', 'reset'].includes(p1) && !a.owner) return err(403, 'Only the owner admin can do this.');
       if (p1 === 'reset' && method === 'POST') { if (!demoMode(env)) return err(403, 'Reset is only available on the demo site.'); await seedOnce(); await endSession(cookies.admin); const tok = await newSession('owner', ADMIN_EMAIL, 12); await audit('admin', 'demo data reset'); return ok({ done: true }, [sessionCookie('admin', tok, 12)]); }
       if (p1 === 'settings' && method === 'PUT') {
-        const v = { checkFee: num(body.checkFee, 0, 100000), removeFee: num(body.removeFee, 0, 100000), declineLimit: num(body.declineLimit, 1, 20) };
+        const v = { checkFee: num(body.checkFee, MIN_FEE, 100000), removeFee: num(body.removeFee, MIN_FEE, 100000), declineLimit: num(body.declineLimit, 1, 20) };
         for (const k in v) if (v[k] === null || v[k] !== Math.round(v[k])) return err(400, 'Check the value for ' + ({ checkFee: 'plagiarism check fee', removeFee: 'removal help fee', declineLimit: 'decline limit' })[k] + ' (whole numbers only).');
         const wa = txt(body.waGroup);
         if (wa && !/^https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9]{10,40}$/.test(wa)) return err(400, 'Paste the WhatsApp group invite link, for example https://chat.whatsapp.com/AbCdEf123456');
@@ -202,8 +203,8 @@ export async function handle(ctx, req) {
         const ms = await mentors(); const changes = [];
         for (const m of ms) {
           const f = (body.fees || {})[m.id]; if (!f) continue;
-          const p10 = num(f.p10, 0, 100000), p20 = num(f.p20, 0, 100000);
-          if (p10 === null || p20 === null || p10 !== Math.round(p10) || p20 !== Math.round(p20)) return err(400, 'Check the fees for ' + m.name + ': whole rupees from 0 to 100000.');
+          const p10 = num(f.p10, MIN_FEE, 100000), p20 = num(f.p20, MIN_FEE, 100000);
+          if (p10 === null || p20 === null || p10 !== Math.round(p10) || p20 !== Math.round(p20)) return err(400, 'Check the fees for ' + m.name + ': whole rupees from ' + MIN_FEE + ' to 100000.');
           const old = mentorFees(m); if (old.p10 !== p10 || old.p20 !== p20) { m.fees = { p10, p20 }; changes.push(m); }
         }
         for (const m of changes) { await store.put('mentor', m.id, m); await audit('admin', 'session fees for ' + m.name + ' set to ₹' + m.fees.p10 + ' (10 min) and ₹' + m.fees.p20 + ' (20 min)'); }
@@ -216,8 +217,8 @@ export async function handle(ctx, req) {
         if (!validName(name)) return err(400, 'Enter the mentor’s full name using letters only.');
         if (!validEmail(email)) return err(400, 'Enter a valid email address. The mentor logs in with it and gets every notification there.');
         if (!phone) return err(400, 'Enter a valid 10-digit mobile number.');
-        const f10 = num(body.fees && body.fees.p10, 0, 100000), f20 = num(body.fees && body.fees.p20, 0, 100000);
-        if (f10 === null || f20 === null || f10 !== Math.round(f10) || f20 !== Math.round(f20)) return err(400, 'Enter the 10-minute and 20-minute fees in whole rupees (0 for free).');
+        const f10 = num(body.fees && body.fees.p10, MIN_FEE, 100000), f20 = num(body.fees && body.fees.p20, MIN_FEE, 100000);
+        if (f10 === null || f20 === null || f10 !== Math.round(f10) || f20 !== Math.round(f20)) return err(400, 'Enter the 10-minute and 20-minute fees in whole rupees' + (DEMO ? ' (0 for free).' : ', ₹1 or more.'));
         const ms = await mentors(); const staff = await store.all('staff'); const em = email.toLowerCase();
         if (ms.some(m => m.phone === phone && m.id !== body.id) || staff.some(s => s.phone === phone)) return err(409, 'This mobile number is already registered.');
         if (ms.some(m => String(m.email || '').toLowerCase() === em && m.id !== body.id) || staff.some(s => String(s.email || '').toLowerCase() === em)) return err(409, 'This email is already registered.');

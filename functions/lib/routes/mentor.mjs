@@ -4,7 +4,7 @@ import { rnd, clean, maskContact } from '../util.mjs';
 import { mentorFees } from '../bookings.mjs';
 
 export async function handle(ctx, req) {
-  const { store, now, ok, err, audit, bookingMails, actor, settings, bookings, declinesThisMonth, msgsFor, mentorView, altChoicesFor, takenSet, offerSlots, cleanLink, loadFile } = ctx;
+  const { store, now, MAIL_OFF, ok, err, audit, bookingMails, actor, settings, bookings, declinesThisMonth, msgsFor, mentorView, altChoicesFor, takenSet, offerSlots, cleanLink, loadFile } = ctx;
   const { method, seg, body, ip, cookies } = req;
   const p0 = seg[0], p1 = seg[1], p2 = seg[2], p3 = seg[3];
     if (p0 === 'mentor') {
@@ -41,7 +41,7 @@ export async function handle(ctx, req) {
           const changed = !b.link || b.link.url !== url;
           b.link = { url, at: now() }; await store.put('booking', b.id, b); await audit(m.name, b.id + ' added a session link');
           if (changed && b.status === 'confirmed') await bookingMails('link', b.id);
-          return ok({ link: url, emailed: changed && b.status === 'confirmed' });
+          return ok({ link: url, emailed: changed && b.status === 'confirmed' && !MAIL_OFF });
         }
         if (p3 === 'room' && method === 'POST') {
           if (b.status === 'done') return err(400, 'This session is marked held, so the Zoom link is closed.');

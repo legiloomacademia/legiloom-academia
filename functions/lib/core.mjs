@@ -1,6 +1,6 @@
 // Shared demo core: the Cloudflare Pages Function runs it with D1.
 // The page imports only its constants and form checks.
-import { PATHS, PERMS, PERM_IDS, DEFAULT_SETTINGS, DURATIONS, REPLY_HOURS, DEGREES, SEMS, LANGS, PTYPES, HOURS, BLOCKING, demoMode } from '../../public/config.mjs';
+import { PATHS, PERMS, PERM_IDS, DEFAULT_SETTINGS, DURATIONS, REPLY_HOURS, DEGREES, SEMS, LANGS, PTYPES, HOURS, BLOCKING, demoMode, demoBlocked } from '../../public/config.mjs';
 import { DAY, DOW, MON, istParts, pad, dateKey, slotKey, slotMs, hourLabel, slotLabel, stamp, monthStart, weekStart, weekKey, weekLabel } from '../../public/time.mjs';
 import { rnd, digits, clean, num, maskContact, maskAcc } from './util.mjs';
 import { createFiles } from './files.mjs';
@@ -26,7 +26,7 @@ export { validateForm, validEmail, validName, normPhone, showPhone, txt, PATHS, 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 // ---------- the core ----------
-// Sample data and reset exist only when DEMO_MODE is exactly 'true'; missing or unknown means off.
+// Sample data and reset exist only when DEMO_MODE is exactly 'true' on a local or staging address; missing or unknown means off.
 // The one reply for a missing or silent database; the cause is only logged.
 export const DOWN = { ok: false, db: false, error: 'The service is not available right now.' };
 export const isHealth = path => path === '/api/health' || path === '/api/health/';
@@ -37,7 +37,7 @@ export function createCore(opts) {
   const ai = opts.ai || null;          // async (q) => { category, summary, steps, mentor } | null
   const waitUntil = opts.waitUntil || null;   // keeps work running after the reply is sent
   const now = () => Date.now();
-  const DEMO = demoMode(env);
+  const DEMO = demoMode(env), BLOCKED = demoBlocked(env);
   // Outside demo mode there is no default owner login and no visible code.
   const ADMIN_EMAIL = (env.ADMIN_EMAIL || (DEMO ? 'admin@demo.in' : '')).toLowerCase();
   const ADMIN_PASSWORD = env.ADMIN_PASSWORD || (DEMO ? 'Demo@2026' : '');
@@ -50,7 +50,7 @@ export function createCore(opts) {
   const { fileRows, checkFile, saveFile, loadFile } = createFiles({ store, now, env });
   const { limit, take, issueCode, mayEmailCode, checkCode, openWithToken, reissueAccess, grantAccess, newSession, endSession, actor, can, audit, checkChallenge } = createAuth({ store, now, pepper: PEPPER });
   const { settings, settingsFor, mentors, bookings, pathsLive, newId, declinesThisMonth, msgsFor, adminView, mentorView, studentView, researchStudentView, cleanLink } = createBookings({ store, now, can });
-  const { mailCtx, compose, sendMail, bookingMails, processMail, MAIL_CAP, MAIL_LABEL, MAIL_LIVE } = createMail({ store, now, env, settings, MAIL_TICK });
+  const { mailCtx, compose, sendMail, bookingMails, processMail, MAIL_CAP, MAIL_LABEL, MAIL_LIVE, MAIL_OFF } = createMail({ store, now, env, settings, MAIL_TICK });
   const { ensureSeed, seedOnce } = createSeed({ store, now, env, fileRows, compose, grantAccess });
   const { slotsFor, claimSlot, holdSlot, offerSlots, takenSet, altChoicesFor, isOpen } = createSlots({ store, now, bookings });
 
@@ -60,7 +60,7 @@ export function createCore(opts) {
 
   const ctx = { store, ai, now, DEMO, NO_PAY, ok, err, badFields, limit, take, issueCode, mayEmailCode, checkCode, openWithToken, reissueAccess, grantAccess, PEPPER, audit, checkChallenge, checkFile, saveFile, loadFile, sendMail, bookingMails,
     settings, mentors, pathsLive, newId, msgsFor, studentView, researchStudentView, slotsFor, claimSlot, holdSlot, offerSlots, takenSet, isOpen,
-    env, newSession, endSession, sessionCookie, actor, can, bookings, settingsFor, declinesThisMonth, mentorView, adminView, altChoicesFor, cleanLink, mailCtx, compose, MAIL_LABEL, MAIL_CAP, MAIL_LIVE, waitUntil, seedOnce, SHOW_OTP, ADMIN_EMAIL, ADMIN_PASSWORD };
+    env, newSession, endSession, sessionCookie, actor, can, bookings, settingsFor, declinesThisMonth, mentorView, adminView, altChoicesFor, cleanLink, mailCtx, compose, MAIL_LABEL, MAIL_CAP, MAIL_LIVE, MAIL_OFF, waitUntil, seedOnce, SHOW_OTP, ADMIN_EMAIL, ADMIN_PASSWORD };
 
   async function route(method, path, body, ip, cookies) {
     body = body || {};
@@ -82,7 +82,9 @@ export function createCore(opts) {
       console.error('Health check failed:', e);
       return { status: 503, data: DOWN };
     } finally { clearTimeout(timer); }
-    return ok({ ok: true, db: true, ai: !!ai, calls: 'zoom', mail: MAIL_LIVE ? 'brevo' : 'outbox', demo: DEMO });
+    const data = { ok: true, db: true, ai: !!ai, calls: 'zoom', mail: MAIL_LIVE ? 'brevo' : MAIL_OFF ? 'not configured' : 'outbox', demo: DEMO };
+    if (BLOCKED) return { status: 503, data: { ...data, ok: false, error: 'DEMO_MODE or DEMO_SHOW_OTP is set, but SITE_URL is not a local or staging address. The site is closed until both are deleted and it is deployed again.' } };
+    return ok(data);
   }
 
   // The cron Worker's call. Without the secret it answers like any unknown address, before reading or writing anything.
@@ -98,6 +100,7 @@ export function createCore(opts) {
     async handle(method, path, body, ip, cookies, cronKey) {
       // Ahead of seeding and mail: both use the database, so either can throw or hang when it is down.
       if (isHealth(path)) return health();
+      if (BLOCKED) return err(503, DOWN.error);   // before anything reads, seeds, resets or emails
       if (path === '/api/cron/mail') return cronMail(method, cronKey);
       await ensureSeed();
       try { await processMail(); } catch (e) { /* never block a request on email */ }

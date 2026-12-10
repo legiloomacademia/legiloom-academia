@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 import { createHmac } from 'node:crypto';
 import { createCore } from '../functions/lib/core.mjs';
 import { createAuth } from '../functions/lib/auth.mjs';
-import { onlyDesktop, api, resetData, mentorLoginUI, MAIL_ENV } from './helpers.mjs';
+import { onlyDesktop, api, resetData, mentorLoginUI, MAIL_ENV, DEMO_ENV } from './helpers.mjs';
 import { memoryStore } from './memory-store.mjs';
 
 onlyDesktop(test);
@@ -75,7 +75,7 @@ test('without SESSION_PEPPER outside demo mode, mentor and team logins answer 50
   }
   expect(store.count('otp')).toBe(0);
   // Demo mode falls back to a fixed pepper, so local and staging logins work without the variable.
-  expect((await mk({ DEMO_MODE: 'true' }).call('POST', '/api/mentor/otp', { email: 'asha@example.com' })).status).toBe(200);
+  expect((await mk(DEMO_ENV).call('POST', '/api/mentor/otp', { email: 'asha@example.com' })).status).toBe(200);
 });
 
 test('the 21st code request from one IP in 15 minutes is refused, whatever the emails', async () => {

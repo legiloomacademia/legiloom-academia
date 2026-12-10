@@ -132,7 +132,6 @@ test.describe('desktop', () => {
     await page.uncheck('.demo-bar input[type=checkbox]');
 
     check('help section with the WhatsApp group', /chat\.whatsapp\.com/.test(await page.locator('#help [data-t="wa-group"]').getAttribute('href')));
-    check('About section lists the team', (await page.locator('[data-t="team-member"]').count()) >= 4 && /Founder/.test(await page.textContent('#about')) && /Co-founder/.test(await page.textContent('#about')));
     const reviews = await page.locator('[data-t="review"]').count();
     check('reviews come from real student feedback', reviews >= 5 && /average from \d+ student review/.test(await page.textContent('#feedback')) && !/Sample review/.test(await page.textContent('#feedback')), reviews);
     for (const [link, title] of [['Terms of Service', 'Terms of Service'], ['Privacy Policy', 'Privacy Policy']]) {

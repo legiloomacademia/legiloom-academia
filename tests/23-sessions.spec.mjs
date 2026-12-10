@@ -2,7 +2,7 @@
 // Asserts compare tokens only as booleans or lengths, so a failing test never prints one.
 import { test, expect } from '@playwright/test';
 import { createCore } from '../functions/lib/core.mjs';
-import { onlyDesktop, BASE, ADMIN, api, resetData, sessKey, cookieToken, mentorLoginUI, toastHas, watchErrors } from './helpers.mjs';
+import { onlyDesktop, DEMO_ENV, BASE, ADMIN, api, resetData, sessKey, cookieToken, mentorLoginUI, toastHas, watchErrors } from './helpers.mjs';
 import { memoryStore } from './memory-store.mjs';
 
 onlyDesktop(test);
@@ -107,7 +107,7 @@ test('a mentor with extra access who logs out of one console keeps the other', a
 });
 
 test('no sess row holds a token: each row is keyed by the SHA-256 of its token', async () => {
-  const store = memoryStore(); const core = createCore({ store, env: { DEMO_MODE: 'true' } });
+  const store = memoryStore(); const core = createCore({ store, env: DEMO_ENV });
   const go = (m, path, body, cookies) => core.handle(m, path, body || {}, '1.1.1.1', cookies);
   await go('GET', '/api/mentors');
   const toks = [cookieToken(await go('POST', '/api/admin/login', { email: 'admin@demo.in', password: 'Demo@2026' }))];
@@ -207,7 +207,7 @@ test('owner sessions survive a demo reset; mentor sessions do not', async () => 
 
 /** A core on its own memory store, with owner / team / mentor login helpers. Tokens are returned, never printed. */
 async function freshCore() {
-  const store = memoryStore(); const core = createCore({ store, env: { DEMO_MODE: 'true' } });
+  const store = memoryStore(); const core = createCore({ store, env: DEMO_ENV });
   const go = (m, path, body, cookies) => core.handle(m, path, body || {}, '1.1.1.1', cookies);
   await go('GET', '/api/mentors');
   const owner = async () => cookieToken(await go('POST', '/api/admin/login', { email: 'admin@demo.in', password: 'Demo@2026' }));

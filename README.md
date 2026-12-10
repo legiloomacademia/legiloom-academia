@@ -4,7 +4,7 @@
 
 A working demo of the student–mentor booking platform. Everything runs on free plans.
 
-- **Student site**: career paths (Research & Publication first and free, Judiciary, Litigation, CS, CLAT, Moot Court, ADR, Internships, "Something else"), a detailed AI guide (Gemini), mentor booking with 10-minute and 20-minute sessions priced per mentor (no platform fee) and full form validation, free research sessions with paper upload, a **plagiarism & AI-content check** (upload, consent, simulated Razorpay payment, 48-hour result, tracking and report download), private **live chat** (new messages appear within ~3 seconds, phone/email masking) and a **Zoom link** the mentor adds to each booking, so phone numbers are never shared, session feedback, a WhatsApp help group link, an About section, Terms and Privacy pages, and real student reviews.
+- **Student site**: career paths (Research & Publication first, Judiciary, Litigation, CS, CLAT, Moot Court, ADR, Internships, "Something else"), a detailed AI guide (Gemini), mentor booking with 10-minute and 20-minute sessions priced per mentor (no platform fee) and full form validation, research sessions with paper upload, a **plagiarism & AI-content check** (upload, consent, simulated Razorpay payment, 48-hour result, tracking and report download), private **live chat** (new messages appear within ~3 seconds, phone/email masking) and a **Zoom link** the mentor adds to each booking, so phone numbers are never shared, session feedback, a WhatsApp help group link, an About section, Terms and Privacy pages, and real student reviews.
 - **Mentor portal** (`/#/mentor`): login with a one-time code sent by email, accept or offer other slots, decline warnings (1, 2, final, then auto-pause), live chat with unread badges, a Zoom link box with privacy tips, paper download and review, "mark session held", weekly availability, and a Team console when the admin grants extra access.
 - **Admin console** (`/#/admin`): owner login (email + password, works on several devices at once) and team login (one-time code by email). Role-based tabs: Bookings (with session verification for payouts), Transactions, Research desk, Feedback, Payouts (weekly, the fees of verified sessions), Requests, Alerts, Emails (every email sent or scheduled), and owner-only Mentors (register, fees, pause, restore, extra access), Team & access (grant/revoke per section) and Settings (fees per mentor, research fees, WhatsApp help group, decline rules).
 - **Emails**: students get "payment received" (mentor replies within 12 hours), the meeting link when the mentor adds it, and a reminder 2 hours before. Mentors get "new request", up to 2 reply reminders while a request waits, "booking confirmed" and "session today". Reminders that are no longer needed are cancelled, and reminders stop first when the daily email limit is close (see "Email limits" below).
@@ -15,10 +15,10 @@ All data lives in one Cloudflare D1 database, so every phone and laptop sees the
 
 | Feature | In this demo | At launch |
 |---|---|---|
-| Session payment (mentor fee) | Simulated (tick "Fail payment" in the bottom bar to show a failure) | Razorpay checkout + webhook |
+| Session payment (mentor fee) | Simulated (tick "Fail payment" in the bottom bar to show a failure). The sample research mentors have a fee of 0 | Every session and paper is paid: Razorpay checkout + webhook. Until that is built, production shows "Opening soon" and takes no bookings or papers |
 | Mentor and team login code | Shown on screen and recorded in the admin's Emails tab | Sent by email only |
 | Email notifications | Recorded in the admin's Emails tab, not delivered | Delivered through Brevo (see "Real email" below) |
-| About us team cards | Placeholders | Real names, roles, descriptions and photos |
+| About us team cards | None | Real names, roles, descriptions and photos from the client |
 | Terms and Privacy pages | Placeholder outline | Final text from Legiloom Academia |
 | Admin login | Email + password | Email one-time code (see below) |
 
@@ -31,7 +31,8 @@ The owner sets this up once, before the first staging deploy. Never share or com
 - GitHub, Actions secrets: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
 - Cloudflare API token permissions: **Account: Cloudflare Pages Edit, D1 Edit only**, limited to the client's account. These cover the whole account, so the token can also reach `legiloom` and `legiloom-prod`; keep it in GitHub secrets only. This deploy (Task 5A) uses only Pages Edit.
 - Create the D1 database `legiloom-staging` and bind it as `DB` in the `legiloom-staging` project's Production environment.
-- `legiloom-staging`, Production environment variables: `ADMIN_EMAIL`, `ADMIN_PASSWORD` (as a secret), `GEMINI_MODEL`, `DEMO_MODE=true`. Never set `DEMO_MODE` on `legiloom`.
+- `legiloom-staging`, Production environment variables: `ADMIN_EMAIL`, `ADMIN_PASSWORD` (as a secret), `GEMINI_MODEL`, `DEMO_MODE=true`. Never set `DEMO_MODE` or `DEMO_SHOW_OTP` on `legiloom`.
+- Demo settings count only when the host in `SITE_URL` is `localhost`, `127.0.0.1` or contains `staging` (without `SITE_URL`, the host of the request). On any other host, either setting with any value closes the site: every route answers 503, nothing is loaded or erased, and `/api/health` says why.
 - Also there: `SITE_URL` (the staging address). It takes effect for email links; until it is set, links use the address of the request.
 - Optional on `legiloom-staging`: `GEMINI_API_KEY` (a secret; without it the AI guide uses its built-in answers) and `DEMO_SHOW_OTP` (`false` stops showing mentor login codes on screen).
 - The production branch of `legiloom-staging` is `main`.
@@ -40,7 +41,7 @@ After a deploy, open `/api/health` on the staging address. Expected: `ok`, `db` 
 
 ## Real email (Brevo)
 
-The site sends real email only when `DEMO_MODE` is off and the first, third and fourth variables below are set. Otherwise emails are only recorded in the admin's Emails tab and, outside demo mode, mentor and team logins answer 503 instead of saying a code was sent. Set them on the Pages project's Production environment, then redeploy.
+The site sends real email only when `DEMO_MODE` is off and the first, third and fourth variables below are set. In demo mode emails are only recorded in the admin's Emails tab. Outside demo mode without those variables, the tab marks them **Not sent** (they do not go out later), and mentor and team logins answer 503 instead of saying a code was sent. Set them on the Pages project's Production environment, then redeploy.
 
 | Variable | Value |
 |---|---|
@@ -57,7 +58,7 @@ In the Brevo account:
 
 Student links: only the first email (booking or paper received) and the email sent by "Replace student link" contain the link, because the site stores only a hash of it. Other emails point to the first one. The Emails tab shows the link masked.
 
-Check: `/api/health` shows `"mail": "brevo"` when sending is on and `"outbox"` when it is not. It checks the settings, not the key, so also request a login code. An email that Brevo did not accept shows as **Failed** in the Emails tab with a short reason (`email provider answered 401` usually means a wrong key or a blocked IP address). Failed emails count toward the daily limit (`MAIL_DAILY_CAP`, default 280) and are not retried.
+Check: `/api/health` shows `"mail": "brevo"` when sending is on, `"not configured"` when a variable is missing, and `"outbox"` in demo mode. It checks the settings, not the key, so also request a login code. An email that Brevo did not accept shows as **Failed** in the Emails tab with a short reason (`email provider answered 401` usually means a wrong key or a blocked IP address). Failed emails count toward the daily limit (`MAIL_DAILY_CAP`, default 280) and are not retried.
 
 ### Email limits
 
@@ -70,7 +71,7 @@ These keep anonymous visitors from using up the daily email limit. Days end at m
 | Login codes for one account | 1 a minute, 20 a day |
 | Login codes for one account from one network | 5 an hour, 8 a day |
 | Login-code requests from one network | 20 in 15 minutes (`OTP_IP_LIMIT`), 30 a day |
-| Free bookings from one network | 10 a day |
+| Free bookings from one network (demo mode only) | 10 a day |
 | Research requests from one network | 10 a day |
 
 Over an account limit no new code is sent, but the reply is the same as always, so it does not show which accounts exist. If a mentor or team member says no code arrives, the Emails tab shows how many were sent to them that day. The login-code limits apply only when real email is on, except the 20 in 15 minutes; demo mode allows 5 codes per account in 15 minutes.
@@ -139,7 +140,7 @@ Delete the Cron Trigger (the Worker's **Settings**, **Triggers**; it can take 15
 
 ```
 npm install
-npx wrangler pages dev public --d1=DB
+npm run dev
 ```
 
 Then open http://127.0.0.1:8788. The page needs the server: if `/api/health` does not answer with a working database, it shows "We'll be right back" and a "Try again" button.
@@ -169,7 +170,7 @@ Playwright starts a local server by itself (`wrangler pages dev` with a local da
 | `08-reset-race` | Resetting the demo data while other requests arrive leaves exactly one copy of the sample data |
 | `09-reset-race-core` | The same race reproduced with a deliberately slow database, so the fix stays proven |
 | `10-branding` | Legiloom Academia name, tagline and logo on every screen; the logo files load; the old name never appears |
-| `11-live-check-fixes` | Phone menu, 44px tap targets, demo bar, FREE badge contrast, BNS/BNSS/BSA in the AI guide |
+| `11-live-check-fixes` | Phone menu, 44px tap targets, demo bar, BNS/BNSS/BSA in the AI guide |
 | `12-showcase` | The demo-guide examples (BK-2001 to BK-2004, RS-2001, RS-2002) show their features, the actions work, and a reset restores them |
 | `13-new-requirements` | Hero layout, per-mentor 10/20-minute fees, validation, email notifications and email login, WhatsApp help group, About, Terms/Privacy, real reviews, two admin devices |
 | `15-unavailable` | When the server cannot be reached the error screen replaces every screen, nothing is stored or polled, and "Try again" starts the page |
@@ -177,6 +178,7 @@ Playwright starts a local server by itself (`wrangler pages dev` with a local da
 | `17-health` | `/api/health` asks the database and answers before anything else uses it; a failed, slow or missing database gives 503, and the cause goes to the server log only |
 | `18-error-pages` | The not-found, "Something went wrong" and offline pages: which failed requests open one and which stay inline, "Try again" and "Go to the home page", and typed fields surviving, desktop and phone |
 | `31-cron` | The scheduled reminder run: who may start it, due and not due, the mentor's 8 AM email, no duplicates, the daily limit, and no sending in demo mode; the cron Worker and its settings |
+| `36-production-safety` | Demo settings on a production address close the site and touch no data; unsent email is never called sent; production takes no booking or paper, says "Opening soon" and never "free"; no placeholder people; the request counter starts at 0 |
 
 Useful options: `npm run test:desktop`, `npm run test:phone`, `npx playwright test tests/04-live-chat.spec.mjs`, `npx playwright test --ui`. A failed check is listed by name in the report, with a screenshot and a trace.
 

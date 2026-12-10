@@ -31,7 +31,7 @@ test('full walkthrough: research desk, free booking, chat, Zoom link, feedback, 
     await p.click('#ask button.btn'); await p.waitForSelector('[data-t="ai-card"]', { timeout: 20000 });
     const steps = await p.$$('[data-t="ai-card"] .ai-steps li'); const aiText = await p.textContent('[data-t="ai-card"]');
     T('AI answer is descriptive (summary, 4+ steps, how a mentor helps)', steps.length >= 4 && aiText.length > 400 && /How a mentor helps/.test(aiText), steps.length + ' steps, ' + aiText.length + ' chars');
-    T('AI routes research to the free session', /Book a free research session/.test(aiText));
+    T('AI routes research to the research mentors', /See research mentors/.test(aiText) && !/free/i.test(aiText));
   });
 
   await test.step('research submission, spam check, failed payment and retry', async () => {
@@ -71,7 +71,7 @@ test('full walkthrough: research desk, free booking, chat, Zoom link, feedback, 
   });
 
   await test.step('free research booking, tracking and masked chat', async () => {
-    await p.click('#research button:has-text("Book a free session")'); await sleep(500);
+    await p.click('#research button:has-text("See research mentors")'); await sleep(500);
     await p.locator('#book article', { hasText: 'Kavita Rao' }).locator('button:text-is("Book")').click();
     await p.waitForSelector('#book button.chip[aria-label]:not([disabled])');
     const slots = p.locator('#book button.chip[aria-label]:not([disabled])'); const n = await slots.count(); await slots.nth(Math.min(n - 1, 4)).click();

@@ -1,6 +1,6 @@
 # Production runbook: first deploy of `legiloom`
 
-For the owner. Agents never run these steps. Written on 10 Dec 2026 against `main` at `46dbce7`.
+For the owner. Agents never run these steps. Written on 10 Dec 2026 against `main` at `46dbce7`; updated on 11 Dec for Task 26E (demo guard, unsent email, no free sessions).
 
 | Thing | Value |
 | --- | --- |
@@ -17,8 +17,8 @@ Commands that start with `npx wrangler` act on the client's Cloudflare account. 
 Do not deploy until each box is ticked.
 
 - [ ] **`release` holds the current code.** On 10 Dec it was still the old demo (`3f7fc11`, 113 commits behind `main`). That build ignores `DEMO_MODE`: it always loads sample mentors and bookings, replaces any real data when it does, and accepts a default owner password that is written in the code. Open a pull request from `main` to `release`, wait for the `test` check, and merge it with a merge commit. Never push to `release` directly.
-- [ ] **The About section has real people.** `public/index.html` still shows "Founder name", "Co-founder name", "Team member name" and a line starting "Demo note", to every visitor, with `DEMO_MODE` off too. This needs a code change on `main` before the pull request above. You can deploy without it, but do not announce the site.
-- [ ] **The client accepts that only free sessions work.** There is no payment code yet. A paid booking or a plagiarism check answers "Payments are not open yet. Please check back soon.", although the page still shows prices and "Secure payment via Razorpay".
+- [ ] **The client accepts that nothing can be booked yet.** Every session and every paper check is paid, and there is no payment code. The site shows mentors and fees, the booking and paper buttons say "Opening soon", and the server refuses both. Visitors can still use the AI guide and send the request forms.
+- [ ] **The client has seen the About section.** It shows the text about Legiloom Academia and no people. Founder and team cards return when the client sends each person's name, role, short description and photo.
 
 ## 1. Prerequisites
 
@@ -55,8 +55,8 @@ Do **not** create these on `legiloom`:
 
 | Name | Why |
 | --- | --- |
-| `DEMO_MODE` | `true` erases the real data and loads sample data (see "Never do") |
-| `DEMO_SHOW_OTP` | Only has an effect in demo mode |
+| `DEMO_MODE` | Any value, `false` included, closes the whole site (see "The site is closed by a demo setting" in section 5) |
+| `DEMO_SHOW_OTP` | The same |
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | No code reads them yet. Add them when the payment release says so |
 
 What happens when a needed variable is missing:
@@ -66,9 +66,9 @@ What happens when a needed variable is missing:
 | `DB` binding | Every page shows "We'll be right back"; `/api/health` answers 503 with `"db": false` |
 | `SESSION_PEPPER` | Bookings answer "Booking is not set up yet."; mentor and team logins answer "Login is not set up yet." |
 | `ADMIN_EMAIL` or `ADMIN_PASSWORD` | Owner login answers "Admin login is not set up yet." There is no default login |
-| `BREVO_API_KEY`, `MAIL_FROM_EMAIL` or `MAIL_REPLY_TO` | No email leaves the site and mentor and team logins stop, but **bookings still go through** and the Emails tab still says "Sent" |
+| `BREVO_API_KEY`, `MAIL_FROM_EMAIL` or `MAIL_REPLY_TO` | No email leaves the site, mentor and team logins stop, health says `"mail": "not configured"`, and the Emails tab marks every email **Not sent**. Those emails are never sent later |
 | `MAIL_FROM_NAME` | Email is sent without a sender name |
-| `SITE_URL` | Links in emails use whatever address the visitor was on, for example `legiloom.pages.dev` |
+| `SITE_URL` | Links in emails use whatever address the visitor was on, for example `legiloom.pages.dev`. The demo guard then checks that address too, so set this one always |
 
 ## 2. First deploy
 
@@ -144,7 +144,7 @@ Add it in Cloudflare **first**. A DNS record without this step shows error 522.
 
 ## 3. Checks after the deploy
 
-Do all of these on `https://academia.legiloom.org`. Set the WhatsApp link (3.3) before the test booking, because emails carry it.
+Do all of these on `https://academia.legiloom.org`.
 
 ### 3.1 Health
 
@@ -152,10 +152,11 @@ Do all of these on `https://academia.legiloom.org`. Set the WhatsApp link (3.3) 
 
 | Field | Must be | If not |
 | --- | --- | --- |
-| `ok` | `true` | See `db` |
+| `ok` | `true` | See `error` if there is one, then `db` |
+| `error` | Not there | **Stop.** It names the demo setting that closed the site. Follow "The site is closed by a demo setting" in section 5 |
 | `db` | `true` | The `DB` binding is missing, or the database did not answer within 3 seconds |
-| `demo` | `false` | **Stop.** Follow "Demo mode was on" in section 5 |
-| `mail` | `"brevo"` | `"outbox"` means `BREVO_API_KEY`, `MAIL_FROM_EMAIL` or `MAIL_REPLY_TO` is missing |
+| `demo` | `false` | **Stop.** `SITE_URL` is a staging or local address. Follow "Demo mode was on" in section 5 |
+| `mail` | `"brevo"` | `"not configured"` means `BREVO_API_KEY`, `MAIL_FROM_EMAIL` or `MAIL_REPLY_TO` is missing. `"outbox"` appears only in demo mode |
 | `ai` | `true` | `false` means there is no `GEMINI_API_KEY`. Fine if that was the choice |
 | `calls` | `"zoom"` | Fixed text |
 
@@ -183,27 +184,25 @@ The owner login sends no code, so this needs a team member.
 - [ ] In a private window: `/#/admin`, **Team member**, enter that email, **Email me a code**. No code appears on the screen.
 - [ ] The email arrives from the right sender, and the code logs you in.
 
-If it does not arrive, open Admin, Emails. **Failed** with `email provider answered 401` means a wrong key or a blocked IP address.
+If it does not arrive, open Admin, Emails. **Failed** with `email provider answered 401` means a wrong key or a blocked IP address. **Not sent** means a mail variable is missing.
 
-### 3.5 Add a mentor and make one free test booking
+### 3.5 Add a mentor and check that booking is closed
 
-- [ ] Admin, Mentors, **+ Register a mentor**: name "Test Mentor", your second email and mobile, any category, both fees `0`. The mentor is public at once.
-- [ ] On the site, book a 10-minute session with Test Mentor. Slots open 24 hours ahead.
-- [ ] The first booking ID is `BK-1043`.
-- [ ] The student email arrives. Its tracking link starts with `https://academia.legiloom.org/` and opens the booking, and the WhatsApp link is the real one.
-- [ ] Log in at `/#/mentor` with the emailed code, accept the booking and save a `zoom.us` link. The student gets the meeting link by email.
-
-Then clear up. The site has no delete button, so the test booking stays in the list:
-
-- [ ] As the mentor, choose **Mark session held**. This cancels the reminders. Do not leave feedback: it would become a public review.
+- [ ] Admin, Mentors, **+ Register a mentor**: name "Test Mentor", your second email and mobile, any category, both fees `0`. It is refused: every fee must be ₹1 or more. Enter `1` and `1`. The mentor is public at once.
+- [ ] On the site, Test Mentor shows both fees and the button says **Opening soon** and cannot be pressed. A line above says "Booking opens soon."
+- [ ] Under Research & Publication, the paper button also says **Opening soon**.
+- [ ] Log in at `/#/mentor` with the emailed code. The portal opens with no bookings.
+- [ ] Admin, Requests: "Corporate Law" shows `0` requests.
 - [ ] Admin, Mentors, Test Mentor, **Revoke access**. The mentor leaves the public site.
+
+A full booking, with its emails and meeting link, cannot be tested on production until payments exist. Test it on staging.
 
 Real mentors are added the same way. They need no password: they log in at `/#/mentor` with an emailed code. Team members see only the sections you tick.
 
 ### 3.6 Public text
 
 - [ ] `/#/terms` and `/#/privacy`: no square brackets, no "Insert", and the right name, address, email and website.
-- [ ] About section: no "Founder name", "Team member name" or "Demo note".
+- [ ] No page says "free", "Razorpay" or "demo". The About section shows no people, or only real ones the client approved.
 - [ ] The client confirms both phone numbers are answered: the site shows +91 91423 34185, while four of the emails and the grievance contact show +91 93419 00487.
 - [ ] The client's lawyer has approved the AI sentence in Privacy section 6 (Q21 in `docs/client-questions.md`).
 
@@ -219,7 +218,7 @@ Announce the site only when every box is ticked.
 SELECT (SELECT COUNT(*) FROM docs WHERE tbl = 'meta' AND id = 'seed') AS sample_data, (SELECT COUNT(*) FROM docs WHERE tbl IN ('booking', 'research', 'mentor', 'staff') AND data LIKE '%@example.com%') AS sample_people;
 ```
 
-- [ ] Payments: no Razorpay variables are set. When the payment release arrives, test keys (`rzp_test_…`) stay on staging. Live keys (`rzp_live_…`) go on `legiloom` only after Razorpay has activated the account and the client has approved it in writing.
+- [ ] Payments: the booking and paper buttons say "Opening soon", and no Razorpay variables are set. When the payment release arrives, test keys (`rzp_test_…`) stay on staging. Live keys (`rzp_live_…`) go on `legiloom` only after Razorpay has activated the account and the client has approved it in writing.
 - [ ] The client knows that reminder emails go out only when someone opens the site or a portal page. Production has no scheduled job yet, so with no visitors a reminder can arrive late, even after the session.
 - [ ] A first backup is saved (section 5).
 
@@ -256,20 +255,27 @@ npx wrangler d1 time-travel restore legiloom-prod --bookmark=<bookmark>
 
 Cloudflare keeps 7 days of history on the free plan and 30 days on the paid plan. The command prints a bookmark that undoes the restore; save it.
 
+### The site is closed by a demo setting
+
+Every page shows "We'll be right back" and `/api/health` answers 503 with an `error` that names `DEMO_MODE` and `DEMO_SHOW_OTP`. One of them is set on `legiloom`. The guard refused every request, so nothing was read, erased, loaded or emailed.
+
+1. Delete both variables in the dashboard. Setting them to `false` is not enough.
+2. Deploy again, then repeat 3.1. No restore is needed.
+
 ### Demo mode was on
 
-If `/api/health` ever shows `"demo": true`, assume the real data is gone: the first visitor after that deploy replaces it with sample data.
+This can happen only when `DEMO_MODE` is `true` **and** `SITE_URL` is a local address or has "staging" in its host. If `/api/health` ever shows `"demo": true`, assume the real data is gone: the first visitor after that deploy replaces it with sample data.
 
-1. Delete `DEMO_MODE` in the dashboard and deploy again.
+1. Delete `DEMO_MODE`, correct `SITE_URL` and deploy again.
 2. Restore the database to a time before that deploy.
 3. Run the query in section 4. Both numbers must be `0`.
 
 ### Stop email quickly
 
 1. **Fastest:** delete the production API key in Brevo. No deploy needed. Emails then show as **Failed** in the Emails tab. Health still says `brevo`, and people who ask for a login code are told it was sent.
-2. **Then:** delete `BREVO_API_KEY` in Cloudflare and deploy again. Health says `outbox`, and mentor and team logins say codes cannot be emailed.
+2. **Then:** delete `BREVO_API_KEY` in Cloudflare and deploy again. Health says `not configured`, and mentor and team logins say codes cannot be emailed.
 
-In both cases the owner can still log in and students can still book. Emails from that time are never sent later, and after step 2 the Emails tab marks them "Sent" although they were not. Write down the start and end times, then contact those students and mentors yourself.
+In both cases the owner can still log in. Emails from that time are never sent later: the Emails tab marks them **Failed** after step 1 and **Not sent** after step 2. Use those two filters to find the people to contact yourself.
 
 ### Log people out
 
@@ -289,7 +295,7 @@ Do not change `SESSION_PEPPER` to log people out. It ends no session, and it bre
 
 ## 6. Never do
 
-- Never set `DEMO_MODE` on `legiloom`, not even for a minute. With `true`, the first request deletes every real booking, mentor and paper and loads sample data.
+- Never set `DEMO_MODE` or `DEMO_SHOW_OTP` on `legiloom`, not even for a minute or as `false`: the site closes. Never give `legiloom` a `SITE_URL` with "staging" in its host: together with `DEMO_MODE` set to `true`, the first request deletes every real booking, mentor and paper.
 - Never reuse the staging `SESSION_PEPPER`, owner password or API keys.
 - Never paste a secret into chat, an issue, a pull request, a screenshot or a file in this repository. If it happens, replace the secret.
 - Never run tests, seeds or resets against `legiloom`.

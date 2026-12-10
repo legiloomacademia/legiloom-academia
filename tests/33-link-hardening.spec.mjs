@@ -3,11 +3,11 @@ import { test, expect } from '@playwright/test';
 import { createCore } from '../functions/lib/core.mjs';
 import { demoToken } from '../functions/lib/seed.mjs';
 import { memoryStore } from './memory-store.mjs';
-import { cookieToken } from './helpers.mjs';
+import { DEMO_ENV, cookieToken } from './helpers.mjs';
 
 // A demo core on a memory store; lag makes parallel calls interleave like D1 over the network.
 async function mk(opts = { lag: true }) {
-  const store = memoryStore(opts); const core = createCore({ store, env: { DEMO_MODE: 'true', OTP_IP_LIMIT: '1000' } });
+  const store = memoryStore(opts); const core = createCore({ store, env: { ...DEMO_ENV, OTP_IP_LIMIT: '1000' } });
   const call = (m, p, b, t = '', ip = '1.1.1.1') => core.handle(m, p, b || {}, ip, { admin: t, mentor: t });
   await call('GET', '/api/mentors');   // seeds
   const owner = () => call('POST', '/api/admin/login', { email: 'admin@demo.in', password: 'Demo@2026' }).then(cookieToken);
