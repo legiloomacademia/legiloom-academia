@@ -34,6 +34,7 @@ test('Terms of Service and Privacy Policy show the client text', async ({ page }
   check('terms 17: address and grievance contact', t17.includes('Address: ' + ADDRESS) && t17.includes('Grievance contact/person: ' + GRIEVANCE), t17);
   check('terms: no placeholder is left', !body.includes('['), body.match(/\[[^\]]*\]/g));
   check('terms: no recording wording', !RECORDING_WORDS.test(body), body.match(RECORDING_WORDS));
+  check('terms 9: participants may not record a session, as the client wrote it', (await page.locator('#legal li').allTextContents()).includes('Not record, reproduce, distribute or publish a session without the necessary permission.'));
   check('terms: dated from the version constant', body.includes('Last updated 10 December 2026'));
   check('terms: placeholder note is gone', (await page.locator('[data-t="legal-note"]').count()) === 0);
   await axe(page, 'terms');
