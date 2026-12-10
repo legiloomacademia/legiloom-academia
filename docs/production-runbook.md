@@ -1,0 +1,299 @@
+# Production runbook: first deploy of `legiloom`
+
+For the owner. Agents never run these steps. Written on 10 Dec 2026 against `main` at `46dbce7`.
+
+| Thing | Value |
+| --- | --- |
+| Cloudflare Pages project | `legiloom` (Direct Upload, not connected to Git) |
+| Git branch to deploy | `release` |
+| D1 database | `legiloom-prod`, bound as `DB` |
+| Public address | `https://academia.legiloom.org` |
+| Project address | `https://legiloom.pages.dev` |
+
+Commands that start with `npx wrangler` act on the client's Cloudflare account. Only the owner runs them, and only the ones written here.
+
+## 0. Stop: fix these first
+
+Do not deploy until each box is ticked.
+
+- [ ] **`release` holds the current code.** On 10 Dec it was still the old demo (`3f7fc11`, 113 commits behind `main`). That build ignores `DEMO_MODE`: it always loads sample mentors and bookings, replaces any real data when it does, and accepts a default owner password that is written in the code. Open a pull request from `main` to `release`, wait for the `test` check, and merge it with a merge commit. Never push to `release` directly.
+- [ ] **The About section has real people.** `public/index.html` still shows "Founder name", "Co-founder name", "Team member name" and a line starting "Demo note", to every visitor, with `DEMO_MODE` off too. This needs a code change on `main` before the pull request above. You can deploy without it, but do not announce the site.
+- [ ] **The client accepts that only free sessions work.** There is no payment code yet. A paid booking or a plagiarism check answers "Payments are not open yet. Please check back soon.", although the page still shows prices and "Secure payment via Razorpay".
+
+## 1. Prerequisites
+
+- [ ] Access to the client's Cloudflare account, the GoDaddy DNS for `legiloom.org`, and the client's Brevo account.
+- [ ] A password manager entry for the production values. Cloudflare does not show an encrypted value again after you save it.
+- [ ] Node 22 and Git on your computer.
+- [ ] Brevo: the domain `legiloom.org` is authenticated and the sender address is verified.
+- [ ] Brevo, Security, Authorized IPs: blocking of unknown IP addresses is **off**. Cloudflare has no fixed address, so blocking stops all email. Brevo can turn this on by itself after 30 days, so check it again then.
+- [ ] The real WhatsApp group invite link from the client.
+- [ ] For testing: two email addresses and two mobile numbers you control. The site refuses the same email or number for both a mentor and a team member.
+
+### Variables
+
+Set these on `legiloom`, **Production** environment only. Examples show the format; they are not real values.
+
+| Name | Secret | Needed | Example format | Where to get it |
+| --- | --- | --- | --- | --- |
+| `SESSION_PEPPER` | **Yes** | Yes | 64 hex characters | Make a new one: run `openssl rand -hex 32` on your own computer. Never reuse the staging value. Save it: if it is lost or changed, every student link stops working |
+| `ADMIN_EMAIL` | No | Yes | `owner@example.com` | The owner's login email |
+| `ADMIN_PASSWORD` | **Yes** | Yes | 20 or more random characters | Make it in the password manager. Not the staging password |
+| `SITE_URL` | No | Yes | `https://academia.legiloom.org` | Exactly this, no path after it |
+| `BREVO_API_KEY` | **Yes** | Yes | `<Brevo v3 API key>` | Brevo, SMTP & API, API keys. Not the SMTP key. Make a separate key for production |
+| `MAIL_FROM_EMAIL` | No | Yes | `academia@legiloom.org` | The sender verified in Brevo |
+| `MAIL_REPLY_TO` | No | Yes | `support@example.com` | The client's support inbox |
+| `MAIL_FROM_NAME` | No | Yes | `Legiloom Academia` | Fixed text |
+| `GEMINI_API_KEY` | **Yes** | Optional | `<Google AI Studio key>` | The client's Google AI Studio account. Without it the AI guide gives built-in answers |
+| `GEMINI_MODEL` | No | Optional | `<model name>` | Leave out to use the default in `functions/lib/ai.mjs` |
+| `MAIL_DAILY_CAP` | No | Optional | `280` | Leave out on Brevo's free plan (300 a day). `0` does not stop email; it means 280 |
+| `MAX_FILE_MB` | No | Optional | `4` | Leave out |
+| `OTP_IP_LIMIT` | No | Optional | `20` | Leave out. Only the tests raise it |
+| `DEBUG_ERRORS` | No | Optional | `1` | Any value writes unexpected errors to the Cloudflare log. Leave out unless you are looking for a fault |
+
+Do **not** create these on `legiloom`:
+
+| Name | Why |
+| --- | --- |
+| `DEMO_MODE` | `true` erases the real data and loads sample data (see "Never do") |
+| `DEMO_SHOW_OTP` | Only has an effect in demo mode |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | No code reads them yet. Add them when the payment release says so |
+
+What happens when a needed variable is missing:
+
+| Missing | Result |
+| --- | --- |
+| `DB` binding | Every page shows "We'll be right back"; `/api/health` answers 503 with `"db": false` |
+| `SESSION_PEPPER` | Bookings answer "Booking is not set up yet."; mentor and team logins answer "Login is not set up yet." |
+| `ADMIN_EMAIL` or `ADMIN_PASSWORD` | Owner login answers "Admin login is not set up yet." There is no default login |
+| `BREVO_API_KEY`, `MAIL_FROM_EMAIL` or `MAIL_REPLY_TO` | No email leaves the site and mentor and team logins stop, but **bookings still go through** and the Emails tab still says "Sent" |
+| `MAIL_FROM_NAME` | Email is sent without a sender name |
+| `SITE_URL` | Links in emails use whatever address the visitor was on, for example `legiloom.pages.dev` |
+
+## 2. First deploy
+
+Do the steps in this order.
+
+### 2.1 Create the database tables
+
+1. Cloudflare dashboard, D1 SQL database. Open `legiloom-prod` (create it if it does not exist).
+2. Check it is empty: the Tables tab lists nothing. If it lists tables, stop and find out why.
+3. Open **Console**, paste the three statements below one at a time, and choose **Execute** after each.
+
+```sql
+CREATE TABLE IF NOT EXISTS docs (tbl TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (tbl, id));
+CREATE TABLE IF NOT EXISTS slots (mentor_id TEXT NOT NULL, slot TEXT NOT NULL, booking_id TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('held','booked','offered')), expires_at INTEGER, PRIMARY KEY (mentor_id, slot));
+CREATE INDEX IF NOT EXISTS slots_booking ON slots (booking_id);
+```
+
+These are copied from `init()` in `functions/lib/store.mjs`; if that file has changed, use its version. There are no migration files. The site runs the same statements itself on the first request after `/api/health`, so a missed step here does no harm. Doing it by hand proves you have the right database.
+
+Nothing else needs loading. With `DEMO_MODE` absent the site adds no mentors, bookings or settings.
+
+### 2.2 Connect the database and set the variables
+
+In the dashboard: Workers & Pages, `legiloom`, Settings. Choose the **Production** environment.
+
+1. **Bindings**, Add, D1 database: variable name `DB`, database `legiloom-prod`. Read the name twice: `legiloom-staging` is in the same account.
+2. **Variables and Secrets**, Add: type in each variable from section 1. For the rows marked secret, choose **Encrypt** before saving.
+3. **Compatibility date**: use the same date as `legiloom-staging`. The repository does not set one.
+4. Leave the **Preview** environment empty: no variables and no `DB`. Preview addresses are public, and an empty one can only answer "not available".
+5. Read the list once more. `DEMO_MODE` is not there.
+
+### 2.3 Deploy from `release`
+
+Use a clean copy of `release`, so nothing unfinished on your computer goes live. From the main checkout:
+
+```bash
+git fetch origin
+git worktree add --detach ../legiloom-release origin/release
+cd ../legiloom-release
+git log -1 --oneline                     # the merge from section 0, not 3f7fc11
+grep "DEMO_MODE ===" public/config.mjs    # must print one line; the old demo has no such file
+npm ci
+npx wrangler login
+npx wrangler whoami                      # must be the client's account
+npx wrangler pages deploy public --project-name legiloom --branch release
+```
+
+- Run the deploy from the repository root, so `functions/` is included. Dragging files into the dashboard does not work: it leaves the API out.
+- If Wrangler offers to **create** a project, answer no. The name or the account is wrong.
+- Open the project's Deployments list. The new deployment must say **Production**.
+
+If it says **Preview**, the project's production branch is not `release`. The live address is unchanged. The dashboard cannot change this for a Direct Upload project; Cloudflare's "Update Project" API call can (`production_branch` set to `release`). While nothing is live you can instead delete the empty `legiloom` project, run `npx wrangler pages project create legiloom --production-branch release`, and repeat 2.2. Deleting also removes its variables. Check the name twice first: never `mentor-demo` or `legiloom-staging`.
+
+Any later change to a variable or binding needs this deploy command again before it takes effect.
+
+### 2.4 Check the project address
+
+Open `https://legiloom.pages.dev/api/health` and compare it with section 3.1. Fix any difference before adding the domain. If the project's page shows a different `pages.dev` address, use that one here and in 2.5.
+
+### 2.5 Add the domain
+
+Add it in Cloudflare **first**. A DNS record without this step shows error 522.
+
+1. Cloudflare: `legiloom`, Custom domains, Set up a custom domain, `academia.legiloom.org`, Continue.
+2. GoDaddy, DNS for `legiloom.org`, add a record:
+
+| Type | Name | Value | TTL |
+| --- | --- | --- | --- |
+| CNAME | `academia` | `legiloom.pages.dev` | Default |
+
+3. Do not change the nameservers or any other record: the Brevo records are in the same list. If an `academia` record already exists, stop and check what uses it.
+4. Wait until Cloudflare shows the domain as **Active**, then open `https://academia.legiloom.org`. If the certificate stays pending, look for CAA records at GoDaddy that do not allow Cloudflare's certificate authorities.
+
+## 3. Checks after the deploy
+
+Do all of these on `https://academia.legiloom.org`. Set the WhatsApp link (3.3) before the test booking, because emails carry it.
+
+### 3.1 Health
+
+`/api/health` must answer exactly this:
+
+| Field | Must be | If not |
+| --- | --- | --- |
+| `ok` | `true` | See `db` |
+| `db` | `true` | The `DB` binding is missing, or the database did not answer within 3 seconds |
+| `demo` | `false` | **Stop.** Follow "Demo mode was on" in section 5 |
+| `mail` | `"brevo"` | `"outbox"` means `BREVO_API_KEY`, `MAIL_FROM_EMAIL` or `MAIL_REPLY_TO` is missing |
+| `ai` | `true` | `false` means there is no `GEMINI_API_KEY`. Fine if that was the choice |
+| `calls` | `"zoom"` | Fixed text |
+
+Health only shows that the settings exist. It does not test the Brevo key, the Gemini key, the tables or which database is connected. The next checks do.
+
+### 3.2 Owner login
+
+- [ ] `/#/admin`, **Owner**: no demo login hint is shown.
+- [ ] `admin@demo.in` is refused.
+- [ ] `ADMIN_EMAIL` and `ADMIN_PASSWORD` work. The owner account is these two variables; there is no database record to create.
+- [ ] There is no "Reset demo data" button and no demo bar at the bottom.
+- [ ] Bookings, Mentors and Team & access are empty.
+- [ ] In the D1 console for `legiloom-prod`, `SELECT tbl, COUNT(*) FROM docs GROUP BY tbl;` lists `sess` and `audit` rows. This proves the site uses the right database.
+
+### 3.3 WhatsApp link
+
+- [ ] Admin, Settings: paste the real group invite link and choose **Save settings**. Until you save, the site and the emails use a made-up demo link. To show no link, empty the box and save.
+- [ ] Reload the home page and open the link in the footer.
+
+### 3.4 One real login code
+
+The owner login sends no code, so this needs a team member.
+
+- [ ] Admin, Team & access, **+ Add team member**: your own name, email and mobile, with access to Bookings.
+- [ ] In a private window: `/#/admin`, **Team member**, enter that email, **Email me a code**. No code appears on the screen.
+- [ ] The email arrives from the right sender, and the code logs you in.
+
+If it does not arrive, open Admin, Emails. **Failed** with `email provider answered 401` means a wrong key or a blocked IP address.
+
+### 3.5 Add a mentor and make one free test booking
+
+- [ ] Admin, Mentors, **+ Register a mentor**: name "Test Mentor", your second email and mobile, any category, both fees `0`. The mentor is public at once.
+- [ ] On the site, book a 10-minute session with Test Mentor. Slots open 24 hours ahead.
+- [ ] The first booking ID is `BK-1043`.
+- [ ] The student email arrives. Its tracking link starts with `https://academia.legiloom.org/` and opens the booking, and the WhatsApp link is the real one.
+- [ ] Log in at `/#/mentor` with the emailed code, accept the booking and save a `zoom.us` link. The student gets the meeting link by email.
+
+Then clear up. The site has no delete button, so the test booking stays in the list:
+
+- [ ] As the mentor, choose **Mark session held**. This cancels the reminders. Do not leave feedback: it would become a public review.
+- [ ] Admin, Mentors, Test Mentor, **Revoke access**. The mentor leaves the public site.
+
+Real mentors are added the same way. They need no password: they log in at `/#/mentor` with an emailed code. Team members see only the sections you tick.
+
+### 3.6 Public text
+
+- [ ] `/#/terms` and `/#/privacy`: no square brackets, no "Insert", and the right name, address, email and website.
+- [ ] About section: no "Founder name", "Team member name" or "Demo note".
+- [ ] The client confirms both phone numbers are answered: the site shows +91 91423 34185, while four of the emails and the grievance contact show +91 93419 00487.
+- [ ] The client's lawyer has approved the AI sentence in Privacy section 6 (Q21 in `docs/client-questions.md`).
+
+## 4. Go-live gate
+
+Announce the site only when every box is ticked.
+
+- [ ] All of section 3 is done.
+- [ ] `DEMO_MODE` and `DEMO_SHOW_OTP` are absent from `legiloom`, and health shows `"demo": false`.
+- [ ] No demo data. In the D1 console for `legiloom-prod`, both numbers must be `0`:
+
+```sql
+SELECT (SELECT COUNT(*) FROM docs WHERE tbl = 'meta' AND id = 'seed') AS sample_data, (SELECT COUNT(*) FROM docs WHERE tbl IN ('booking', 'research', 'mentor', 'staff') AND data LIKE '%@example.com%') AS sample_people;
+```
+
+- [ ] Payments: no Razorpay variables are set. When the payment release arrives, test keys (`rzp_test_…`) stay on staging. Live keys (`rzp_live_…`) go on `legiloom` only after Razorpay has activated the account and the client has approved it in writing.
+- [ ] The client knows that reminder emails go out only when someone opens the site or a portal page. Production has no scheduled job yet, so with no visitors a reminder can arrive late, even after the session.
+- [ ] A first backup is saved (section 5).
+
+## 5. Rollback and recovery
+
+### Bad deploy, data fine
+
+Dashboard: `legiloom`, Deployments, the three-dot menu on the last good **Production** deployment, **Rollback to this deployment**. Then check `/api/health`. Cloudflare does not say which variables a rolled-back build uses.
+
+The first deploy has nothing to roll back to. If it is bad, remove the custom domain in Cloudflare and the `academia` record at GoDaddy, then fix and deploy again. `legiloom.pages.dev` stays reachable.
+
+Never roll back to `3f7fc11` or the tag `v0.9-demo` (the same commit): that build replaces the database with sample data.
+
+### Back up the database
+
+Before every deploy after the first:
+
+```bash
+npx wrangler d1 export legiloom-prod --remote --output="$HOME/legiloom-backups/legiloom-prod-$(date +%F-%H%M).sql"
+npx wrangler d1 time-travel info legiloom-prod    # note the bookmark it prints
+```
+
+- The export is the one command here that uses `--remote`. It only reads. Agents are blocked from running it.
+- The site cannot use the database while the export runs, so do it at a quiet hour. Create the folder first.
+- The file holds students' and mentors' personal and bank details. Keep it encrypted, outside the repository, and delete old copies.
+
+### Restore the database
+
+**Destructive:** this overwrites the whole database. Every booking made after the restore point is lost. Export first, and tell the client.
+
+```bash
+npx wrangler d1 time-travel restore legiloom-prod --bookmark=<bookmark>
+```
+
+Cloudflare keeps 7 days of history on the free plan and 30 days on the paid plan. The command prints a bookmark that undoes the restore; save it.
+
+### Demo mode was on
+
+If `/api/health` ever shows `"demo": true`, assume the real data is gone: the first visitor after that deploy replaces it with sample data.
+
+1. Delete `DEMO_MODE` in the dashboard and deploy again.
+2. Restore the database to a time before that deploy.
+3. Run the query in section 4. Both numbers must be `0`.
+
+### Stop email quickly
+
+1. **Fastest:** delete the production API key in Brevo. No deploy needed. Emails then show as **Failed** in the Emails tab. Health still says `brevo`, and people who ask for a login code are told it was sent.
+2. **Then:** delete `BREVO_API_KEY` in Cloudflare and deploy again. Health says `outbox`, and mentor and team logins say codes cannot be emailed.
+
+In both cases the owner can still log in and students can still book. Emails from that time are never sent later, and after step 2 the Emails tab marks them "Sent" although they were not. Write down the start and end times, then contact those students and mentors yourself.
+
+### Log people out
+
+| Goal | Do this |
+| --- | --- |
+| One mentor or team member | Admin, Mentors or Team & access, **Revoke access** |
+| Everyone | D1 console for `legiloom-prod`, the statement below |
+| Owner password leaked | Change `ADMIN_PASSWORD`, deploy again, **then** run the statement below. A new password alone does not end old sessions |
+
+```sql
+DELETE FROM docs WHERE tbl = 'sess';
+```
+
+**Destructive, but limited to logins:** it ends every owner, team and mentor session. Bookings and student links are not touched. Check the whole line, including `WHERE`, before you choose Execute.
+
+Do not change `SESSION_PEPPER` to log people out. It ends no session, and it breaks every student link already sent. Change it only if it has leaked. Then send each student with an open booking or paper a new link with **Replace student link**.
+
+## 6. Never do
+
+- Never set `DEMO_MODE` on `legiloom`, not even for a minute. With `true`, the first request deletes every real booking, mentor and paper and loads sample data.
+- Never reuse the staging `SESSION_PEPPER`, owner password or API keys.
+- Never paste a secret into chat, an issue, a pull request, a screenshot or a file in this repository. If it happens, replace the secret.
+- Never run tests, seeds or resets against `legiloom`.
+- Never write to `legiloom-prod` with `--remote`.
+- Never push straight to `release`, and never deploy from a working copy with unfinished changes.
+- Never deploy `3f7fc11` or `v0.9-demo` to `legiloom`.
+- Never touch the `mentor-demo` project.
