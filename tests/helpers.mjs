@@ -112,6 +112,9 @@ export async function solveChallenge(page, selector) {
   await page.fill(selector, String(+m[1] + +m[2]));
 }
 
+/** Call-recording wording (Task 26B: the client dropped recording). Business "records", "record-keeping" Privacy 10's "recording of a minor's personal information" and Terms 9's ban on participants recording are fine. */
+export const RECORDING_WORDS = /\brecord(ing|ings|ed)?\b(?!-keeping| of a minor's personal information|, reproduce, distribute or publish a session)/i;
+
 /** Collects page errors and console errors (ignoring blocked web fonts and expected 400s). */
 export function watchErrors(page) {
   const errors = [];
