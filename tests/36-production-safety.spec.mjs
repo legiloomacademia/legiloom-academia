@@ -66,6 +66,17 @@ for (const SITE_URL of ['https://legiloom-staging.pages.dev', 'http://localhost:
     expect(h.status).toBe(200); expect(h.data).toMatchObject({ ok: true, demo: true }); expect(h.data.error).toBeUndefined();
   });
 }
+test('demo guard: the cron run is refused too, so a closed site sends no due reminder', async () => {
+  const { store } = await site({});
+  const env = { ...MAIL_ENV, SESSION_PEPPER: 'test-only', CRON_SECRET: 'cron-test-only', DEMO_SHOW_OTP: 'true', SITE_URL: LIVE };
+  await store.put('mail', 'ML1', { id: 'ML1', kind: 'student_reminder', to: 'riya@example.com', toName: 'Riya Shah', role: 'student', bookingId: 'BK-1', at: 1, status: 'scheduled', cond: { status: 'confirmed' } });
+  const before = store.dump();
+  await withMailApi(async calls => {
+    expect(await createCore({ store, env }).handle('POST', '/api/cron/mail', {}, '1.1.1.1', {}, 'cron-test-only')).toEqual(CLOSED);
+    expect(calls).toHaveLength(0);
+  });
+  expect(store.dump()).toBe(before);
+});
 test('demo guard: a production site without the demo settings works', async () => {
   const { call } = await site({ SITE_URL: LIVE });
   expect((await call('GET', '/api/mentors')).data.mentors).toHaveLength(1);

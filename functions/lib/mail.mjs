@@ -5,6 +5,7 @@ import { validEmail } from '../../public/validate.mjs';
 import { rnd } from './util.mjs';
 
 export const MASK = '••••••';   // what the outbox shows in place of a login code or an access token
+const OVER = 'daily email limit reached', WAITING = 'waiting: the daily email limit for reminders is reached';
 
 export function createMail({ store, now, env, settings, MAIL_TICK }) {
   // ----- email: every notification, confirmation and login code goes by email -----
@@ -92,7 +93,8 @@ export function createMail({ store, now, env, settings, MAIL_TICK }) {
     const rec = { id: 'ML' + t + rnd(4), kind, to: to.email, toName: to.name, role: to.role, bookingId: (ctx && ctx.b && ctx.b.id) || (ctx && ctx.r && ctx.r.id) || '', created: t, at: due ? opts.at : t, status: due ? 'scheduled' : 'sent', cond: opts.cond || null };
     if (!due) {
       if (await mailQuota(kind)) await sendNow(rec, ctx, opts.secret);
-      else { const c = compose(kind, ctx); rec.subject = c.subject; rec.body = c.body; rec.status = 'skipped'; rec.why = 'daily email limit reached'; }
+      else if (opts.cond) { rec.subject = compose(kind, ctx).subject; rec.status = 'scheduled'; rec.why = WAITING; }   // a reminder: processMail tries again
+      else { const c = compose(kind, ctx); rec.subject = c.subject; rec.body = c.body; rec.status = 'skipped'; rec.why = OVER; }
     } else rec.subject = compose(kind, ctx).subject;
     await store.put('mail', rec.id, rec);
     return rec.status;
@@ -122,6 +124,7 @@ export function createMail({ store, now, env, settings, MAIL_TICK }) {
       if (b.link && b.link.url) await sendMail('student_link', student, c);
       const cond = { status: 'confirmed', mentorId: b.mentorId, slot: b.slot };
       const start = slotMs(b.slot); const p = istParts(start);
+      if (start <= now()) return;
       await sendMail('student_reminder', student, c, { at: start - 3600000, cond });
       await sendMail('mentor_today', mentor, c, { at: Math.min(Date.UTC(p.y, p.m, p.d, 8) - IST, start - 3600000), cond });
     }
@@ -129,21 +132,39 @@ export function createMail({ store, now, env, settings, MAIL_TICK }) {
     if (event === 'newtimes') await sendMail('student_newtimes', student, c);
     if (event === 'refund') await sendMail('student_refund', student, c);
   }
-  // Sends scheduled emails that have fallen due (checked at most every 20 seconds per server instance).
-  // shortcut: runs inside a visitor's request, one email after another, so a slow provider slows that request; the cron Worker (Task 27C) takes it over.
-  async function processMail() {
-    const t = now(); if (t - MAIL_TICK.at < 20000) return; MAIL_TICK.at = t;
-    const due = (await store.all('mail')).filter(x => x.status === 'scheduled' && x.at <= t);
+  // Sends scheduled emails that have fallen due and returns how many ended in each state. The cron Worker (workers/cron) runs it on time,
+  // with force. Visitors' requests still run it, at most every 20 seconds per server instance, so without the Worker reminders are late, not lost.
+  // Over the daily limit a reminder waits: every run tries it again until the session starts or the day ends in India.
+  // shortcut: one email after another, about 7 database calls each, so one run handles about 6 on Workers Free (50 calls a request) and 140 on Workers Paid; batch the calls if more are ever due at once.
+  async function processMail(force) {
+    const done = { sent: 0, failed: 0, waiting: 0, skipped: 0, cancelled: 0 };
+    const t = now(); if (!force && t - MAIL_TICK.at < 20000) return done; MAIL_TICK.at = t;
+    const due = (await store.all('mail')).filter(x => x.status === 'scheduled' && x.at <= t).sort((x, y) => x.at - y.at);
     for (const x of due) {
-      const c = x.bookingId ? await mailCtx(x.bookingId) : null;
-      const k = x.cond || {}; const b = c && c.b;
-      const still = b && (!k.status || b.status === k.status) && (!k.slot || b.slot === k.slot) && (!k.mentorId || b.mentorId === k.mentorId);
-      if (!still) { x.status = 'cancelled'; x.why = 'booking changed before it was due'; }
-      else if (!(await store.add('mailsend', x.id, { at: t }))) continue;   // another server instance is sending it
-      else if (!(await mailQuota(x.kind))) { x.status = 'skipped'; x.why = 'daily email limit reached'; }
-      else { x.at = t; await sendNow(x, c); }
+      if (!(await store.add('mailsend', x.id, { at: now() }))) {
+        // Another run has it. If that run died before recording the result, say so after 10 minutes; sending again could send it twice.
+        const claim = await store.get('mailsend', x.id);
+        if (!claim || claim.at > t - 600000) continue;
+        x.status = 'failed'; x.why = 'sending was interrupted, so it may not have arrived';
+      } else try {
+        const c = x.bookingId ? await mailCtx(x.bookingId) : null;
+        const k = x.cond || {}; const b = c && c.b;
+        const still = b && (!k.status || b.status === k.status) && (!k.slot || b.slot === k.slot) && (!k.mentorId || b.mentorId === k.mentorId);
+        const started = still && slotMs(b.slot) <= now(), waited = x.why === WAITING;
+        if (!still) { x.status = 'cancelled'; x.why = 'booking changed before it was due'; }
+        else if (waited && (started || dateKey(istParts(x.at)) !== dateKey(istParts(t)))) { x.status = 'skipped'; x.why = OVER; }
+        else if (started) { x.status = 'cancelled'; x.why = 'the session had already started'; }
+        else if (!(await mailQuota(x.kind))) x.why = WAITING;
+        else { x.at = now(); x.why = ''; await sendNow(x, c); }
+      } catch (e) {
+        console.error('Email not sent: ' + x.id + ' ' + x.kind);   // never the error: it can quote the booking
+        x.status = 'failed'; x.why = 'the email could not be prepared';
+      }
       await store.put('mail', x.id, x);
+      if (x.status === 'scheduled') await store.del('mailsend', x.id);   // waiting: give the claim back, after the record is written
+      done[x.status === 'scheduled' ? 'waiting' : x.status]++;
     }
+    return done;
   }
 
   return { mailCtx, compose, sendMail, bookingMails, processMail, MAIL_CAP, MAIL_LABEL, MAIL_LIVE, MAIL_OFF };

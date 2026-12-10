@@ -103,7 +103,7 @@ Added 26 Nov with Part D:
 - [ ] Set `SITE_URL` on both projects. Turn on Dependabot and secret scanning. Create the Sentry project. Turn on Workers Paid before 1 Dec.
 - [x] Put the client's documents in `docs/client/` (26 Nov).
 - [ ] Send `docs/client-questions.md` to the client. Task 28 needs the answers; Q21 needs their lawyer.
-- [ ] After Task 27C merges: deploy `workers/cron` yourself, once `database_id` for `legiloom-staging` is filled in. No agent and no workflow deploys it. A production cron Worker is a later manual task.
+- [ ] After Task 27C merges: deploy `workers/cron` yourself, following README "Reminders on time". No agent and no workflow deploys it. It only sends on a site with real email on, so not on staging (changed 10 Dec).
 
 ---
 
@@ -770,6 +770,12 @@ The emails need Request ID, Practice Area, Consultation Mode, Meeting Link or Ad
 - [ ] **Step 4:** Run specs 30, 21, 01, 04, 12, 13. Expected: PASS. Commit `feat: 10-hour mentor and 12-hour pick deadlines with refund or reschedule`.
 
 ### Task 27C: Cron Worker and 1-hour reminders
+
+**Changed by the owner, 10 Dec. Where this differs from the text below, this is what was built:**
+- The Worker has no database. It calls `POST /api/cron/mail` on the site with a shared secret (`CRON_SECRET`), so the email key stays in one place. `runScheduled` and `[[d1_databases]]` do not exist; the Worker is `legiloom-cron`.
+- The site runs `processMail`. Task 27B is not built, so there is no `runDue` and the cron does not expire bookings yet; 27B adds its deadlines to the same call.
+- `mentor_today` keeps Task 26D's time: 8 AM or 1 hour before, whichever is earlier. The `mailsend` claim is Task 26D's.
+- Added: a reminder over the daily limit waits ("On hold") instead of being skipped at once.
 
 Pages Functions have no cron triggers, so a small Worker on a 5-minute schedule binds the staging D1 and calls `runDue`. Reminders therefore go out 55 to 60 minutes before the call.
 
