@@ -73,3 +73,37 @@ test('footer links to About us, Terms of Service and Privacy Policy', async ({ p
   }
   await page.goto('/'); await axe(page, 'home with footer');
 });
+
+// Task 26C: the client's support address replaces the old one everywhere.
+const SUPPORT = 'support.legiloomacademia@gmail.com', OLD_EMAIL = new RegExp('contact' + 'legiloom', 'i'); // built in parts so the old address never appears in the repo
+test('the legal pages and footer show the support email and never the old one', async ({ page, request }) => {
+  await open(page, '#/terms');
+  const t2 = await sectionText(page, '2. Business Information'), t7 = await sectionText(page, '7. Cancellation'), t17 = await sectionText(page, '17. Contact and Grievances');
+  check('terms 2: official email', t2.includes('Official email: ' + SUPPORT), t2);
+  check('terms 7: cancellation requests go to it', t7.includes('sent to ' + SUPPORT + ' within 12 hours'), t7);
+  check('terms 17: contact email', t17.replace(/\s+/g, ' ').includes('Email: ' + SUPPORT + ' Address:'), t17);
+  check('terms: old address is gone', !OLD_EMAIL.test(await page.textContent('#legal')));
+  await open(page, '#/privacy');
+  const p2 = await sectionText(page, '2. Business and Privacy Contact Details'), p11 = await sectionText(page, '11. Your Privacy Requests'), p14 = await sectionText(page, '14. Contact and Privacy Grievances');
+  check('privacy 2: privacy contact email', p2.includes('Privacy contact email: ' + SUPPORT), p2);
+  check('privacy 11: requests go to it', p11.includes('sent to ' + SUPPORT + '.'), p11);
+  check('privacy 14: contact email', p14.replace(/\s+/g, ' ').includes('Email: ' + SUPPORT + ' Address:'), p14);
+  check('privacy: old address is gone', !OLD_EMAIL.test(await page.textContent('#legal')));
+  await page.goto('/');
+  await page.waitForSelector('footer .foot-links');
+  check('footer: old address is not shown', !OLD_EMAIL.test(await page.textContent('footer')));
+  check('the served page never mentions the old address', !OLD_EMAIL.test(await (await request.get('/')).text()));
+});
+
+// Task 26C: the website helpline is the client's number, with no placeholder note.
+test('the helpline shows the client number in the footer, the help box and the legal pages', async ({ page, request }) => {
+  const HELPLINE = '+91 91423 34185';
+  await page.goto('/'); await page.waitForSelector('footer .foot-links');
+  check('footer helpline', (await page.textContent('footer')).includes('Helpline: ' + HELPLINE));
+  check('help group box helpline', (await page.textContent('#help')).includes('Helpline: ' + HELPLINE + '.'));
+  await open(page, '#/terms');
+  check('legal page helpline', (await page.textContent('#legal')).includes('helpline ' + HELPLINE));
+  const html = await (await request.get('/')).text();
+  const OLD = new RegExp('test ' + 'number|90000 ' + '12345', 'i');
+  check('no placeholder note and no old number anywhere on the page', !OLD.test(html), html.match(OLD));
+});
