@@ -26,7 +26,7 @@ test('time.mjs and config.mjs', () => {
 });
 
 test('validate.mjs', () => {
-  expect(Object.keys(validateForm('booking', {})).sort()).toEqual(['college', 'degree', 'doubt', 'duration', 'email', 'lang', 'name', 'phone', 'sem']);
+  expect(Object.keys(validateForm('booking', {})).sort()).toEqual(['adult', 'college', 'degree', 'doubt', 'duration', 'email', 'lang', 'name', 'phone', 'sem']);
   expect(validateForm('interest', { phone: '9811100001', email: 'a.b@gmail.com', price: '₹199' })).toEqual({});
   expect(normPhone('+91 98111 00001')).toBe('9811100001');
 });
@@ -59,7 +59,7 @@ test('seed.mjs', async () => {
   const { fileRows } = createFiles({ store, now, env });
   const { grantAccess, checkAccessToken } = createAuth({ store, now, pepper: 'demo-pepper' });
   const { seed, ensureSeed } = createSeed({ store, now, env, fileRows, compose: () => ({ subject: 's', body: 'b' }), grantAccess });
-  expect(SEED_VERSION).toBe(11);
+  expect(SEED_VERSION).toBe(12);
   const off = memoryStore();
   await createSeed({ store: off, now, env: {}, fileRows, compose: () => ({}) }).ensureSeed();
   expect(await off.all('mentor')).toEqual([]);

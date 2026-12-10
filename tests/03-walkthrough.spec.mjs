@@ -41,7 +41,7 @@ test('full walkthrough: research desk, free booking, chat, Zoom link, feedback, 
     await p.check('input[value="remove"]');
     await p.setInputFiles('[data-t="rs-file"]', PDF); await sleep(300);
     T('pay button disabled until agreement', await p.isDisabled('[data-t="rs-pay"]'));
-    await p.check('[data-t="rs-agree"]');
+    await p.check('[data-t="rs-adult-yes"]'); await p.check('[data-t="rs-agree"]');
     await p.waitForFunction(() => /\d+ \+ \d+/.test(document.querySelector('[data-t="rs-chal"]').parentElement.textContent));
     await p.fill('[data-t="rs-chal"]', '0'); await p.click('[data-t="rs-pay"]'); await sleep(1800);
     T('wrong spam-check answer rejected', /verification|check/i.test(await p.textContent('#rs-form .err') || ''));
@@ -59,7 +59,7 @@ test('full walkthrough: research desk, free booking, chat, Zoom link, feedback, 
     T('form is blank after the previous submission', (await p.inputValue('[data-t="rs-name"]')) === '' && (await p.inputValue('[data-t="rs-mobile"]')) === '');
     await p.fill('[data-t="rs-name"]', 'Arjun Rao'); await p.fill('[data-t="rs-mobile"]', '9822022222'); await p.fill('[data-t="rs-title"]', 'Arbitrability of IP disputes in India');
     await p.fill('[data-t="rs-email"]', 'arjun.rao@gmail.com'); await p.fill('[data-t="rs-college"]', 'Symbiosis Law School');
-    await p.setInputFiles('[data-t="rs-file"]', PDF); await p.check('[data-t="rs-agree"]');
+    await p.setInputFiles('[data-t="rs-file"]', PDF); await p.check('[data-t="rs-adult-yes"]'); await p.check('[data-t="rs-agree"]');
     await solveChallenge(p, '[data-t="rs-chal"]'); await p.click('[data-t="rs-pay"]');
     await p.waitForSelector('#rs-form :text("Payment didn\'t go through")', { timeout: 8000 });
     await p.uncheck('.demo-bar input[type=checkbox]');
@@ -79,7 +79,7 @@ test('full walkthrough: research desk, free booking, chat, Zoom link, feedback, 
     await p.fill('[data-t="name"]', 'Kriti Nair'); await p.fill('[data-t="phone"]', '9822033333'); await p.fill('[data-t="email"]', 'kriti@college.edu');
     await p.fill('[data-t="college"]', 'NMIMS School of Law'); await p.selectOption('[data-t="degree"]', 'BA LLB'); await p.selectOption('[data-t="sem"]', '8');
     await p.fill('[data-t="doubt"]', 'Please review my draft paper and suggest suitable journals for it.');
-    await p.setInputFiles('[data-t="paper-file"]', PDF); await p.check('[data-t="agree"]');
+    await p.setInputFiles('[data-t="paper-file"]', PDF); await p.check('[data-t="f-adult-yes"]'); await p.check('[data-t="agree"]');
     T('research booking button says free', /Request free session/.test(await p.textContent('[data-t="pay"]')));
     await p.click('[data-t="pay"]'); await p.waitForSelector('#book :text("Request sent")', { timeout: 8000 });
     const doneTxt = await p.textContent('#book'); bkId = (doneTxt.match(/BK-\d+/) || [])[0];

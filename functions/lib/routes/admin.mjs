@@ -36,11 +36,11 @@ export async function handle(ctx, req) {
         const out = { me: { kind: a.kind, name: a.name, owner: !!a.owner, perms: a.perms }, settings: settingsFor(a, sets), permList: PERMS, paths: (await pathsLive(ms)).filter(p => !p.other).map(p => ({ id: p.id, name: p.name })),
           mentors: ms.map(m => ({ id: m.id, name: m.name, cat: m.cat, active: m.active !== false })) };
         const fullContact = can(a, 'bookings') || can(a, 'transactions');
-        if (can(a, 'bookings') || can(a, 'transactions') || can(a, 'payouts')) out.bookings = all.map(b => adminView(b, mmap, fbmap, fullContact));
+        if (can(a, 'bookings') || can(a, 'transactions') || can(a, 'payouts')) out.bookings = all.map(b => adminView(b, mmap, fbmap, fullContact, can(a, 'bookings')));
         if (can(a, 'research')) {
           const staff = await store.all('staff');
-          out.research = (await store.all('research')).filter(r => !r.reserved).sort((x, y) => y.createdAt - x.createdAt).map(r => Object.assign(withoutHash(r), { created: stamp(r.createdAt), due: stamp(r.dueAt), hoursLeft: Math.ceil((r.dueAt - now()) / 3600000), phoneShown: showPhone(r.phone),
-            assigneeName: r.assignee ? (r.assignee.kind === 'staff' ? (staff.find(s => s.id === r.assignee.id) || {}).name : (mmap[r.assignee.id] || {}).name) || '' : '', resultAt: r.result ? stamp(r.result.at) : '' }));
+          out.research = (await store.all('research')).filter(r => !r.reserved).sort((x, y) => y.createdAt - x.createdAt).map(r => { const v = Object.assign(withoutHash(r), { created: stamp(r.createdAt), due: stamp(r.dueAt), hoursLeft: Math.ceil((r.dueAt - now()) / 3600000), phoneShown: showPhone(r.phone),
+            assigneeName: r.assignee ? (r.assignee.kind === 'staff' ? (staff.find(s => s.id === r.assignee.id) || {}).name : (mmap[r.assignee.id] || {}).name) || '' : '', resultAt: r.result ? stamp(r.result.at) : '' }); if (!can(a, 'bookings')) delete v.guardian; return v; });   // the guardian: owner and bookings only, as on bookings
           out.reviewers = staff.filter(s => s.active && (s.perms || []).includes('research')).map(s => ({ key: 'staff:' + s.id, name: s.name + ' (team)' })).concat(ms.filter(m => m.active !== false && (m.cat === 'research' || (m.perms || []).includes('research'))).map(m => ({ key: 'mentor:' + m.id, name: m.name + ' (mentor)' })));
         }
         if (can(a, 'feedback')) out.feedback = fbs.sort((x, y) => y.at - x.at).map(f => { const b = all.find(x => x.id === f.bookingId) || {}; return Object.assign({}, f, { at: stamp(f.at), student: b.student || '', mentor: (mmap[f.mentorId] || {}).name || '', slotLabel: slotLabel(b.slot) }); });

@@ -95,7 +95,7 @@ for (const v of [undefined, '', 'false', 'TRUE', 'True', '1', 'yes', 'on', ' tru
 // ---- no unpaid "paid" bookings ----
 const NO_PAY = { status: 503, data: { error: 'Payments are not open yet. Please check back soon.' } };
 const avail = [0, 1, 2, 3, 4, 5, 6].flatMap(d => HOURS.map(h => d + '-' + h));
-const student = { name: 'Ananya Verma', phone: '9800000001', email: 'ananya@example.com', college: 'ILS Law College, Pune', agree: true };
+const student = { name: 'Ananya Verma', phone: '9800000001', email: 'ananya@example.com', college: 'ILS Law College, Pune', agree: true, adult: true };
 async function booking(call, mentorId) {
   const days = (await call('GET', '/api/slots', { mentor: mentorId })).data.days;
   const slot = days.flatMap(d => d.slots).find(s => s.state === 'open').key;

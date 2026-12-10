@@ -54,7 +54,7 @@ async function fillBooking(page) {
   await page.fill('[data-t="name"]', 'Error Page Student'); await page.fill('[data-t="phone"]', phone()); await page.fill('[data-t="email"]', 'error.page@gmail.com');
   await page.fill('[data-t="college"]', 'ILS Law College, Pune'); await page.selectOption('[data-t="degree"]', 'BA LLB'); await page.selectOption('[data-t="sem"]', '7');
   await page.fill('[data-t="doubt"]', 'Please help me choose a topic for my seminar paper.');
-  await page.check('[data-t="agree"]');
+  await page.check('[data-t="f-adult-yes"]'); await page.check('[data-t="agree"]');
 }
 
 async function fillPaper(page, info) {
@@ -63,7 +63,7 @@ async function fillPaper(page, info) {
   await page.click('#research button:has-text("Submit my paper")'); await page.waitForSelector('#rs-form');
   await page.fill('[data-t="rs-name"]', 'Error Page Writer'); await page.fill('[data-t="rs-mobile"]', phone()); await page.fill('[data-t="rs-title"]', 'Consent under the DPDP Act');
   await page.fill('[data-t="rs-email"]', 'error.writer@gmail.com'); await page.fill('[data-t="rs-college"]', 'ILS Law College, Pune');
-  await page.setInputFiles('[data-t="rs-file"]', PDF); await page.check('[data-t="rs-agree"]');
+  await page.setInputFiles('[data-t="rs-file"]', PDF); await page.check('[data-t="rs-adult-yes"]'); await page.check('[data-t="rs-agree"]');
   await solveChallenge(page, '[data-t="rs-chal"]');
 }
 

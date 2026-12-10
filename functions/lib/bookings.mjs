@@ -1,6 +1,6 @@
 // Booking data and views: settings, mentors and bookings lists, ids, and the shapes sent to each role.
 import { PATHS, DEFAULT_SETTINGS } from '../../public/config.mjs';
-import { slotMs, slotLabel, stamp, monthStart } from '../../public/time.mjs';
+import { DAY, dateKey, istParts, slotMs, slotLabel, stamp, monthStart } from '../../public/time.mjs';
 import { showPhone } from '../../public/validate.mjs';
 import { withoutHash } from './auth.mjs';
 
@@ -51,16 +51,18 @@ export function createBookings({ store, now, can }) {
     return rows.filter(m => m.b === bookingId && (!since || m.at > since)).sort((a, b) => a.at - b.at).map(m => ({ from: m.from, text: m.text, at: stamp(m.at), ts: m.at }));
   }
 
-  function adminView(b, mmap, fbmap, full) {
+  function adminView(b, mmap, fbmap, full, withGuardian) {
     const v = Object.assign(withoutHash(b), { mentor: (mmap[b.mentorId] || {}).name || 'Unassigned', slotLabel: slotLabel(b.slot), created: stamp(b.createdAt), alts: (b.alts || []).map(k => ({ key: k, label: slotLabel(k) })), feedback: fbmap[b.id] || null, verify: b.verify || { mentor: false, student: false } });
     // not full: payouts only, which needs no contact, question, review or Zoom link
     if (full) v.phoneShown = showPhone(b.phone); else { v.phone = ''; v.phoneShown = 'hidden'; v.email = ''; delete v.link; delete v.doubt; delete v.challenge; delete v.review; for (const k of ['order', 'pid', 'utr', 'proof', 'pin']) delete v[k]; }
+    if (!withGuardian) delete v.guardian;   // the owner and bookings staff only
     return v;
   }
   function mentorView(b, fbmap, mm, sets) {
     return { id: b.id, duration: b.duration || 20, amount: b.amount || 0, student: b.student, college: b.college, degree: b.degree + ' · Semester ' + b.sem, lang: b.lang, doubt: b.doubt, challenge: b.challenge,
       slot: b.slot, slotLabel: slotLabel(b.slot), status: b.status, alts: (b.alts || []).map(k => ({ key: k, label: slotLabel(k) })),
       free: b.pay === 'free', paper: b.paper || null, review: b.review || '', verified: !!b.verified, mentorMarked: !!b.mentorMarked,
+      recording: !!(b.recording && b.recording.consent), ...(b.recording && b.recording.consent && b.slot ? { recordingDeleteBy: dateKey(istParts(slotMs(b.slot) + 90 * DAY)) } : {}),
       feedback: fbmap[b.id] ? { rating: fbmap[b.id].rating, text: fbmap[b.id].text } : null, messages: mm[b.id] || [], link: b.link ? b.link.url : '' };
   }
   async function studentView(b) {
