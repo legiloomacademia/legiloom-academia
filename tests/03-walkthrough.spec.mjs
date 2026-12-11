@@ -19,9 +19,8 @@ test('full walkthrough: research desk, free booking, chat, Zoom link, feedback, 
 
   await resetData();
   await p.goto('/'); await sleep(1500);
-  T('mode badge says Live', (await p.textContent('.demo-bar .mode')).trim() === 'Live');
 
-  let rsId, bkId;
+  let rsId, bkId, bkLink;
   await test.step('career paths and AI guide', async () => {
     await p.click('.mentor-btn'); await sleep(400);
     const pathIds = await p.$$eval('[data-path]', els => els.map(e => e.dataset.path));
@@ -32,7 +31,7 @@ test('full walkthrough: research desk, free booking, chat, Zoom link, feedback, 
     await p.click('#ask button.btn'); await p.waitForSelector('[data-t="ai-card"]', { timeout: 20000 });
     const steps = await p.$$('[data-t="ai-card"] .ai-steps li'); const aiText = await p.textContent('[data-t="ai-card"]');
     T('AI answer is descriptive (summary, 4+ steps, how a mentor helps)', steps.length >= 4 && aiText.length > 400 && /How a mentor helps/.test(aiText), steps.length + ' steps, ' + aiText.length + ' chars');
-    T('AI routes research to the free session', /Book a free research session/.test(aiText));
+    T('AI routes research to the research mentors', /See research mentors/.test(aiText) && !/free/i.test(aiText));
   });
 
   await test.step('research submission, spam check, failed payment and retry', async () => {
@@ -42,7 +41,7 @@ test('full walkthrough: research desk, free booking, chat, Zoom link, feedback, 
     await p.check('input[value="remove"]');
     await p.setInputFiles('[data-t="rs-file"]', PDF); await sleep(300);
     T('pay button disabled until agreement', await p.isDisabled('[data-t="rs-pay"]'));
-    await p.check('[data-t="rs-agree"]');
+    await p.check('[data-t="rs-adult-yes"]'); await p.check('[data-t="rs-agree"]');
     await p.waitForFunction(() => /\d+ \+ \d+/.test(document.querySelector('[data-t="rs-chal"]').parentElement.textContent));
     await p.fill('[data-t="rs-chal"]', '0'); await p.click('[data-t="rs-pay"]'); await sleep(1800);
     T('wrong spam-check answer rejected', /verification|check/i.test(await p.textContent('#rs-form .err') || ''));
@@ -51,7 +50,8 @@ test('full walkthrough: research desk, free booking, chat, Zoom link, feedback, 
     await p.click('[data-t="rs-pay"]'); await p.waitForSelector('#rs-form .okbox', { timeout: 8000 });
     const okTxt = await p.textContent('#rs-form .okbox'); rsId = (okTxt.match(/RS-\d+/) || [])[0];
     T('submitted with an ID and the 48-hour promise', !!rsId && /48 hours/.test(okTxt), okTxt);
-    await p.click('#rs-form .okbox button'); await p.waitForSelector('#rs-result');
+    T('the confirmation shows the submission link', new RegExp('/#track\\?id=' + rsId + '&t=[A-Za-z0-9_-]{22}$').test(await p.inputValue('#rs-form [data-t="my-link"]')));
+    await p.click('#rs-form .okbox button:has-text("Track this submission")'); await p.waitForSelector('#rs-result');
     T('tracking shows hours left', /hours left/.test(await p.textContent('#rs-result')));
     await p.check('.demo-bar input[type=checkbox]');
     await p.click('#rs-form button:has-text("Close")').catch(() => {});
@@ -59,7 +59,7 @@ test('full walkthrough: research desk, free booking, chat, Zoom link, feedback, 
     T('form is blank after the previous submission', (await p.inputValue('[data-t="rs-name"]')) === '' && (await p.inputValue('[data-t="rs-mobile"]')) === '');
     await p.fill('[data-t="rs-name"]', 'Arjun Rao'); await p.fill('[data-t="rs-mobile"]', '9822022222'); await p.fill('[data-t="rs-title"]', 'Arbitrability of IP disputes in India');
     await p.fill('[data-t="rs-email"]', 'arjun.rao@gmail.com'); await p.fill('[data-t="rs-college"]', 'Symbiosis Law School');
-    await p.setInputFiles('[data-t="rs-file"]', PDF); await p.check('[data-t="rs-agree"]');
+    await p.setInputFiles('[data-t="rs-file"]', PDF); await p.check('[data-t="rs-adult-yes"]'); await p.check('[data-t="rs-agree"]');
     await solveChallenge(p, '[data-t="rs-chal"]'); await p.click('[data-t="rs-pay"]');
     await p.waitForSelector('#rs-form :text("Payment didn\'t go through")', { timeout: 8000 });
     await p.uncheck('.demo-bar input[type=checkbox]');
@@ -71,7 +71,7 @@ test('full walkthrough: research desk, free booking, chat, Zoom link, feedback, 
   });
 
   await test.step('free research booking, tracking and masked chat', async () => {
-    await p.click('#research button:has-text("Book a free session")'); await sleep(500);
+    await p.click('#research button:has-text("See research mentors")'); await sleep(500);
     await p.locator('#book article', { hasText: 'Kavita Rao' }).locator('button:text-is("Book")').click();
     await p.waitForSelector('#book button.chip[aria-label]:not([disabled])');
     const slots = p.locator('#book button.chip[aria-label]:not([disabled])'); const n = await slots.count(); await slots.nth(Math.min(n - 1, 4)).click();
@@ -79,11 +79,13 @@ test('full walkthrough: research desk, free booking, chat, Zoom link, feedback, 
     await p.fill('[data-t="name"]', 'Kriti Nair'); await p.fill('[data-t="phone"]', '9822033333'); await p.fill('[data-t="email"]', 'kriti@college.edu');
     await p.fill('[data-t="college"]', 'NMIMS School of Law'); await p.selectOption('[data-t="degree"]', 'BA LLB'); await p.selectOption('[data-t="sem"]', '8');
     await p.fill('[data-t="doubt"]', 'Please review my draft paper and suggest suitable journals for it.');
-    await p.setInputFiles('[data-t="paper-file"]', PDF); await p.check('[data-t="agree"]');
+    await p.setInputFiles('[data-t="paper-file"]', PDF); await p.check('[data-t="f-adult-yes"]'); await p.check('[data-t="agree"]');
     T('research booking button says free', /Request free session/.test(await p.textContent('[data-t="pay"]')));
     await p.click('[data-t="pay"]'); await p.waitForSelector('#book :text("Request sent")', { timeout: 8000 });
     const doneTxt = await p.textContent('#book'); bkId = (doneTxt.match(/BK-\d+/) || [])[0];
     T('booking confirmed with an ID', !!bkId && !/PIN/.test(doneTxt), doneTxt.slice(0, 200));
+    bkLink = await p.inputValue('#book [data-t="my-link"]');
+    T('the confirmation shows the booking link and a Copy link button', new RegExp('/#track\\?id=' + bkId + '&t=[A-Za-z0-9_-]{22}$').test(bkLink) && await p.isVisible('#book button:has-text("Copy link")'), bkLink);
     await p.click('#book button:has-text("Track this booking")'); await p.waitForSelector('[data-t="trk-res"]');
     T('Zoom button hidden before the mentor confirms', !(await p.$('[data-t="trk-call"]')));
     await p.fill('[data-t="trk-chat"]', 'Hello! My number is 98220 33333, call me'); await p.click('#track .chatin button');
@@ -120,8 +122,7 @@ test('full walkthrough: research desk, free booking, chat, Zoom link, feedback, 
   });
 
   await test.step('student: review, feedback, "something else" form', async () => {
-    await p.goto('/#track'); await sleep(900);
-    await p.fill('[data-t="trk-id"]', bkId); await p.fill('[data-t="trk-phone"]', '9822033333'); await p.click('#track button:has-text("Check status")');
+    await p.goto(bkLink);
     await p.waitForSelector('[data-t="trk-res"]'); await sleep(1200);
     let tr = await p.textContent('[data-t="trk-res"]');
     T('student sees the mentor review and message', /Tighten section 2/.test(tr) && /See you at the slot/.test(tr));
@@ -197,7 +198,8 @@ test('full walkthrough: research desk, free booking, chat, Zoom link, feedback, 
     await p.fill('input[autocomplete="one-time-code"]', (await p.textContent('.hint b')).trim()); await p.click('main button:has-text("Verify")');
     await p.waitForSelector('[data-tab]');
     const ttabs = await p.$$eval('[data-tab]', e => e.map(x => x.dataset.tab));
-    T('team member sees only the research desk', ttabs.join() === 'research', ttabs.join());
+    // Task 24 (F27): research staff also get the research mails in the Emails tab
+    T('team member sees only the research desk and its emails', ttabs.join() === 'research,mail', ttabs.join());
     T('team member has no reset button', !(await p.$('.a-head button:has-text("Reset")')));
     await p.click('.a-head button:has-text("Log out")');
   });

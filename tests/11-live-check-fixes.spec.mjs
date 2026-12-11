@@ -1,4 +1,4 @@
-// Fixes from the live checks: phone menu, tap sizes, FREE badge contrast, demo bar, new criminal law names.
+// Fixes from the live checks: phone menu, tap sizes, demo bar, new criminal law names.
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { api, check, watchErrors } from './helpers.mjs';
@@ -71,6 +71,9 @@ test.describe('phone', () => {
       check('demo bar items are at least 44px tall', bar.items.every(h => h >= 44), bar);
       check('demo bar text is at least 12px', bar.fonts.every(f => f >= 12), bar);
       check('demo bar stays on one line', bar.h <= 60, bar);
+      // Linux Chromium sets text a few px wider than macOS, so one line here needs spare room, not 4px (CI measured 11px at 360px).
+      const slack = await page.evaluate(() => { const b = document.querySelector('.demo-bar'), s = getComputedStyle(b), k = [...b.children]; return Math.round(b.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) - parseFloat(s.columnGap || 0) * (k.length - 1) - k.reduce((w, e) => { const m = getComputedStyle(e); return w + e.getBoundingClientRect().width + parseFloat(m.marginLeft) + parseFloat(m.marginRight); }, 0)); });
+      check('demo bar has at least 8px spare width on one line', slack >= 8, { slack });
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight)); await page.waitForTimeout(300);
       const covered = await page.evaluate(() => { const b = document.querySelector('.demo-bar').getBoundingClientRect(); return [...document.querySelectorAll('footer .wrap > *')].filter(e => { const r = e.getBoundingClientRect(); return r.bottom > b.top && r.right > b.left && r.left < b.right; }).length; });
       check('demo bar does not cover the footer at the bottom of the page', covered === 0, covered);
@@ -82,7 +85,7 @@ test.describe('phone', () => {
 test.describe('desktop', () => {
   test.skip(({ isMobile }) => isMobile, 'Desktop checks');
 
-  test('desktop header unchanged; FREE badges; guide uses the new law names', async ({ page }) => {
+  test('desktop header unchanged; no FREE badges; guide uses the new law names', async ({ page }) => {
     await page.goto('/'); await page.waitForTimeout(800);
     check('no menu button on desktop', !(await page.locator('[data-t="menu-btn"]').isVisible()));
     const nav = await page.locator('header nav').evaluate(n => [...n.querySelectorAll('a')].filter(a => a.getBoundingClientRect().width > 0).map(a => a.textContent.trim()));
@@ -90,12 +93,9 @@ test.describe('desktop', () => {
     const tops = await page.locator('header nav a').evaluateAll(as => [...new Set(as.map(a => Math.round(a.getBoundingClientRect().top + a.getBoundingClientRect().height / 2)))]);
     check('desktop links sit on one row', tops.length === 1, tops);
 
-    // FREE badges: white on #15803D (5.0:1)
+    // every session is paid, so no badge says otherwise
     await page.click('.mentor-btn'); await page.waitForTimeout(500);
-    const pathFree = await page.locator('.path .free').first().evaluate(e => getComputedStyle(e).backgroundColor);
-    check('career-path FREE badge is #15803D', pathFree === 'rgb(21, 128, 61)', pathFree);
-    const chipFree = await page.locator('.b-tabs .pill span', { hasText: 'FREE' }).first().evaluate(e => [getComputedStyle(e).backgroundColor, getComputedStyle(e).color]);
-    check('booking chip FREE label matches (#15803D, white text)', chipFree[0] === 'rgb(21, 128, 61)' && chipFree[1] === 'rgb(255, 255, 255)', chipFree);
+    check('no FREE badge on the paths or the booking chips', !/free/i.test(await page.textContent('#paths') + await page.textContent('.b-tabs')));
     const axe = await new AxeBuilder({ page }).withTags(TAGS).include('#paths').include('#book').analyze();
     check('career paths and booking chips: no accessibility violations', axe.violations.length === 0, axe.violations.map(v => v.id).join(', '));
 

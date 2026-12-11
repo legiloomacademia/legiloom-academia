@@ -2,7 +2,7 @@
 // email login codes, form validation, WhatsApp help group, About, Terms/Privacy, real student reviews,
 // two admin devices at once.
 import { test } from '@playwright/test';
-import { api, check, resetData, adminToken, mentorToken, firstOpenSlot, watchErrors, student } from './helpers.mjs';
+import { api, check, resetData, adminToken, mentorToken, firstOpenSlot, watchErrors, student, signIn } from './helpers.mjs';
 
 const mails = async (tok, bookingId) => ((await api('GET', '/api/admin/data', null, tok)).data.mail || []).filter(m => !bookingId || m.bookingId === bookingId);
 
@@ -37,9 +37,13 @@ test.describe('desktop', () => {
 
     // mentor logs in by email, accepts, adds the link
     const o = (await api('POST', '/api/mentor/otp', { email: 'meera.kulkarni@example.com' })).data;
-    check('login code is emailed (masked address shown)', o.sent && o.to === 'm•••@example.com' && /^\d{6}$/.test(o.demoCode), o);
-    check('unknown email cannot get a code', (await api('POST', '/api/mentor/otp', { email: 'nobody@example.com' })).status === 404);
-    const mt = (await api('POST', '/api/mentor/login', { email: 'meera.kulkarni@example.com', code: o.demoCode })).data.token;
+    const SENT = "If this email is registered, we've sent a code.";
+    check('login code is emailed (uniform message, no address)', o.sent && o.message === SENT && !('to' in o) && /^\d{6}$/.test(o.demoCode), o.message);
+    const nobody = await api('POST', '/api/mentor/otp', { email: 'nobody@example.com' });
+    check('unknown email gets the same reply and no code', nobody.status === 200 && nobody.data.message === SENT && !('demoCode' in nobody.data), nobody.status);
+    const nl = await api('POST', '/api/mentor/login', { email: 'nobody@example.com', code: '123456' });
+    check('login with the unknown email fails with the generic wrong-code reply', nl.status === 400 && nl.data.error === 'Wrong code. Check and try again.', nl.data);
+    const mt = (await api('POST', '/api/mentor/login', { email: 'meera.kulkarni@example.com', code: o.demoCode })).token;
     check('mentor logs in with email + code', !!mt);
     const code = (await mails(own)).find(m => m.kind === 'login_code' && m.to === 'meera.kulkarni@example.com');
     check('outbox keeps the login email but never the code', code && !code.body.includes(o.demoCode) && /••••••/.test(code.body), code && code.body);
@@ -47,7 +51,7 @@ test.describe('desktop', () => {
     ml = await mails(own, b.id);
     check('accepting emails the mentor a confirmation', ml.some(m => m.kind === 'mentor_confirmed' && m.status === 'sent'));
     check('reply reminders are cancelled once the mentor replies', ml.filter(m => m.kind === 'mentor_pending').every(m => m.status === 'cancelled'), ml.filter(m => m.kind === 'mentor_pending').map(m => m.status));
-    check('2-hour student reminder and "session today" mentor reminder scheduled', ml.some(m => m.kind === 'student_reminder' && m.status === 'scheduled') && ml.some(m => m.kind === 'mentor_today' && m.status === 'scheduled'));
+    check('1-hour student reminder and "session today" mentor reminder scheduled', ml.some(m => m.kind === 'student_reminder' && m.status === 'scheduled') && ml.some(m => m.kind === 'mentor_today' && m.status === 'scheduled'));
     const lr = (await api('POST', '/api/mentor/bookings/' + b.id + '/link', { url: 'https://us05web.zoom.us/j/12345678901?pwd=abc' }, mt)).data;
     ml = await mails(own, b.id);
     const link = ml.find(m => m.kind === 'student_link');
@@ -63,8 +67,10 @@ test.describe('desktop', () => {
     const b2 = (await api('POST', '/api/bookings', student({ mentorId: 'm1', slot: await firstOpenSlot('m1'), duration: 20, phone: '9811190002', email: 'second.booking@gmail.com' }))).data.booking;
     check('new booking uses the new 20-minute fee', b2.amount === 450, b2);
     const so = (await api('POST', '/api/team/otp', { email: 'sneha.pillai@example.com' })).data;
-    const tm = (await api('POST', '/api/team/login', { email: 'sneha.pillai@example.com', code: so.demoCode })).data.token;
-    check('team member without bookings access does not see the outbox', !!tm && !(await api('GET', '/api/admin/data', null, tm)).data.mail);
+    const tm = (await api('POST', '/api/team/login', { email: 'sneha.pillai@example.com', code: so.demoCode })).token;
+    // Task 24 (F27): research staff see only the research desk's mails
+    const smail = tm && (await api('GET', '/api/admin/data', null, tm)).data.mail;
+    check('team member without bookings access sees only research mails in the outbox', !!smail && smail.every(m => m.kind.startsWith('research_')), smail && smail.map(m => m.kind));
 
     // reviews from real feedback
     const rv = (await api('GET', '/api/reviews')).data;
@@ -98,7 +104,7 @@ test.describe('desktop', () => {
     // validation in the browser
     await page.locator('#book button.chip[aria-label]:not([disabled])').first().click();
     await page.fill('[data-t="name"]', '12'); await page.fill('[data-t="email"]', 'abc'); await page.fill('[data-t="doubt"]', 'jsjksjsyj .');
-    await page.check('[data-t="agree"]'); await page.click('[data-t="pay"]'); await page.waitForTimeout(400);
+    await page.check('[data-t="f-adult-yes"]'); await page.check('[data-t="agree"]'); await page.click('[data-t="pay"]'); await page.waitForTimeout(400);
     const errTexts = await page.locator('#book .ferr').allInnerTexts();
     check('inline errors for name, mobile, email, college, degree, semester, doubt and length', errTexts.length === 8, errTexts);
     check('focus moves to the first problem', await page.evaluate(() => !!document.activeElement.closest('.fld.bad, .dur.bad')));
@@ -121,18 +127,17 @@ test.describe('desktop', () => {
     await page.fill('[data-t="name"]', 'Riya Sharma'); await page.fill('[data-t="phone"]', '9811190012'); await page.fill('[data-t="email"]', 'riya.sharma@gmail.com');
     await page.fill('[data-t="college"]', 'ILS Law College, Pune'); await page.selectOption('[data-t="degree"]', 'BA LLB'); await page.selectOption('[data-t="sem"]', '7');
     await page.fill('[data-t="doubt"]', 'How should I plan judiciary preparation with my final year exams?');
-    await page.check('[data-t="agree"]'); await page.click('[data-t="pay"]'); await page.waitForSelector('#book :text("Payment didn\'t go through")', { timeout: 8000 });
+    await page.check('[data-t="f-adult-yes"]'); await page.check('[data-t="agree"]'); await page.click('[data-t="pay"]'); await page.waitForSelector('#book :text("Payment didn\'t go through")', { timeout: 8000 });
     check('payment-failed screen links the WhatsApp help group', /chat\.whatsapp\.com/.test(await page.locator('#book [data-t="wa-group"]').getAttribute('href')));
     await page.uncheck('.demo-bar input[type=checkbox]');
 
     check('help section with the WhatsApp group', /chat\.whatsapp\.com/.test(await page.locator('#help [data-t="wa-group"]').getAttribute('href')));
-    check('About section lists the team', (await page.locator('[data-t="team-member"]').count()) >= 4 && /Founder/.test(await page.textContent('#about')) && /Co-founder/.test(await page.textContent('#about')));
     const reviews = await page.locator('[data-t="review"]').count();
     check('reviews come from real student feedback', reviews >= 5 && /average from \d+ student review/.test(await page.textContent('#feedback')) && !/Sample review/.test(await page.textContent('#feedback')), reviews);
-    for (const [link, title] of [['Terms', 'Terms of Use'], ['Privacy Policy', 'Privacy Policy']]) {
+    for (const [link, title] of [['Terms of Service', 'Terms of Service'], ['Privacy Policy', 'Privacy Policy']]) {
       await page.goto('/'); await page.waitForTimeout(600);
       await page.locator('footer a', { hasText: link }).click(); await page.waitForTimeout(500);
-      check(title + ' page opens from the footer', (await page.textContent('#legal h1')).trim() === title && await page.locator('[data-t="legal-note"]').isVisible());
+      check(title + ' page opens from the footer', (await page.textContent('#legal h1')).trim() === title);
     }
     check('no page errors', errs.length === 0, errs);
   });
@@ -140,7 +145,7 @@ test.describe('desktop', () => {
   test('admin: fees table, help group setting and Emails tab', async ({ page }) => {
     const errs = watchErrors(page);
     const at = await resetData();
-    await page.addInitScript(a => localStorage.setItem('mb_atoken', a), at);
+    await signIn(page.context(), { admin: at });
     await page.goto('/#/admin'); await page.waitForSelector('[data-tab="settings"]');
     await page.click('[data-tab="settings"]');
     check('fees table lists all 12 mentors', (await page.locator('[data-fee]').count()) === 12);

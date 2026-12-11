@@ -30,7 +30,7 @@ export default defineConfig({
     { name: 'phone', testIgnore: /0[124]-/, use: { ...devices['Desktop Chrome'], viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } },
   ],
   webServer: {
-    command: `npx wrangler pages dev public --d1=DB --port ${PORT} --ip 127.0.0.1`,
+    command: `npx wrangler pages dev public --d1=DB --binding DEMO_MODE=true --binding OTP_IP_LIMIT=1000 --port ${PORT} --ip 127.0.0.1`,
     url: `${BASE}/api/health`,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,

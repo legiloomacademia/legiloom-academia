@@ -1,0 +1,14 @@
+# The reminder Worker. The owner deploys it by hand (README, "Reminders on time"); no workflow and no agent does.
+# SITE_URL and CRON_SECRET are typed in the Cloudflare dashboard, never here. keep_vars stops a deploy from removing SITE_URL.
+name = "legiloom-cron"
+main = "index.mjs"
+compatibility_date = "2026-12-01"
+workers_dev = false
+preview_urls = false
+keep_vars = true
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[observability]
+enabled = true

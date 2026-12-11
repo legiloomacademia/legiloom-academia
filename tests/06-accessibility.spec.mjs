@@ -2,14 +2,14 @@
 // Runs in both projects (desktop and phone).
 import { test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { api, check, resetData, mentorToken, firstOpenSlot, student} from './helpers.mjs';
+import { api, check, resetData, mentorToken, firstOpenSlot, student, signIn, trackLink } from './helpers.mjs';
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
 
 test('no accessibility violations on any screen', async ({ page, isMobile }) => {
   const at = await resetData();
   const mt = await mentorToken('9876543210');
-  await page.addInitScript(([a, m]) => { localStorage.setItem('mb_atoken', a); localStorage.setItem('mb_mtoken', m); localStorage.setItem('mb_mname', 'Adv. Meera Kulkarni'); }, [at, mt]);
+  await signIn(page.context(), { admin: at, mentor: mt });
 
   const scan = async (name) => {
     await page.waitForTimeout(900);
@@ -25,14 +25,14 @@ test('no accessibility violations on any screen', async ({ page, isMobile }) => 
   // A booking with a long chat history: the student's own bubbles, timestamps and a scrollable log.
   {
     const phone = '98' + String(Date.now()).slice(-8);
-    const bk = (await api('POST', '/api/bookings', student({ mentorId: 'm1', slot: await firstOpenSlot('m1'), name: 'Ally Chat Student', phone }))).data.booking;
+    const made = (await api('POST', '/api/bookings', student({ mentorId: 'm1', slot: await firstOpenSlot('m1'), name: 'Ally Chat Student', phone }))).data;
+    const bk = made.booking, token = made.accessToken;
     await api('POST', '/api/mentor/bookings/' + bk.id + '/action', { action: 'accept' }, mt);
     for (let i = 1; i <= 8; i++) {
-      await api('POST', '/api/bookings/' + bk.id + '/msg', { phone, text: 'Student message number ' + i + ' about my preparation plan.' });
+      await api('POST', '/api/bookings/' + bk.id + '/msg', { token, text: 'Student message number ' + i + ' about my preparation plan.' });
       await api('POST', '/api/mentor/bookings/' + bk.id + '/msg', { text: 'Mentor reply number ' + i + '. Let us go through it in the session.' }, mt);
     }
-    await page.goto('/#track'); await page.waitForTimeout(600);
-    await page.fill('[data-t="trk-id"]', bk.id); await page.fill('[data-t="trk-phone"]', phone); await page.click('#track button:has-text("Check status")');
+    await page.goto(trackLink(bk.id, token));
     await page.waitForSelector('#track .msg.me');
     await scan('track with a long chat');
   }

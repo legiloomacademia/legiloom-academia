@@ -1,63 +1,47 @@
 // Cloudflare Pages Function: every /api/* request lands here.
 // Needs a D1 binding named DB. Optional secrets: GEMINI_API_KEY, GEMINI_MODEL,
-// ADMIN_EMAIL, ADMIN_PASSWORD, DEMO_SHOW_OTP ("false" hides demo codes), SITE_URL, MAIL_DAILY_CAP.
-import { createCore, geminiClient } from '../../public/core.mjs';
-
-let ready = false;
-function d1Store(db) {
-  return {
-    async init() {
-      if (ready) return;
-      await db.prepare('CREATE TABLE IF NOT EXISTS docs (tbl TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (tbl, id))').run();
-      ready = true;
-    },
-    async all(tbl) { const r = await db.prepare('SELECT data FROM docs WHERE tbl = ?').bind(tbl).all(); return (r.results || []).map(x => JSON.parse(x.data)); },
-    async prefix(tbl, pfx) { const r = await db.prepare('SELECT data FROM docs WHERE tbl = ? AND id >= ? AND id < ?').bind(tbl, pfx, pfx + '\uffff').all(); return (r.results || []).map(x => JSON.parse(x.data)); },
-    async get(tbl, id) { const r = await db.prepare('SELECT data FROM docs WHERE tbl = ? AND id = ?').bind(tbl, id).first(); return r ? JSON.parse(r.data) : null; },
-    async put(tbl, id, obj) { await db.prepare('INSERT INTO docs (tbl, id, data) VALUES (?, ?, ?) ON CONFLICT(tbl, id) DO UPDATE SET data = excluded.data').bind(tbl, id, JSON.stringify(obj)).run(); },
-    async putMany(rows) {
-      for (let i = 0; i < rows.length; i += 30) {
-        const chunk = rows.slice(i, i + 30);
-        const sql = 'INSERT INTO docs (tbl, id, data) VALUES ' + chunk.map(() => '(?, ?, ?)').join(', ') + ' ON CONFLICT(tbl, id) DO UPDATE SET data = excluded.data';
-        await db.prepare(sql).bind(...chunk.flatMap(r => [r[0], r[1], JSON.stringify(r[2])])).run();
-      }
-    },
-    async add(tbl, id, obj) { const r = await db.prepare('INSERT INTO docs (tbl, id, data) VALUES (?, ?, ?) ON CONFLICT(tbl, id) DO NOTHING').bind(tbl, id, JSON.stringify(obj)).run(); return !!(r.meta && r.meta.changes); },
-    async del(tbl, id) { await db.prepare('DELETE FROM docs WHERE tbl = ? AND id = ?').bind(tbl, id).run(); },
-    async clear() { await db.prepare('DELETE FROM docs').run(); },
-    // Replaces everything in one D1 batch. A batch runs as a single transaction: other requests never see it half done.
-    async replaceAll(rows) {
-      const stmts = [db.prepare('DELETE FROM docs')];
-      for (let i = 0; i < rows.length; i += 30) {
-        const chunk = rows.slice(i, i + 30);
-        const sql = 'INSERT INTO docs (tbl, id, data) VALUES ' + chunk.map(() => '(?, ?, ?)').join(', ');
-        stmts.push(db.prepare(sql).bind(...chunk.flatMap(r => [r[0], r[1], JSON.stringify(r[2])])));
-      }
-      await db.batch(stmts);
-    }
-  };
-}
+// ADMIN_EMAIL, ADMIN_PASSWORD, SITE_URL, MAIL_DAILY_CAP,
+// OTP_IP_LIMIT (login-code requests per network per 15 minutes, default 20).
+// Demo only: DEMO_MODE and DEMO_SHOW_OTP ("false" hides demo codes). Set on any address that is not local or staging, they close the site.
+// Real email (ignored in demo mode): BREVO_API_KEY (a secret), MAIL_FROM_EMAIL and MAIL_REPLY_TO, plus MAIL_FROM_NAME for the sender's name.
+// Without those three, emails are only recorded; outside demo mode they are marked held and login codes answer 503.
+// CRON_SECRET (a secret): lets the cron Worker (workers/cron) start the due reminders at /api/cron/mail. Without it that address answers 404.
+// Razorpay: RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and RAZORPAY_WEBHOOK_SECRET. Live keys work only with a production SITE_URL, test keys only on staging or
+// localhost; anything else keeps payments closed (paymentsMode in lib/payments.mjs).
+// Required outside demo mode: SESSION_PEPPER (a secret; login codes are hashed with it). Without it, mentor and team logins answer 503.
+import { d1Store } from '../lib/store.mjs';
+import { createCore, DOWN, isHealth } from '../lib/core.mjs';
+import { geminiClient } from '../lib/ai.mjs';
 
 const HEADERS = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
 
-export async function onRequest({ request, env }) {
+export async function onRequest({ request, env, waitUntil }) {
   const url = new URL(request.url);
   if (!env.DB) {
-    return new Response(JSON.stringify({ ok: false, db: false, error: 'Database not connected: add a D1 binding named DB in Cloudflare Pages settings.' }), { status: url.pathname === '/api/health' ? 200 : 503, headers: HEADERS });
+    console.error('Database not connected: add a D1 binding named DB in Cloudflare Pages settings.');
+    return new Response(JSON.stringify(DOWN), { status: 503, headers: HEADERS });
   }
   if (request.method !== 'GET' && request.method !== 'POST' && request.method !== 'PUT') return new Response('Method not allowed', { status: 405 });
   if (request.method !== 'GET') {
     const origin = request.headers.get('origin');
     if (origin && new URL(origin).host !== url.host) return new Response(JSON.stringify({ error: 'Cross-site request blocked' }), { status: 403, headers: HEADERS });
   }
-  const store = d1Store(env.DB); await store.init();
-  const core = createCore({ store, env, ai: geminiClient(env.GEMINI_API_KEY, env.GEMINI_MODEL) });
+  const store = d1Store(env.DB);
+  if (!isHealth(url.pathname)) await store.init();
+  const core = createCore({ store, env: env.SITE_URL ? env : { ...env, SITE_URL: url.origin, SITE_GUESSED: true }, waitUntil, ai: geminiClient(env.GEMINI_API_KEY, env.GEMINI_MODEL) });
+  if (url.pathname === '/api/payments/webhook' && request.method === 'POST') {
+    const r = await core.webhook(await request.arrayBuffer(), request.headers.get('x-razorpay-signature'), request.headers.get('x-razorpay-event-id'));
+    return new Response(JSON.stringify(r.data), { status: r.status, headers: HEADERS });
+  }
   let body = {};
   if (request.method === 'GET') url.searchParams.forEach((v, k) => { body[k] = v; });
   else { try { body = await request.json(); } catch (e) { body = {}; } }
-  const auth = request.headers.get('authorization') || '';
-  const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
   const ip = request.headers.get('cf-connecting-ip') || '';
-  const r = await core.handle(request.method, url.pathname, body, token, ip);
-  return new Response(JSON.stringify(r.data), { status: r.status, headers: HEADERS });
+  const jar = Object.fromEntries((request.headers.get('cookie') || '').split(';').map(c => c.trim().split('=')));
+  const cookies = { admin: jar['__Host-lg_admin'] || '', mentor: jar['__Host-lg_mentor'] || '' };
+  // Sessions travel only in these HttpOnly cookies; an Authorization header is ignored.
+  const r = await core.handle(request.method, url.pathname, body, ip, cookies, request.headers.get('x-cron-secret'));
+  const headers = new Headers(HEADERS);
+  for (const c of r.cookies || []) headers.append('set-cookie', c);   // one header per cookie
+  return new Response(JSON.stringify(r.data), { status: r.status, headers });
 }

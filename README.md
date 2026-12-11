@@ -4,10 +4,10 @@
 
 A working demo of the student–mentor booking platform. Everything runs on free plans.
 
-- **Student site**: career paths (Research & Publication first and free, Judiciary, Litigation, CS, CLAT, Moot Court, ADR, Internships, "Something else"), a detailed AI guide (Gemini), mentor booking with 10-minute and 20-minute sessions priced per mentor (no platform fee) and full form validation, free research sessions with paper upload, a **plagiarism & AI-content check** (upload, consent, simulated Razorpay payment, 48-hour result, tracking and report download), private **live chat** (new messages appear within ~3 seconds, phone/email masking) and a **Zoom link** the mentor adds to each booking, so phone numbers are never shared, session feedback, a WhatsApp help group link, an About section, Terms and Privacy pages, and real student reviews.
+- **Student site**: career paths (Research & Publication first, Judiciary, Litigation, CS, CLAT, Moot Court, ADR, Internships, "Something else"), a detailed AI guide (Gemini), mentor booking with 10-minute and 20-minute sessions priced per mentor (no platform fee) and full form validation, research sessions with paper upload, a **plagiarism & AI-content check** (upload, consent, Razorpay payment, 48-hour result, tracking and report download), private **live chat** (new messages appear within ~3 seconds, phone/email masking) and a **Zoom link** the mentor adds to each booking, so phone numbers are never shared, session feedback, a WhatsApp help group link, an About section, Terms and Privacy pages, and real student reviews.
 - **Mentor portal** (`/#/mentor`): login with a one-time code sent by email, accept or offer other slots, decline warnings (1, 2, final, then auto-pause), live chat with unread badges, a Zoom link box with privacy tips, paper download and review, "mark session held", weekly availability, and a Team console when the admin grants extra access.
-- **Admin console** (`/#/admin`): owner login (email + password, works on several devices at once) and team login (one-time code by email). Role-based tabs: Bookings (with session verification for payouts), Transactions, Research desk, Feedback, Payouts (weekly, the fees of verified sessions), Requests, Alerts, Emails (every email sent or scheduled), and owner-only Mentors (register, fees, pause, restore, extra access), Team & access (grant/revoke per section) and Settings (fees per mentor, research fees, WhatsApp help group, decline rules).
-- **Emails**: students get "payment received" (mentor replies within 12 hours), the meeting link when the mentor adds it, and a reminder 2 hours before. Mentors get "new request", up to 2 reply reminders while a request waits, "booking confirmed" and "session today". Reminders that are no longer needed are cancelled, and reminders stop first when the daily email limit (`MAIL_DAILY_CAP`, default 280) is close.
+- **Admin console** (`/#/admin`): owner login (email + password, works on several devices at once) and team login (one-time code by email). Role-based tabs: Bookings (with session verification for payouts), Transactions (the owner sees every payment and starts refunds; other staff with access see only the failed payments to call about), Research desk, Feedback, Payouts (weekly, the fees of verified sessions), Requests, Alerts, Emails (every email sent or scheduled), and owner-only Mentors (register, fees, pause, restore, extra access), Team & access (grant/revoke per section) and Settings (fees per mentor, research fees, WhatsApp help group, decline rules).
+- **Emails**: students get "payment received" (mentor replies within 12 hours), the meeting link when the mentor adds it, and a reminder 2 hours before. Mentors get "new request", up to 2 reply reminders while a request waits, "booking confirmed" and "session today". Reminders that are no longer needed are cancelled, and reminders stop first when the daily email limit is close (see "Email limits" below).
 
 All data lives in one Cloudflare D1 database, so every phone and laptop sees the same bookings.
 
@@ -15,45 +15,189 @@ All data lives in one Cloudflare D1 database, so every phone and laptop sees the
 
 | Feature | In this demo | At launch |
 |---|---|---|
-| Session payment (mentor fee) | Simulated (tick "Fail payment" in the bottom bar to show a failure) | Razorpay checkout + webhook |
+| Session and paper payment | Pretended while no Razorpay key is set (tick "Fail payment" in the bottom bar to show a failure). With test keys, real Razorpay test mode: see "Payments (Razorpay)" below. The sample research mentors have a fee of 0, so with test keys they cannot be booked until the owner sets a fee | Every session and paper is paid through Razorpay. Without live keys production shows "Opening soon" and takes no bookings or papers |
 | Mentor and team login code | Shown on screen and recorded in the admin's Emails tab | Sent by email only |
-| Email notifications | Recorded in the admin's Emails tab, not delivered | Delivered through an email provider (for example Brevo or Resend, free tier) |
-| About us team cards | Placeholders | Real names, roles, descriptions and photos |
+| Email notifications | Recorded in the admin's Emails tab, not delivered | Delivered through Brevo (see "Real email" below) |
+| About us team cards | None | Real names, roles, descriptions and photos from the client |
 | Terms and Privacy pages | Placeholder outline | Final text from Legiloom Academia |
 | Admin login | Email + password | Email one-time code (see below) |
 
-## Deploy (about 15 minutes, all free)
+## Deploy
 
-You need: a Cloudflare account, a GitHub account, and a Gemini API key from https://aistudio.google.com/apikey.
-Never share these passwords or keys with anyone. You paste them into Cloudflare yourself.
+The Cloudflare Pages projects are not connected to Git. On every push to `main`, GitHub Actions (`.github/workflows/deploy-staging.yml`) runs specs `01`, `02`, `08`, `09`, `14`, `16` and `17` (desktop, on the runner's own local database) and, if they pass, deploys `legiloom-staging`. No workflow deploys `legiloom` (production); production deploys are manual and come later.
 
-1. **Put the code on GitHub.** Create a new repository (for example `mentor-demo`) and upload everything in this folder except `node_modules` and `.wrangler`.
-2. **Create the site.** In the Cloudflare dashboard go to *Workers & Pages → Create → Pages → Connect to Git*. Pick the repository and use:
-   - Framework preset: **None**
-   - Build command: *(leave empty)*
-   - Build output directory: **public**
-   Then click *Save and Deploy*.
-3. **Create the database.** Go to *Storage & Databases → D1 → Create*, and name it `mentor-demo-db`. The tables are created automatically on first use.
-4. **Connect the database.** Open the Pages project, then go to *Settings → Bindings → Add → D1 database*. Variable name: **DB**. Database: `mentor-demo-db`.
-5. **Add the settings.** In the Pages project, go to *Settings → Variables and Secrets* and add:
-   - `GEMINI_API_KEY`: your Gemini key (type: Secret)
-   - `ADMIN_EMAIL`: the admin's email
-   - `ADMIN_PASSWORD`: a strong password (type: Secret)
-   - optional `GEMINI_MODEL`: defaults to `gemini-3.1-flash-lite`, with automatic fallback to `gemini-flash-lite-latest`
-   - optional `DEMO_SHOW_OTP`: set to `false` to stop showing mentor login codes on screen
-6. **Redeploy.** Go to *Deployments → … → Retry deployment*, so the new settings take effect.
-7. Open `https://<your-project>.pages.dev`. The bottom bar should say **Live**. If it says **Demo**, the database binding from step 4 is missing.
+The owner sets this up once, before the first staging deploy. Never share or commit these values.
 
-Every push to GitHub redeploys automatically.
+- GitHub, Actions secrets: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+- Cloudflare API token permissions: **Account: Cloudflare Pages Edit, D1 Edit only**, limited to the client's account. These cover the whole account, so the token can also reach `legiloom` and `legiloom-prod`; keep it in GitHub secrets only. This deploy (Task 5A) uses only Pages Edit.
+- Create the D1 database `legiloom-staging` and bind it as `DB` in the `legiloom-staging` project's Production environment.
+- `legiloom-staging`, Production environment variables: `ADMIN_EMAIL`, `ADMIN_PASSWORD` (as a secret), `GEMINI_MODEL`, `DEMO_MODE=true`. Never set `DEMO_MODE` or `DEMO_SHOW_OTP` on `legiloom`.
+- Demo settings count only when the host in `SITE_URL` is `localhost`, `127.0.0.1` or contains `staging` (without `SITE_URL`, the host of the request). On any other host, either setting with any value closes the site: every route answers 503, nothing is loaded or erased, and `/api/health` says why.
+- Also there: `SITE_URL` (the staging address). It takes effect for email links; until it is set, links use the address of the request.
+- Optional on `legiloom-staging`: `GEMINI_API_KEY` (a secret; without it the AI guide uses its built-in answers) and `DEMO_SHOW_OTP` (`false` stops showing mentor login codes on screen).
+- The production branch of `legiloom-staging` is `main`.
 
-**Without GitHub:** on your laptop, run `npm install`, then `npx wrangler login`, then `npx wrangler pages deploy public --project-name mentor-demo`. Steps 3 to 6 stay the same.
+After a deploy, open `/api/health` on the staging address. Expected: `ok`, `db` and `demo` are all `true`. `db: false` means the database did not answer, or the `DB` binding was not used (the production branch is not `main`); the Cloudflare log says which.
+
+## Payments (Razorpay)
+
+One Razorpay account, the owner's. Students pay the full price there. The owner pays mentors by hand, outside the site. The server works out every price, and card and UPI details go only to Razorpay.
+
+Three variables turn payments on. The owner types them into the Cloudflare dashboard; never put them in code, chat or a ticket.
+
+| Variable | Value |
+|---|---|
+| `RAZORPAY_KEY_ID` | `rzp_test_…` or `rzp_live_…`. Not secret, but handle it like the other two |
+| `RAZORPAY_KEY_SECRET` | A secret. Shown once, with the key ID |
+| `RAZORPAY_WEBHOOK_SECRET` | A secret you make up for the webhook. Not the key secret |
+
+| Site | Keys | `/api/health` `payments` | What visitors get |
+|---|---|---|---|
+| Production (`https://` `SITE_URL`, not staging or local) | All three, live key | `live` | Real payments |
+| Staging or localhost | All three, test key | `test` | Razorpay test mode, no money |
+| Staging or localhost, demo mode on | None | `demo` | The pretended payment |
+| Any other mix (a key missing, a test key on production, a live key on staging) | | `not configured` | "Opening soon"; the server refuses bookings and papers |
+
+How a payment goes:
+
+1. `POST /api/bookings` or `/api/research` saves the record as `pending`, holds the time for 10 minutes (sessions only) and creates a Razorpay order. The reply's `order` has the order ID, the public key ID and the amount, nothing else.
+2. Razorpay Checkout opens in the page.
+3. The page sends Razorpay's payment ID, order ID and signature to `/api/bookings/<id>/confirm` or `/api/research/confirm`. The server checks the signature against the order it saved, asks Razorpay for the payment, and compares the amount and currency. Only then is the record `paid`, and only then does the student get the email with their link.
+4. Razorpay also calls `/api/payments/webhook` (`payment.captured`, `payment.failed`, `refund.processed`, `refund.failed`). This confirms a payment whose page was closed. A repeated event changes nothing.
+5. When the 10 minutes end, the server asks Razorpay once more, then marks the record `expired`, frees the time and deletes the attached file. A failed payment deletes the file at once. This check runs when someone uses the site, and every 5 minutes with the cron Worker.
+
+No email goes out when a payment fails or runs out: nobody has proved that the address is theirs, and abandoned bookings would use up the day's emails. The tracking page says "Payment not completed" and lets the student try again.
+
+A student who pays after their file was deleted is asked for it again in the payment email and on the tracking page (`POST /api/bookings/<id>/file` or `/api/research/file`, paid records only). A page that is still open sends it by itself. A paper's 48 hours start when its file is back.
+
+The files of all unpaid records together may take 50 MB (`UNPAID_MAX` in `functions/lib/files.mjs`). Above that, a new request with a file is refused with "try again in about 15 minutes"; paid records and bookings without a file go on. The `unpaidfile` rows count it.
+
+A payment that arrives after the time was freed is confirmed if the time is still free. Otherwise the record becomes `paid_needs_new_time`: the student gets new times by email, and the owner sees it at the top of Transactions with a refund button.
+
+Refunds: only the owner, always the full amount, from Transactions, a booking or a paper. The record is `refund_started` until Razorpay confirms it, then `refunded`. Refunds made in the Razorpay dashboard are picked up too: a full one marks the record, a part only adds a note.
+
+### Payment fields
+
+On every `booking` and `research` document. Mentor payouts (Task 30) build on these. Read the status with `paymentStatus(d)` from `functions/lib/payments.mjs`, which also understands records from before these fields existed.
+
+| Field | Meaning |
+|---|---|
+| `payment_status` | `pending`, `paid`, `failed`, `expired`, `paid_needs_new_time`, `refund_started` or `refunded`. Change a saved record only with `store.swap` or `store.saveBooked(b, prev)`, never with `store.put`: both refuse when a payment or refund changed it first |
+| `payment_received_at` | When the payment was confirmed, in milliseconds. Kept after a refund |
+| `amount_received_paise` | What was received, in paise (₹349 is `34900`). Kept after a refund, so always read it together with `payment_status` |
+| `payment_problem` | A note for the owner, for example a wrong amount. Empty when there is none |
+| `order`, `pid` | Razorpay's order ID and payment ID. They leave the server only for the owner (the student's browser gets the order ID to pay) |
+| `fileRemoved` | The name of a file that was deleted because the payment was not completed. Empty once it is attached again |
+| `refund` | `{ id, started_by, started_at, done_at, problem, key }`, only after a refund was started |
+| `pay` | The older field, kept for old records and for how a paid record was paid: `paid`, `manual` (marked by staff) or `free` (demo only) |
+
+### Test payments on staging
+
+1. Razorpay dashboard, switch to **Test mode**. Account & Settings, API keys: make a test key. Payment Capture: set it to automatic.
+2. Webhooks, add one: `https://legiloom-staging.pages.dev/api/payments/webhook` (use the real staging address), a secret you make up, and the events `payment.captured`, `payment.failed`, `refund.processed` and `refund.failed`.
+3. Put the three variables on `legiloom-staging`, Production environment, then redeploy. `/api/health` must show `"payments": "test"`.
+4. Give at least one mentor fees of ₹1 or more, book a session and pay with one of [Razorpay's test cards](https://razorpay.com/docs/payments/payments/test-card-details/).
+5. Try these too: a failed payment, closing the page right after paying, and a refund from Transactions.
+
+Staging in demo mode records emails in the Emails tab and does not deliver them.
+
+Automated tests never call Razorpay: a stand-in replaces `functions/lib/razorpay.mjs`, and signatures are made with made-up secrets.
+
+## Real email (Brevo)
+
+The site sends real email only when `DEMO_MODE` is off and the first, third and fourth variables below are set. In demo mode emails are only recorded in the admin's Emails tab. Outside demo mode without those variables, the tab marks them **Not sent** (they do not go out later), and mentor and team logins answer 503 instead of saying a code was sent. Set them on the Pages project's Production environment, then redeploy.
+
+| Variable | Value |
+|---|---|
+| `BREVO_API_KEY` | A secret: the owner sets it with `wrangler`. A v3 API key, not the SMTP key. Never commit or share it |
+| `MAIL_FROM_NAME` | `Legiloom Academia` |
+| `MAIL_FROM_EMAIL` | `academia@legiloom.org` |
+| `MAIL_REPLY_TO` | `support.legiloomacademia@gmail.com` |
+
+In the Brevo account:
+
+- Authenticate the domain `legiloom.org` (DNS records) and add the sender address. Brevo refuses unverified senders.
+- Settings, Security, Authorized IPs: keep blocking of unknown IP addresses **off** for API keys. Brevo can turn it on by itself after 30 days, and Cloudflare has no fixed address, so sending would then stop.
+- Brevo's own logs can show the text of delivered emails, login codes and student links included. Give few people access to the account.
+
+Student links: only the first email (booking or paper received) and the email sent by "Replace student link" contain the link, because the site stores only a hash of it. Other emails point to the first one. The Emails tab shows the link masked.
+
+Check: `/api/health` shows `"mail": "brevo"` when sending is on, `"not configured"` when a variable is missing, and `"outbox"` in demo mode. It checks the settings, not the key, so also request a login code. An email that Brevo did not accept shows as **Failed** in the Emails tab with a short reason (`email provider answered 401` usually means a wrong key or a blocked IP address). Failed emails count toward the daily limit (`MAIL_DAILY_CAP`, default 280) and are not retried.
+
+### Email limits
+
+These keep anonymous visitors from using up the daily email limit. Days end at midnight in India. A network is one IPv4 address, or one IPv6 /64.
+
+| Limit | Number |
+|---|---|
+| All email in a day | 280 (`MAIL_DAILY_CAP`) |
+| Kept for login codes | the last 60 (a quarter when the limit is under 240). Other email stops at 220, reminders at 198 |
+| Login codes for one account | 1 a minute, 20 a day |
+| Login codes for one account from one network | 5 an hour, 8 a day |
+| Login-code requests from one network | 20 in 15 minutes (`OTP_IP_LIMIT`), 30 a day |
+| Free bookings from one network (demo mode only) | 10 a day |
+| Research requests from one network | 10 a day |
+| "Replace student link" emails for records nobody has paid for | 20 a day. Staff still see the link and can send it themselves |
+
+Over an account limit no new code is sent, but the reply is the same as always, so it does not show which accounts exist. If a mentor or team member says no code arrives, the Emails tab shows how many were sent to them that day. The login-code limits apply only when real email is on, except the 20 in 15 minutes; demo mode allows 5 codes per account in 15 minutes.
+
+A reminder that meets its limit is not dropped. The Emails tab shows it as **On hold** with the reason, and the site tries it again on every run until the session starts or the day ends, then marks it **Skipped**. The day's count only goes up, so a held reminder goes out the same day only if `MAIL_DAILY_CAP` is raised (and the site redeployed).
+
+## Reminders on time (the cron Worker)
+
+Cloudflare Pages cannot run anything on a schedule. Without the Worker in `workers/cron`, reminders go out only when someone uses the site. The Worker calls `/api/cron/mail` on the site every 5 minutes, and the site sends what is due: the student reminder 1 hour before the session, and the mentor's "session today" email at 8 AM or 1 hour before, whichever is earlier. With Razorpay on, each call also ends unpaid holds, deletes their files and looks for payments whose webhook never came. The Worker has no database access and no email key. No workflow deploys it; the owner does, by hand.
+
+It is for the site that sends real email. On a site in demo mode, such as staging, or without the Brevo settings, each call answers `"ran":false` and sends nothing.
+
+| Where | Name | Type | Value |
+|---|---|---|---|
+| The Pages project, Production | `CRON_SECRET` | Secret | A long random value |
+| The Worker `legiloom-cron` | `CRON_SECRET` | Secret | The same value |
+| The Worker `legiloom-cron` | `SITE_URL` | Text | The site's address, starting with `https://` |
+
+Cron expression: `*/5 * * * *` (every 5 minutes; Cloudflare uses UTC, which makes no difference here).
+
+### Set it up in the Cloudflare dashboard
+
+Button names can differ slightly. Merge and deploy the site first, so `/api/cron/mail` exists.
+
+1. On your own computer, make the secret with `openssl rand -hex 32`. Never put it in code, chat or a ticket.
+2. **Workers & Pages**, the Pages project, **Settings**, **Variables and Secrets**, Production: add `CRON_SECRET` as a **Secret**. Redeploy the site, or it does not take effect.
+3. **Workers & Pages**, **Create application**, create a new Worker from the basic "Hello World" start, name it `legiloom-cron` and deploy it.
+4. **Edit code**: replace everything with the contents of `workers/cron/index.mjs` and deploy.
+5. The Worker's **Settings**, **Variables and Secrets**: add `SITE_URL` (Text) and `CRON_SECRET` (Secret), then deploy.
+6. The Worker's **Settings**, **Domains & Routes**: turn off the `workers.dev` address and preview URLs. The Worker needs no public address.
+7. The Worker's **Settings**, **Observability**: turn on Workers Logs.
+8. The Worker's **Settings**, **Triggers**, **Cron Triggers**: add `*/5 * * * *`. It can take 15 minutes to start.
+
+`workers/cron/wrangler.toml` holds the same settings for anyone who deploys with Wrangler instead. Use one way or the other: a Wrangler deploy replaces the cron triggers set in the dashboard.
+
+### Check that it ran
+
+The Worker's **Settings**, **Trigger Events**, **View events** lists the last 100 runs (a new Worker's first runs can take 30 minutes to show). Its **Logs** show one line for each run:
+
+| What you see | Meaning |
+|---|---|
+| `Reminder run: {"ran":true,"sent":1,"failed":0,"waiting":0,"skipped":0,"cancelled":0}` | It works. All zeros means nothing was due |
+| `Reminder run: {"ran":false,"why":"demo mode is on"}` or `"real email is not set up"` | The site was reached but does not send real email |
+| `The site answered 404` | The two `CRON_SECRET` values differ, the site was not redeployed after step 2, or `SITE_URL` is wrong |
+| `The site answered 500` | The site's database failed. The next run tries again |
+| `Set SITE_URL (starting with https://) and CRON_SECRET on this Worker` | Step 5 is missing |
+
+Then check the Emails tab: a reminder changes from **Scheduled** to **Sent**, within about 5 minutes of its time. **Failed** with "sending was interrupted" means a run stopped halfway. The email may have arrived, so it is not sent again.
+
+On the Workers Free plan one run can handle about 6 due emails, because Cloudflare allows 50 database calls a request. Use Workers Paid before launch.
+
+### Turn it off
+
+Delete the Cron Trigger (the Worker's **Settings**, **Triggers**; it can take 15 minutes), or remove `CRON_SECRET` from the Pages project and redeploy, which refuses every call. Reminders then go out only when someone uses the site, as before. To stop all real email, login codes included, remove `BREVO_API_KEY` from the Pages project and redeploy.
 
 ## Logins in the demo
 
 - **Admin:** `/#/admin`, using `ADMIN_EMAIL` and `ADMIN_PASSWORD`. If you set no password, the demo uses `admin@demo.in` / `Demo@2026` and shows that hint on the login page.
 - **Mentor:** `/#/mentor`. Pick a mentor from the list (or type their email), then tap "Email me a code". In the demo the code also appears on screen.
 - **Team member:** `/#/admin`, "Team member" tab. Sample emails: rahul.verma@example.com (bookings/feedback/requests) and sneha.pillai@example.com (research desk/feedback).
-- Optional `SITE_URL` sets the address used in email links (default `https://mentor-demo.pages.dev`).
+- Optional `SITE_URL` sets the address used in email links (if unset, links use the address of the request).
 - Sessions run on Zoom: the mentor creates a meeting (ideally from a Legiloom Academia Zoom account) and pastes the link on the confirmed booking. Only `zoom.us` links are accepted. No video API key is needed.
 - Optional `MAX_FILE_MB` sets the upload limit (default 4 MB).
 
@@ -61,10 +205,10 @@ Every push to GitHub redeploys automatically.
 
 ```
 npm install
-npx wrangler pages dev public --d1=DB
+npm run dev
 ```
 
-Then open http://127.0.0.1:8788. If you open `public/index.html` without the server, or use `standalone.html`, it runs in **Demo** mode: the same features, with data kept in that browser only and no Gemini.
+Then open http://127.0.0.1:8788. The page needs the server: if `/api/health` does not answer with a working database, it shows "We'll be right back" and a "Try again" button.
 
 ## Automated tests (Playwright)
 
@@ -91,9 +235,17 @@ Playwright starts a local server by itself (`wrangler pages dev` with a local da
 | `08-reset-race` | Resetting the demo data while other requests arrive leaves exactly one copy of the sample data |
 | `09-reset-race-core` | The same race reproduced with a deliberately slow database, so the fix stays proven |
 | `10-branding` | Legiloom Academia name, tagline and logo on every screen; the logo files load; the old name never appears |
-| `11-live-check-fixes` | Phone menu, 44px tap targets, demo bar, FREE badge contrast, BNS/BNSS/BSA in the AI guide |
+| `11-live-check-fixes` | Phone menu, 44px tap targets, demo bar, BNS/BNSS/BSA in the AI guide |
 | `12-showcase` | The demo-guide examples (BK-2001 to BK-2004, RS-2001, RS-2002) show their features, the actions work, and a reset restores them |
 | `13-new-requirements` | Hero layout, per-mentor 10/20-minute fees, validation, email notifications and email login, WhatsApp help group, About, Terms/Privacy, real reviews, two admin devices |
+| `15-unavailable` | When the server cannot be reached the error screen replaces every screen, nothing is stored or polled, and "Try again" starts the page |
+| `16-workflows` | The only deploy in GitHub Actions goes to staging, from a push to `main`, after the tests; the Cloudflare secrets reach the deploy step only |
+| `17-health` | `/api/health` asks the database and answers before anything else uses it; a failed, slow or missing database gives 503, and the cause goes to the server log only |
+| `18-error-pages` | The not-found, "Something went wrong" and offline pages: which failed requests open one and which stay inline, "Try again" and "Go to the home page", and typed fields surviving, desktop and phone |
+| `31-cron` | The scheduled reminder run: who may start it, due and not due, the mentor's 8 AM email, no duplicates, the daily limit, and no sending in demo mode; the cron Worker and its settings |
+| `37-payments` | Razorpay on the server, against real SQL: which keys open payments, signatures, amounts, the webhook, expiry, late payments, files of unpaid records and their 50 MB limit, no email before payment, refunds and who may start them, and that no secret or payment reference leaks |
+| `38-checkout` | Razorpay on the page, with a stand-in for Checkout: paying, failed, closed and waiting screens, tracking, Transactions, the refund dialog and the CSV, desktop and phone |
+| `36-production-safety` | Demo settings on a production address close the site and touch no data; unsent email is never called sent; production takes no booking or paper, says "Opening soon" and never "free"; no placeholder people; the request counter starts at 0 |
 
 Useful options: `npm run test:desktop`, `npm run test:phone`, `npx playwright test tests/04-live-chat.spec.mjs`, `npx playwright test --ui`. A failed check is listed by name in the report, with a screenshot and a trace.
 
@@ -102,9 +254,11 @@ If your `.dev.vars` sets a different admin login, run with `ADMIN_EMAIL=... ADMI
 ## Files
 
 - `public/index.html`: the whole app (Vue 3, no build step)
-- `public/core.mjs`: the booking rules, logins, and Gemini call, shared by the server and the offline mode
+- `functions/lib/core.mjs`: builds the shared context and hands each request to a route file (the page imports its constants and form checks)
+- `functions/lib/payments.mjs`: payment states, signature checks, the webhook, expiry and refunds. `functions/lib/razorpay.mjs` is the only file that calls Razorpay
+- `functions/lib/routes/`: one file per area: `public`, `student`, `research`, `login`, `mentor`, `admin`. Each exports `handle(ctx, req)` and returns `null` for paths that are not its own
 - `functions/api/[[path]].js`: the Cloudflare Pages Function that serves `/api/*`, backed by D1
-- `standalone.html`: a single-file offline copy, for sharing without hosting
+- `workers/cron/`: the scheduled Worker that starts the due reminders, deployed by hand
 
 ## Free limits that matter
 

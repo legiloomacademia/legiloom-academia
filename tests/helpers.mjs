@@ -1,5 +1,8 @@
 // Shared helpers for the Legiloom Academia Playwright suite.
 import { expect } from '@playwright/test';
+import { createHash, createHmac } from 'node:crypto';
+import { SEED_VERSION } from '../functions/lib/seed.mjs';
+export { demoToken } from '../functions/lib/seed.mjs';
 
 export const BASE = `http://127.0.0.1:${process.env.PORT || 8788}`;
 // Local demo owner login. Override with ADMIN_EMAIL / ADMIN_PASSWORD if your .dev.vars changes them.
@@ -11,23 +14,38 @@ export function check(name, ok, info) {
   expect.soft(!!ok, name + detail).toBe(true);
 }
 
-/** Calls the API directly. GET bodies become query strings. Returns { status, data }. */
+/** Calls the API directly, sending `token` as both session cookies. GET bodies become query strings.
+ * Returns { status, data }, plus token: the session cookie the reply set, when it set one. */
 export async function api(method, path, body, token) {
   let url = BASE + path;
   const opts = { method, headers: { 'content-type': 'application/json', origin: BASE } };
-  if (token) opts.headers.authorization = 'Bearer ' + token;
+  if (token) opts.headers.cookie = `__Host-lg_admin=${token}; __Host-lg_mentor=${token}`;
   if (method === 'GET' && body) url += '?' + new URLSearchParams(body);
   else if (body) opts.body = JSON.stringify(body);
   const r = await fetch(url, opts);
   let data;
   try { data = await r.json(); } catch (e) { data = { raw: true }; }
-  return { status: r.status, data };
+  const set = r.headers.getSetCookie().map(c => c.split(';')[0]).find(c => /^__Host-lg_\w+=./.test(c));
+  return set ? { status: r.status, data, token: set.slice(set.indexOf('=') + 1) } : { status: r.status, data };
 }
+
+/** The session token in a core reply's Set-Cookie values ('' when there is none). */
+export const cookieToken = r => ((r.cookies || [])[0] || '').split(';')[0].split('=')[1] || '';
+
+/** Signs a browser context in: adds the session cookies a login would set. */
+export async function signIn(context, { admin, mentor } = {}) {
+  // domain + path, not url: Chromium refuses a Secure cookie given an http:// url.
+  const c = (name, value) => ({ name: '__Host-lg_' + name, value, domain: new URL(BASE).hostname, path: '/', httpOnly: true, secure: true, sameSite: 'Strict' });
+  await context.addCookies([admin && c('admin', admin), mentor && c('mentor', mentor)].filter(Boolean));
+}
+
+/** The sess row key for a session token: its SHA-256 hex. The row never holds the token. */
+export const sessKey = tok => createHash('sha256').update(tok).digest('hex');
 
 export async function adminToken() {
   const r = await api('POST', '/api/admin/login', ADMIN);
-  if (!r.data.token) throw new Error('Admin login failed. Set ADMIN_EMAIL / ADMIN_PASSWORD to match your local .dev.vars.');
-  return r.data.token;
+  if (!r.token) throw new Error('Admin login failed. Set ADMIN_EMAIL / ADMIN_PASSWORD to match your local .dev.vars.');
+  return r.token;
 }
 
 /** Restores the sample data. Returns a fresh owner token (the reset ends older sessions). */
@@ -38,17 +56,17 @@ export async function resetData() {
 
 export async function mentorToken(phone) {
   const o = await api('POST', '/api/mentor/otp', { phone });
-  return (await api('POST', '/api/mentor/login', { phone, code: o.data.demoCode })).data.token;
+  return (await api('POST', '/api/mentor/login', { phone, code: o.data.demoCode })).token;
 }
 
 /** A complete, valid booking for the API. Pass fields to override, e.g. student({ mentorId: 'm4', phone: '9811150000' }). */
 export function student(x) {
   return Object.assign({ name: 'Test Student', phone: '9811100099', email: 'test.student@gmail.com', college: 'ILS Law College, Pune', degree: 'BA LLB', sem: '7', lang: 'English',
-    doubt: 'How should I plan my preparation alongside final year exams?', challenge: '', duration: 20, agree: true }, x || {});
+    doubt: 'How should I plan my preparation alongside final year exams?', challenge: '', duration: 20, agree: true, adult: true }, x || {});
 }
 /** A complete, valid research submission (add the spam-check answer with challenge()). */
 export function paperBody(x) {
-  return Object.assign({ name: 'QA Student', phone: '9811100001', email: 'qa.student@gmail.com', college: 'ILS Law College, Pune', title: 'Test paper on arbitration in India', ptype: 'Journal article', service: 'check', agree: true }, x || {});
+  return Object.assign({ name: 'QA Student', phone: '9811100001', email: 'qa.student@gmail.com', college: 'ILS Law College, Pune', title: 'Test paper on arbitration in India', ptype: 'Journal article', service: 'check', agree: true, adult: true }, x || {});
 }
 
 /** Answers the "a + b" spam check that public forms ask for. */
@@ -57,6 +75,9 @@ export async function challenge() {
   const [a, b] = r.q.match(/\d+/g).map(Number);
   return { chalId: r.id, chalAns: String(a + b) };
 }
+
+/** The page address a student's access link opens: the token stays in the fragment. */
+export const trackLink = (id, token) => `/#track?id=${id}&t=${token}`;
 
 export async function firstOpenSlot(mentorId) {
   const r = await api('GET', '/api/slots', { mentor: mentorId });
@@ -92,6 +113,9 @@ export async function solveChallenge(page, selector) {
   await page.fill(selector, String(+m[1] + +m[2]));
 }
 
+/** Call-recording wording (Task 26B: the client dropped recording). Business "records", "record-keeping" Privacy 10's "recording of a minor's personal information" and Terms 9's ban on participants recording are fine. */
+export const RECORDING_WORDS = /\brecord(ing|ings|ed)?\b(?!-keeping| of a minor's personal information|, reproduce, distribute or publish a session)/i;
+
 /** Collects page errors and console errors (ignoring blocked web fonts and expected 400s). */
 export function watchErrors(page) {
   const errors = [];
@@ -103,3 +127,40 @@ export function watchErrors(page) {
 // Call at the top of a spec file to limit it to one project.
 export const onlyDesktop = (test) => test.skip(({ isMobile }) => isMobile, 'Runs once, in the desktop project');
 export const onlyPhone = (test) => test.skip(({ isMobile }) => !isMobile, 'Phone-only checks');
+
+/** Env that turns demo mode on: it counts only with a local or staging SITE_URL. */
+export const DEMO_ENV = { DEMO_MODE: 'true', SITE_URL: 'http://localhost' };
+/** The store row (spread into put) that says the sample data is loaded, so a demo-mode core keeps the test's own rows. */
+export const SEEDED = ['meta', 'seed', { at: 1, v: SEED_VERSION }];
+
+/** Env that turns real email on. Made-up values: every test that uses it also stubs fetch. */
+export const MAIL_ENV = { BREVO_API_KEY: 'brevo-key-test-only', MAIL_FROM_NAME: 'Legiloom Academia', MAIL_FROM_EMAIL: 'from@example.com', MAIL_REPLY_TO: 'help@example.com' };
+
+/** Replaces fetch while fn(calls) runs. reply(call) returns the Response or throws; by default Brevo accepts. */
+export async function withMailApi(fn, reply = () => new Response('{"messageId":"<1@example.com>"}', { status: 201 })) {
+  const real = globalThis.fetch; const calls = [];
+  globalThis.fetch = async (url, init) => { const c = { url: String(url), init, body: JSON.parse(init.body) }; calls.push(c); return reply(c); };
+  try { return await fn(calls); } finally { globalThis.fetch = real; }
+}
+
+/** Env that turns Razorpay on. Made-up values: every test that uses them also passes fakeRazorpay() or stubs fetch. */
+export const PAY_TEST = { RAZORPAY_KEY_ID: 'rzp_test_FAKEKEYFORTEST', RAZORPAY_KEY_SECRET: 'fake-key-secret-tests-only', RAZORPAY_WEBHOOK_SECRET: 'fake-webhook-secret-tests-only' };
+export const PAY_LIVE = { ...PAY_TEST, RAZORPAY_KEY_ID: 'rzp_live_FAKEKEYFORTEST' };
+const sign = (secret, data) => createHmac('sha256', secret).update(data).digest('hex');
+/** What Razorpay Checkout hands the page after a payment. */
+export const paidReply = (orderId, paymentId, secret = PAY_TEST.RAZORPAY_KEY_SECRET) => ({ razorpay_order_id: orderId, razorpay_payment_id: paymentId, razorpay_signature: sign(secret, orderId + '|' + paymentId) });
+/** The signature header of a webhook body. */
+export const hookSign = (raw, secret = PAY_TEST.RAZORPAY_WEBHOOK_SECRET) => sign(secret, raw);
+
+/** Stands in for functions/lib/razorpay.mjs. pay() adds a captured payment; calls lists what the site asked for. */
+export function fakeRazorpay() {
+  const f = { calls: [], payments: {}, refundStatus: 'pending', fail: null, n: 0,
+    pay(orderId, x) { const o = f.orders[orderId]; const p = { id: 'pay_FAKE' + String(++f.n).padStart(8, '0'), order_id: orderId, amount: o.amount, currency: o.currency, status: 'captured', captured: true, created_at: Math.floor(Date.now() / 1000), ...x }; f.payments[p.id] = p; return p; },
+    orders: {},
+    async order(o) { f.calls.push(['order', o]); if (f.fail) throw f.fail; const id = 'order_FAKE' + String(++f.n).padStart(8, '0'); return (f.orders[id] = { id, amount: o.amount, currency: o.currency, status: 'created' }); },
+    async payment(id) { f.calls.push(['payment', id]); if (f.fail) throw f.fail; return f.payments[id]; },
+    async orderPayments(id) { f.calls.push(['orderPayments', id]); if (f.fail) throw f.fail; return Object.values(f.payments).filter(p => p.order_id === id); },
+    async refund(id, amount, key) { f.calls.push(['refund', id, amount, key]); if (f.fail) throw f.fail; return { id: 'rfnd_FAKE' + String(++f.n).padStart(8, '0'), payment_id: id, amount, status: f.refundStatus }; },
+  };
+  return f;
+}
