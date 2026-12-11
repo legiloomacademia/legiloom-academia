@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 import { slotLabel, slotMs, weekKey } from '../public/time.mjs';
 import { DURATIONS, demoMode } from '../public/config.mjs';
 import { validateForm, normPhone } from '../public/validate.mjs';
-import { maskContact } from '../functions/lib/util.mjs';
+import { maskContact, oneLine } from '../functions/lib/util.mjs';
 import { d1Store } from '../functions/lib/store.mjs';
 import { createFiles } from '../functions/lib/files.mjs';
 import { classify, geminiClient } from '../functions/lib/ai.mjs';
@@ -33,6 +33,9 @@ test('validate.mjs', () => {
 
 test('util.mjs, store.mjs and files.mjs', async () => {
   expect(maskContact('call 9811100001')).toContain('[number hidden]');
+  expect(oneLine(' a\r\n\tb\u0000\u007f\u0085c\u2028d\u2029e\u202ef  g ', 80)).toBe('a b c d e f g');
+  expect(oneLine('क्\u200dष कानून', 80), 'joiners that Indian scripts need stay').toBe('क्\u200dष कानून');
+  expect([oneLine(null, 5), oneLine('abcdefgh', 5)]).toEqual(['', 'abcde']);
   expect(Object.keys(d1Store({}))).toEqual(['ping', 'init', 'all', 'prefix', 'get', 'put', 'putMany', 'add', 'bump', 'swap', 'del', 'clear', 'replaceAll', 'slotClaim', 'saveBooked', 'slotRelease', 'slotsTaken']);
   const files = createFiles({ store: memoryStore(), now: () => 1, env: {} });
   expect(files.checkFile({ name: 'a.exe', data: 'AAAA' }, 'paper').error).toBe('Only PDF, DOC or DOCX files are accepted.');

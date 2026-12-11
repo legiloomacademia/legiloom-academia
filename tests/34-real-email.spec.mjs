@@ -170,6 +170,15 @@ const FROM_FIRST = what => `use the link from the first email we sent you about 
 const paper = { id: 'RS-1', name: 'Riya Shah', email: 'riya@example.com', phone: '9800000001', title: 'Consent notices', fee: 149, pay: 'paid', status: 'received', createdAt: T0, dueAt: T0, result: { plag: 4, ai: 2 } };
 const TOKEN = 'tok-test-only_123';
 
+// A paper saved before titles were cleaned can still hold line breaks.
+test('the emails about a paid paper show its title on one line and short', async () => {
+  const m = await mk(); const r = { ...paper, title: 'Consent\r\n\r\nnotices\u2028in\u0000India ' + 'and more '.repeat(20) };
+  for (const kind of ['research_paid', 'research_refund_started', 'research_refund', 'research_result']) {
+    const shown = m.compose(kind, { r }).body.match(/"([^"]*)"/)[1];
+    expect(shown, kind).toMatch(/^Consent notices in India and more .*…$/); expect(shown.length, kind).toBeLessThanOrEqual(80);
+    expect(m.compose(kind, { r: paper }).body, kind).toContain('"Consent notices"');
+  }
+});
 test('only the paid and new-link emails carry a link; the others point to the first email, with no masked link', async () => {
   const m = await mk(); const c = { ...(await m.mailCtx('BK-1')), r: paper };
   for (const kind of ['student_paid', 'student_newlink']) expect(m.compose(kind, { ...c, token: TOKEN }).body, kind).toContain('/#track?id=BK-1&t=' + TOKEN + '\n');

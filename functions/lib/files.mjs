@@ -1,5 +1,5 @@
 // Upload checks and chunked file storage (chunks keep each file inside database row limits).
-import { clean, rnd } from './util.mjs';
+import { oneLine, rnd } from './util.mjs';
 
 export function createFiles(ctx) {
   const { store, now, env } = ctx;
@@ -13,7 +13,7 @@ export function createFiles(ctx) {
   }
   function checkFile(f, label) {
     if (!f || !f.name || !f.data) return { error: 'Attach your ' + label + ' (PDF or Word file).' };
-    const name = clean(f.name, 120).replace(/[\\/]/g, '_'); const ext = (name.split('.').pop() || '').toLowerCase();
+    const name = oneLine(f.name, 120).replace(/[\\/]/g, '_'); const ext = (name.split('.').pop() || '').toLowerCase();
     const mimes = { pdf: 'application/pdf', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' };
     if (!mimes[ext]) return { error: 'Only PDF, DOC or DOCX files are accepted.' };
     const data = String(f.data).replace(/^data:[^,]*,/, '');

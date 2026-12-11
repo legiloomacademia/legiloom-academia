@@ -1,7 +1,7 @@
 // Research routes: plagiarism and AI check submissions.
 import { DAY } from '../../../public/time.mjs';
 import { consentOf } from '../consent.mjs';
-import { digits, clean, network } from '../util.mjs';
+import { digits, clean, oneLine, network } from '../util.mjs';
 import { paidFields, paymentStatus } from '../payments.mjs';
 import { validateForm, normPhone } from '../../../public/validate.mjs';
 
@@ -12,7 +12,7 @@ export async function handle(ctx, req) {
   const NO_ORDER = 'We could not start the payment. Nothing was charged. Please try again in a minute.';
     if (p0 === 'research' && !p1 && method === 'POST') {
       const fe = validateForm('research', body); if (Object.keys(fe).length) return badFields(fe);
-      const phone = normPhone(body.phone); const name = clean(body.name, 80).replace(/\s+/g, ' '); const title = clean(body.title, 200);
+      const phone = normPhone(body.phone); const name = oneLine(body.name, 80); const title = oneLine(body.title, 200);
       if (!['check', 'remove'].includes(body.service)) return err(400, 'Choose a service.');
       if (!body.agree) return err(400, 'Please read and accept the disclaimer and agreement.');
       const c = checkFile(body.file, 'research paper'); if (c.error) return err(400, c.error);
@@ -25,7 +25,7 @@ export async function handle(ctx, req) {
       const fail = payments.mode === 'demo' && !!body.simulateFail;
       const id = await newId('research', 'rseq', 'RS-', 1000);
       const t = now();
-      const rec = { id, name, phone, email: clean(body.email, 120).toLowerCase(), college: clean(body.college, 120), title, ptype: clean(body.ptype, 40) || 'Research paper', service: body.service, fee, pay: fail ? 'failed' : 'paid', utr: digits(12), status: fail ? 'unpaid' : 'received', createdAt: t, dueAt: t + 2 * DAY, assignee: null, result: null, notes: clean(body.notes, 600) };
+      const rec = { id, name, phone, email: clean(body.email, 120).toLowerCase(), college: oneLine(body.college, 120), title, ptype: clean(body.ptype, 40) || 'Research paper', service: body.service, fee, pay: fail ? 'failed' : 'paid', utr: digits(12), status: fail ? 'unpaid' : 'received', createdAt: t, dueAt: t + 2 * DAY, assignee: null, result: null, notes: clean(body.notes, 600) };
       Object.assign(rec, consentOf(body, t));
       let order;
       if (payments.real) {

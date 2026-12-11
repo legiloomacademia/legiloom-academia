@@ -2,7 +2,7 @@
 import { REPLY_HOURS, demoMode } from '../../public/config.mjs';
 import { IST, dateKey, istParts, slotMs, slotLabel, hourLabel } from '../../public/time.mjs';
 import { validEmail } from '../../public/validate.mjs';
-import { rnd } from './util.mjs';
+import { oneLine, rnd } from './util.mjs';
 
 export const MASK = '••••••';   // what the outbox shows in place of a login code or an access token
 const OVER = 'daily email limit reached', WAITING = 'waiting: the daily email limit for reminders is reached';
@@ -41,6 +41,9 @@ export function createMail({ store, now, env, settings, MAIL_TICK }) {
     // No link here: the record is not paid. If the money arrives later, the payment email brings the link.
     const unpaid = what => 'Your payment for ' + what + ' did not go through, or it was not completed within 10 minutes.\n\nTo try again, go back to the page where you paid, or start again at ' + SITE + '.\n\nIf money has left your account, please do not pay again. If your bank completes the payment, we will confirm it and email you. If not, your bank returns the money.';
     const refundTime = 'It usually reaches the account you paid from in 5 to 7 working days.';
+    // Only for emails about a paid paper. Cleaned here too: papers saved before titles were cleaned can hold line breaks.
+    const full = oneLine(c.r?.title), title = full.length > 80 ? full.slice(0, 79) + '…' : full;
+    // The new-link and payment-failed emails can go to an address nobody has proved is theirs (no payment yet), so they repeat nothing the visitor typed, not even the name.
     const T = {
       student_paid: [b.pay === 'free' ? 'Request received: ' + b.id + ' with ' + m.name : 'Payment received: ' + b.id + ' with ' + m.name,
         'Hi ' + first(b.student) + ',\n\n' + (b.pay === 'free' ? 'Your free ' + c.dur + ' session request' : 'We have received your payment of ' + c.fee + ' for a ' + c.dur + ' session') + ' with ' + m.name + ' on ' + c.when + '.\n\nYour mentor will reply within ' + REPLY_HOURS + ' hours. As soon as they confirm and add the meeting link, we will email it to you.' + (c.token ? '\n\nTrack your booking any time: ' + link(b.id) : openPage) + help],
@@ -54,8 +57,8 @@ export function createMail({ store, now, env, settings, MAIL_TICK }) {
       : [m.name + ' offered new times for ' + b.id,
         'Hi ' + first(b.student) + ',\n\n' + m.name + ' cannot make your original time and has offered these instead:\n' + alts + '\n\nPick one on your booking page to confirm. There is no extra cost.' + openPage + help],
       student_newlink: ['Your new link for booking ' + b.id,
-        'Hi ' + first(b.student) + ',\n\nHere is your new link for booking ' + b.id + ' with ' + m.name + ':\n' + link(b.id) + '\n\nThe old link no longer works. Keep this email and do not share the link: anyone who has it can open your booking.' + help],
-      student_payfail: ['Payment not completed: ' + b.id, 'Hi ' + first(b.student) + ',\n\n' + unpaid('a ' + c.dur + ' session with ' + m.name + ' on ' + c.when) + help],
+        'Hi there,\n\nHere is your new link for booking ' + b.id + ' with ' + m.name + ':\n' + link(b.id) + '\n\nThe old link no longer works. Keep this email and do not share the link: anyone who has it can open your booking.' + help],
+      student_payfail: ['Payment not completed: ' + b.id, 'Hi there,\n\n' + unpaid('booking ' + b.id) + help],
       student_refund_started: ['Refund started for ' + b.id, 'Hi ' + first(b.student) + ',\n\nWe have started a full refund of ' + c.fee + ' for booking ' + b.id + ' with ' + m.name + '. The session is cancelled.\n\nWe will email you again when the refund is complete. ' + refundTime + help],
       student_refund: ['Refund processed for ' + b.id, 'Hi ' + first(b.student) + ',\n\nWe have refunded ' + c.fee + ' for booking ' + b.id + ' with ' + m.name + '. ' + refundTime + help],
       mentor_request: ['New session request from ' + b.student,
@@ -67,12 +70,12 @@ export function createMail({ store, now, env, settings, MAIL_TICK }) {
       mentor_today: ['Today: session with ' + b.student + ' at ' + timeOnly(b.slot),
         'Hi ' + first(m.name) + ',\n\nYou have a ' + c.dur + ' session today with ' + b.student + ' at ' + c.when + '.\n\n' + (b.link ? 'Meeting link: ' + b.link.url : 'You have not added the meeting link yet. Please add it on your portal now so the student can join.') + '\n\n' + SITE + '/#/mentor'],
       login_code: ['Your Legiloom Academia login code', 'Hi ' + first(c.name) + ',\n\nYour one-time login code is: ' + (c.code || MASK) + '\n\nIt works for 10 minutes. If you did not ask for it, you can ignore this email.'],
-      research_paid: ['We have received your paper: ' + c.r?.id, 'Hi ' + first(c.r?.name) + ',\n\nWe have received your payment of ₹' + c.r?.fee + ' and your paper "' + c.r?.title + '".\n\nYour plagiarism and AI-content report will be ready within 48 hours. ' + (c.token ? 'Track it any time: ' + link(c.r?.id) : 'To track it, ' + firstEmail('paper')) + help],
-      research_payfail: ['Payment not completed: ' + c.r?.id, 'Hi ' + first(c.r?.name) + ',\n\n' + unpaid('your paper "' + c.r?.title + '"') + help],
-      research_refund_started: ['Refund started for ' + c.r?.id, 'Hi ' + first(c.r?.name) + ',\n\nWe have started a full refund of ₹' + c.r?.fee + ' for your paper "' + c.r?.title + '" (' + c.r?.id + '). The submission is cancelled.\n\nWe will email you again when the refund is complete. ' + refundTime + help],
-      research_refund: ['Refund processed for ' + c.r?.id, 'Hi ' + first(c.r?.name) + ',\n\nWe have refunded ₹' + c.r?.fee + ' for your paper "' + c.r?.title + '" (' + c.r?.id + '). ' + refundTime + help],
-      research_newlink: ['Your new link for paper ' + c.r?.id, 'Hi ' + first(c.r?.name) + ',\n\nHere is your new link for your paper "' + c.r?.title + '" (' + c.r?.id + '):\n' + link(c.r?.id) + '\n\nThe old link no longer works. Keep this email and do not share the link: anyone who has it can open your submission.' + help],
-      research_result: ['Your report is ready: ' + c.r?.id, 'Hi ' + first(c.r?.name) + ',\n\nYour plagiarism and AI-content report for "' + c.r?.title + '" is ready.\n\nSimilarity: ' + (c.r?.result || {}).plag + '%\nAI-content indicator: ' + (c.r?.result || {}).ai + '%\n\nTo read the reviewer\'s notes and download the full report, ' + firstEmail('paper') + help]
+      research_paid: ['We have received your paper: ' + c.r?.id, 'Hi ' + first(c.r?.name) + ',\n\nWe have received your payment of ₹' + c.r?.fee + ' and your paper "' + title + '".\n\nYour plagiarism and AI-content report will be ready within 48 hours. ' + (c.token ? 'Track it any time: ' + link(c.r?.id) : 'To track it, ' + firstEmail('paper')) + help],
+      research_payfail: ['Payment not completed: ' + c.r?.id, 'Hi there,\n\n' + unpaid('paper ' + c.r?.id) + help],
+      research_refund_started: ['Refund started for ' + c.r?.id, 'Hi ' + first(c.r?.name) + ',\n\nWe have started a full refund of ₹' + c.r?.fee + ' for your paper "' + title + '" (' + c.r?.id + '). The submission is cancelled.\n\nWe will email you again when the refund is complete. ' + refundTime + help],
+      research_refund: ['Refund processed for ' + c.r?.id, 'Hi ' + first(c.r?.name) + ',\n\nWe have refunded ₹' + c.r?.fee + ' for your paper "' + title + '" (' + c.r?.id + '). ' + refundTime + help],
+      research_newlink: ['Your new link for paper ' + c.r?.id, 'Hi there,\n\nHere is your new link for paper ' + c.r?.id + ':\n' + link(c.r?.id) + '\n\nThe old link no longer works. Keep this email and do not share the link: anyone who has it can open your submission.' + help],
+      research_result: ['Your report is ready: ' + c.r?.id, 'Hi ' + first(c.r?.name) + ',\n\nYour plagiarism and AI-content report for "' + title + '" is ready.\n\nSimilarity: ' + (c.r?.result || {}).plag + '%\nAI-content indicator: ' + (c.r?.result || {}).ai + '%\n\nTo read the reviewer\'s notes and download the full report, ' + firstEmail('paper') + help]
     };
     const t = T[kind] || [kind, ''];
     return { subject: t[0], body: t[1] + (WITH_CONTACT.includes(kind) ? CONTACT : '') + SIGN };

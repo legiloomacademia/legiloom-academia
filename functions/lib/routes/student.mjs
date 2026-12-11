@@ -1,7 +1,7 @@
 // Student routes: book a session, look it up, pick a new slot, chat, open the room, leave feedback.
 import { DAY, slotMs } from '../../../public/time.mjs';
 import { consentOf } from '../consent.mjs';
-import { rnd, digits, clean, num, maskContact, network } from '../util.mjs';
+import { rnd, digits, clean, oneLine, num, maskContact, network } from '../util.mjs';
 import { mentorFees } from '../bookings.mjs';
 import { PAY_HOLD_MS, paidFields, paymentStatus } from '../payments.mjs';
 import { validateForm, normPhone, txt } from '../../../public/validate.mjs';
@@ -17,7 +17,7 @@ export async function handle(ctx, req) {
     if (p0 === 'bookings' && !p1 && method === 'POST') {
       const m = await store.get('mentor', body.mentorId); if (!m || m.active === false) return err(400, 'Pick a mentor');
       const fe = validateForm('booking', body); if (Object.keys(fe).length) return badFields(fe);
-      const phone = normPhone(body.phone); const name = clean(body.name, 80).replace(/\s+/g, ' ');
+      const phone = normPhone(body.phone); const name = oneLine(body.name, 80);
       if (!body.agree) return err(400, 'Please accept the privacy note and terms.');
       const duration = Number(body.duration); const amount = mentorFees(m)['p' + duration];
       const free = amount === 0;
@@ -34,7 +34,7 @@ export async function handle(ctx, req) {
       const fail = payments.mode === 'demo' && !free && !!body.simulateFail;
       const bid = await newId('booking', 'seq', 'BK-', 1042);
       if (!fail && !(await holdSlot(m.id, body.slot, bid, payments.real ? PAY_HOLD_MS : undefined))) { await store.del('booking', bid); return err(409, TAKEN); }
-      const b = { id: bid, mentorId: m.id, duration, amount, student: name, phone, email: clean(body.email, 120).toLowerCase(), college: clean(body.college, 120), degree: clean(body.degree, 40), sem: clean(body.sem, 20), lang: clean(body.lang, 20), doubt: clean(body.doubt, 600), challenge: clean(body.challenge, 600),
+      const b = { id: bid, mentorId: m.id, duration, amount, student: name, phone, email: clean(body.email, 120).toLowerCase(), college: oneLine(body.college, 120), degree: clean(body.degree, 40), sem: clean(body.sem, 20), lang: clean(body.lang, 20), doubt: clean(body.doubt, 600), challenge: clean(body.challenge, 600),
         slot: body.slot, pay: free ? 'free' : fail ? 'failed' : 'paid', status: fail ? 'none' : 'await', createdAt: now(), order: free ? '' : 'order_' + rnd(14), pid: free || fail ? '' : 'pay_' + rnd(14), utr: free ? '' : digits(12), alts: [], pin: digits(4), calls: [] };
       Object.assign(b, consentOf(body, b.createdAt));
       let order;

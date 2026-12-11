@@ -371,6 +371,35 @@ for (const kind of ['BK', 'RS']) {
   });
 }
 
+// ---- text typed by a visitor ----
+// Anyone can type someone else's address and never pay, so these emails carry nothing the visitor typed. A name may contain dots, so it can look like a link.
+const BAD_TITLE = 'A study of bail law\r\n\r\nYour account is blocked:\nhttps://evil.example/pay\u2028Act\u0085now\u0007', TYPED = /evil|bail law|blocked/i;
+for (const kind of ['BK', 'RS']) test(`${kind}: an unpaid record's emails name it by its ID and repeat nothing the visitor typed`, async () => {
+  const s = await site();
+  const typed = { name: 'Www.evil.example', college: 'Evil College', email: 'victim@example.com' };
+  const p = kind === 'BK' ? await s.book({ ...typed, doubt: 'Please read https://evil.example/pay before you reply', challenge: 'evil' }) : await s.paper({ ...typed, title: BAD_TITLE, notes: 'evil' });
+  expect(p.status).toBe(200);
+  await later(11 * MIN, s.sweep);
+  // staff can send a new link for a record that was never paid
+  expect((await s.call('POST', `/api/admin/${kind === 'BK' ? 'bookings' : 'research'}/${p.id}/access-link`, {}, 'own')).status).toBe(200);
+  const mails = await s.mails(); expect(mails.map(m => m.kind).sort()).toEqual(kind === 'BK' ? ['student_newlink', 'student_payfail'] : ['research_newlink', 'research_payfail']);
+  for (const m of mails) {
+    expect(m.to).toBe('victim@example.com');
+    expect(m.subject + '\n' + m.body, m.kind).not.toMatch(TYPED);
+    expect(m.subject, m.kind).toContain(p.id); expect(m.body, m.kind).toMatch(/^Hi there,\n/); expect(m.body, m.kind).toContain((kind === 'BK' ? 'booking ' : 'paper ') + p.id);
+  }
+});
+test('single-line fields are saved without line breaks or control characters', async () => {
+  const s = await site(); const file = { name: 'my\npaper\u2028.pdf', data: Buffer.from('%PDF-1.4 ' + 'x'.repeat(400)).toString('base64') };
+  const r = await (await s.paper({ title: BAD_TITLE, name: 'Riya\nShah', college: 'ILS\r\nLaw\u0085College', file })).get();
+  expect(r).toMatchObject({ title: 'A study of bail law Your account is blocked: https://evil.example/pay Act now', name: 'Riya Shah', college: 'ILS Law College', file: { name: 'my paper .pdf' } });
+  const b = await (await s.book({ name: 'Riya\nShah', college: 'ILS\r\nLaw\u2029College', doubt: 'How do I prepare for court?\nAnd what should I read?' })).get();
+  expect(b).toMatchObject({ student: 'Riya Shah', college: 'ILS Law College', doubt: 'How do I prepare for court?\nAnd what should I read?' });   // a long answer keeps its lines
+  const c = (await s.call('GET', '/api/challenge')).data, [x, y] = c.q.match(/\d+/g).map(Number);
+  expect((await s.call('POST', '/api/interest', { path: 'other', name: 'Riya\nShah', phone: '9811100001', email: 'riya@example.com', price: '₹199\n\u0000now', note: 'I need help with patent law', chalId: c.id, chalAns: String(x + y) })).status).toBe(200);
+  expect((await s.store.all('interest'))[0]).toMatchObject({ name: 'Riya Shah', price: '₹199 now' });
+});
+
 // ---- late payment, the time is gone ----
 test('paid after the hold ended and the time went to someone else: new times, not a confirmed session', async () => {
   const s = await site(PROD);
