@@ -272,7 +272,8 @@ test('the CSV has every transaction and keeps formulas as text', async ({ page, 
   expect(csv).toContain(q); expect(csv).toContain((await s.store.get('booking', a)).pid);
 });
 test('staff without the owner login get the calling list, but no transactions, payment ids or refund button', async ({ page, context }) => {
-  const { s, a, late } = await ledger(page); const f = await s.book({ name: 'Unpaid Student', slot: s.slots[3] });
+  const { s, a, late } = await ledger(page); const f = await s.book({ name: 'Unpaid Student', slot: s.slots.at(-1) });   // the late payer holds the 4 earliest free times
+  expect(f.order).toBeTruthy();
   await signIn(context, { admin: 'desk' }); await page.goto('/#/admin');
   await expect(page.locator('[data-tab="tx"]')).toContainText('Failed payments');
   await page.click('[data-tab="tx"]');
@@ -280,7 +281,6 @@ test('staff without the owner login get the calling list, but no transactions, p
   await page.click('[data-tab="bookings"]');
   for (const id of [a, late]) { await page.locator(`text=${id}`).first().click(); await expect(page.locator('button:has-text("Refund")')).toHaveCount(0); if (await page.locator('.sheet-back').count()) await page.click('.sheet-back'); }
   expect(await page.content()).not.toMatch(/pay_FAKE|order_FAKE/);
-  expect(f.order).toBeTruthy();
 });
 test('the new screens have no accessibility violations', async ({ page, context }) => {
   const scan = async name => {
