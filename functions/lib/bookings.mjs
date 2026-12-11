@@ -77,13 +77,13 @@ export function createBookings({ store, now, can }) {
     const m = await store.get('mentor', b.mentorId); const fb = await store.get('feedback', b.id); const sets = await settings();
     return { id: b.id, student: b.student, mentor: (m || {}).name || '', mentorRole: (m || {}).role || '', slotLabel: slotLabel(b.slot), pay: b.pay, payment_status: paymentStatus(b), status: b.status, duration: b.duration || 20, amount: b.amount || 0, email: b.email ? b.email.replace(/^(.)[^@]*(@.*)$/, '$1•••$2') : '',
       alts: (b.alts || []).filter(k => slotMs(k) > now()).map(k => ({ key: k, label: slotLabel(k) })),
-      messages: await msgsFor(b.id), review: b.review || '', paper: b.paper ? { name: b.paper.name } : null,
+      messages: await msgsFor(b.id), review: b.review || '', paper: b.paper ? { name: b.paper.name } : null, fileRemoved: b.fileRemoved || '',
       feedback: fb ? { rating: fb.rating, text: fb.text, held: fb.held } : null, canFeedback: b.status === 'done', free: b.pay === 'free', link: b.link ? b.link.url : '' };
   }
   function researchStudentView(r) {
     const left = r.dueAt - now();
     return { id: r.id, title: r.title, ptype: r.ptype, service: r.service, fee: r.fee, pay: r.pay, payment_status: paymentStatus(r), status: r.status, created: stamp(r.createdAt), due: stamp(r.dueAt), hoursLeft: Math.max(0, Math.ceil(left / 3600000)),
-      result: r.result ? { plag: r.result.plag, ai: r.result.ai, summary: r.result.summary, hasReport: !!r.result.report, at: stamp(r.result.at) } : null, file: r.file ? r.file.name : '' };
+      result: r.result ? { plag: r.result.plag, ai: r.result.ai, summary: r.result.summary, hasReport: !!r.result.report, at: stamp(r.result.at) } : null, file: r.file ? r.file.name : '', fileRemoved: r.fileRemoved || '' };
   }
 
   return { settings, settingsFor, mentors, bookings, pathsLive, newId, declinesThisMonth, msgsFor, paidView, adminView, mentorView, studentView, researchStudentView, cleanLink };

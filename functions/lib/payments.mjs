@@ -17,6 +17,9 @@ export function paymentsMode(env) {
 }
 // The payment status of any record, also one saved before payment_status existed.
 export const paymentStatus = d => d.payment_status || { paid: 'paid', manual: 'paid', free: 'paid', failed: 'failed', refunded: 'refunded' }[d.pay] || 'pending';
+// Where a record keeps the student's file. When an unpaid record ends, the file is deleted and fileRemoved keeps its name, so the student can be asked for it again after paying.
+export const FILE_IN = { booking: 'paper', research: 'file' };
+export const FULL = 'We cannot take more files right now, so nothing was saved and nothing was charged. Please try again in about 15 minutes.';
 const paise = (tbl, d) => Math.round((tbl === 'booking' ? d.amount : d.fee) * 100);
 // The fields of a paid record. Mentor payouts (Task 30) read them; see "Payment fields" in the README.
 export const paidFields = (tbl, d, at) => ({ payment_status: 'paid', payment_received_at: at, amount_received_paise: paise(tbl, d), payment_problem: '' });
@@ -28,11 +31,11 @@ async function signed(secret, bytes, sig) {
   return crypto.subtle.verify('HMAC', key, Uint8Array.from(sig.match(/../g), h => parseInt(h, 16)), bytes);
 }
 
-export function createPayments({ store, now, env, rz, waitUntil, audit, mailAccess, settings, sendMail, bookingMails, claimSlot, offerSlots, altChoicesFor }) {
+export function createPayments({ store, now, env, rz, waitUntil, audit, mailAccess, settings, sendMail, bookingMails, claimSlot, offerSlots, altChoicesFor, checkFile, saveFile, dropFile }) {
   const mode = paymentsMode(env), real = mode === 'live' || mode === 'test';
   const ok = data => ({ status: 200, data }), err = (status, error) => ({ status, data: { error } });
 
-  const MAILS = { booked: 'research_paid', payfail: 'research_payfail', refund_started: 'research_refund_started', refund: 'research_refund' };
+  const MAILS = { booked: 'research_paid', refund_started: 'research_refund_started', refund: 'research_refund' };
   async function notify(tbl, d, event, token) {
     if (tbl === 'booking') return bookingMails(event, d.id, token);
     return sendMail(MAILS[event], { email: d.email, name: d.name, role: 'student' }, { r: d, wa: (await settings()).waGroup }, token && { secret: { token } });
@@ -65,13 +68,15 @@ export function createPayments({ store, now, env, rz, waitUntil, audit, mailAcce
   }
 
   // A payment ended without money. Only a pending record can end this way, so a late event never undoes a payment.
+  // No email: nobody has proved that the address is theirs, and abandoned records would use up the day's emails. The tracking page shows it.
   async function close(tbl, id, to, applies) {
     const prev = await store.get(tbl, id);
     if (!prev || paymentStatus(prev) !== 'pending' || !applies(prev)) return;
-    if (!(await store.swap(tbl, id, prev, { ...prev, pay: 'failed', payment_status: to, payment_fail_mailed: true }))) return;
+    const key = FILE_IN[tbl], file = prev[key];
+    if (!(await store.swap(tbl, id, prev, { ...prev, pay: 'failed', payment_status: to, ...(file && { [key]: null, fileRemoved: file.name }) }))) return;
+    if (file) await dropFile(file.id);   // after the swap: a payment that won keeps its file
     if (tbl === 'booking') await store.slotRelease(id, [], 'held');   // not a row that a payment arriving now has just booked
     await audit('system', id + (to === 'failed' ? ' payment failed' : ' was not paid in time'));
-    if (!prev.payment_fail_mailed) await later(notify(tbl, prev, 'payfail'));
   }
 
   // The only place that marks a record paid by Razorpay. p: a captured payment, from a signed webhook or fetched from Razorpay.
@@ -102,6 +107,7 @@ export function createPayments({ store, now, env, rz, waitUntil, audit, mailAcce
       if (next.status === 'repick') await store.slotRelease(id, next.alts);
       await audit('system', id + ' payment of ₹' + p.amount / 100 + ' received' + (next.status === 'repick' ? ', but its time is gone: new time needed' : ''));
       await later(notify(tbl, next, next.status === 'repick' ? 'newtimes' : 'booked', link));
+      if (next[FILE_IN[tbl]]) await store.del('unpaidfile', next[FILE_IN[tbl]].id);   // paid: the file stays and no longer counts as unpaid
       return 'paid';
     }
     throw new Error('The record kept changing.');   // a webhook answers 500 and Razorpay sends it again
@@ -115,6 +121,17 @@ export function createPayments({ store, now, env, rz, waitUntil, audit, mailAcce
     let p; try { p = await rz.payment(pid); } catch (e) { return null; }   // still pending: the webhook or the sweep confirms it
     if (!p || p.order_id !== d.order || p.status !== 'captured') return null;
     return (await settle(tbl, d.id, p, body.token)) === 'mismatch' ? err(409, 'The amount paid does not match this request, so it is not confirmed. We will check it and write to you.') : null;
+  }
+
+  // The file again, for a paid record whose first file was deleted with an unfinished payment. Returns null, or an error reply.
+  // A paper's 48 hours start when its file is here.
+  async function attach(tbl, d, f) {
+    if (!d.fileRemoved || !paymentStatus(d).startsWith('paid') || ['done', 'cancelled'].includes(d.status)) return err(400, 'This request does not need a file now.');
+    const c = checkFile(f, 'file'); if (c.error) return err(400, c.error);
+    const file = await saveFile(c.file, { type: tbl, id: d.id });
+    if (!(await store.swap(tbl, d.id, d, { ...d, [FILE_IN[tbl]]: file, fileRemoved: '', ...(tbl === 'research' && { dueAt: now() + 2 * DAY }) }))) { await dropFile(file.id); return err(409, 'This request just changed. Open your link again and check whether the file is there.'); }
+    await audit('system', d.id + ' file attached again after the payment');
+    return null;
   }
 
   // Ends unpaid records whose 10 minutes are over. Asks Razorpay first, because a webhook can be late or lost.
@@ -132,6 +149,12 @@ export function createPayments({ store, now, env, rz, waitUntil, audit, mailAcce
         await close(x.tbl, x.id, 'expired', r => r.payment_hold_until === x.until);   // does nothing once it is paid
       }
       await store.del('payhold', x.id + ':' + x.until);
+    }
+    // What the normal path left behind: a request that stopped half way, or a record that staff marked paid.
+    for (const f of (await store.all('unpaidfile')).filter(x => x.at <= t - PAY_HOLD_MS).slice(0, 10)) {
+      const { type, id } = f.owner, d = await store.get(type, id), ps = d && d[FILE_IN[type]]?.id === f.id ? paymentStatus(d) : '';
+      if (ps === 'pending') continue;   // tried again, or Razorpay did not answer: its hold ends above
+      if (ps.startsWith('paid') || ps.startsWith('refund')) await store.del('unpaidfile', f.id); else await dropFile(f.id);
     }
   }
 
@@ -212,5 +235,5 @@ export function createPayments({ store, now, env, rz, waitUntil, audit, mailAcce
     return ok({ ok: true });
   }
 
-  return { mode, real, open, confirm, sweep, tick, canRefund, refund, webhook };
+  return { mode, real, open, confirm, attach, sweep, tick, canRefund, refund, webhook };
 }

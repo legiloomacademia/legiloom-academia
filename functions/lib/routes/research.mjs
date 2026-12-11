@@ -2,11 +2,11 @@
 import { DAY } from '../../../public/time.mjs';
 import { consentOf } from '../consent.mjs';
 import { digits, clean, oneLine, network } from '../util.mjs';
-import { paidFields, paymentStatus } from '../payments.mjs';
+import { FULL, paidFields, paymentStatus } from '../payments.mjs';
 import { validateForm, normPhone } from '../../../public/validate.mjs';
 
 export async function handle(ctx, req) {
-  const { store, now, NO_PAY, payments, ok, err, badFields, limit, take, audit, openWithToken, grantAccess, checkChallenge, checkFile, saveFile, loadFile, settings, newId, sendMail, researchStudentView } = ctx;
+  const { store, now, NO_PAY, payments, ok, err, badFields, limit, take, audit, openWithToken, grantAccess, checkChallenge, checkFile, saveFile, dropFile, loadFile, settings, newId, sendMail, researchStudentView } = ctx;
   const { method, seg, body, ip } = req;
   const p0 = seg[0], p1 = seg[1], p2 = seg[2], p3 = seg[3];
   const NO_ORDER = 'We could not start the payment. Nothing was charged. Please try again in a minute.';
@@ -27,26 +27,32 @@ export async function handle(ctx, req) {
       const t = now();
       const rec = { id, name, phone, email: clean(body.email, 120).toLowerCase(), college: oneLine(body.college, 120), title, ptype: clean(body.ptype, 40) || 'Research paper', service: body.service, fee, pay: fail ? 'failed' : 'paid', utr: digits(12), status: fail ? 'unpaid' : 'received', createdAt: t, dueAt: t + 2 * DAY, assignee: null, result: null, notes: clean(body.notes, 600) };
       Object.assign(rec, consentOf(body, t));
+      if (fail) rec.fileRemoved = c.file.name;   // an unpaid record that has ended keeps no file
+      else rec.file = await saveFile(c.file, { type: 'research', id }, payments.real);
+      if (rec.file === null) { await store.del('research', id); return err(503, FULL); }
       let order;
       if (payments.real) {
         Object.assign(rec, { status: 'unpaid', utr: '' });
         order = await payments.open('research', rec);
-        if (!order) { await store.del('research', id); return err(502, NO_ORDER); }
+        if (!order) { await dropFile(rec.file.id); await store.del('research', id); return err(502, NO_ORDER); }
       } else Object.assign(rec, fail ? { payment_status: 'failed' } : paidFields('research', rec, t));
-      rec.file = await saveFile(c.file, { type: 'research', id });
       const accessToken = await grantAccess(rec);
       await store.put('research', id, rec);
       if (!fail && !order) await sendMail('research_paid', { email: rec.email, name, role: 'student' }, { r: rec, wa: sets.waGroup }, { secret: { token: accessToken } });
       await audit(name, id + (order ? ' submitted, waiting for payment' : fail ? ' submitted (payment failed)' : ' submitted for ' + (body.service === 'remove' ? 'check + removal help' : 'plagiarism & AI check')));
       return ok({ submission: researchStudentView(rec), accessToken, order });   // the token leaves only here and in the student's first email
     }
-    if (p0 === 'research' && ['lookup', 'report', 'retry', 'confirm'].includes(p1) && method === 'POST') {
+    if (p0 === 'research' && ['lookup', 'report', 'retry', 'confirm', 'file'].includes(p1) && method === 'POST') {
       const { doc: r, status } = await openWithToken('research', clean(body.id, 20).toUpperCase(), body.token, ip);
       // the same reply as the booking routes: an unknown ID, a missing, wrong or another record's token, and too many misses look alike
       if (!r) return err(status, 'That link did not work. It may be wrong or replaced by a newer one.');
       if (p1 === 'lookup') return ok({ submission: researchStudentView(r) });
       if (p1 === 'confirm') {
         const bad = await payments.confirm('research', r, body); if (bad) return bad;
+        return ok({ submission: researchStudentView(await store.get('research', r.id)) });
+      }
+      if (p1 === 'file') {
+        const bad = await payments.attach('research', r, body.file); if (bad) return bad;
         return ok({ submission: researchStudentView(await store.get('research', r.id)) });
       }
       if (p1 === 'retry' && payments.real) {

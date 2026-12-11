@@ -3,11 +3,11 @@ import { DAY, slotMs } from '../../../public/time.mjs';
 import { consentOf } from '../consent.mjs';
 import { rnd, digits, clean, oneLine, num, maskContact, network } from '../util.mjs';
 import { mentorFees } from '../bookings.mjs';
-import { PAY_HOLD_MS, paidFields, paymentStatus } from '../payments.mjs';
+import { FULL, PAY_HOLD_MS, paidFields, paymentStatus } from '../payments.mjs';
 import { validateForm, normPhone, txt } from '../../../public/validate.mjs';
 
 export async function handle(ctx, req) {
-  const { store, now, NO_PAY, payments, PEPPER, ok, err, badFields, limit, take, audit, openWithToken, grantAccess, checkFile, saveFile, newId, msgsFor, studentView, isOpen, claimSlot, holdSlot, bookingMails } = ctx;
+  const { store, now, NO_PAY, payments, PEPPER, ok, err, badFields, limit, take, audit, openWithToken, grantAccess, checkFile, saveFile, dropFile, newId, msgsFor, studentView, isOpen, claimSlot, holdSlot, bookingMails } = ctx;
   // One reply for an unknown ID, a missing, wrong or another booking's token, and too many misses, so none tells the caller anything.
   const NO_LINK = 'That link did not work. It may be wrong or replaced by a newer one.';
   const NO_ORDER = 'We could not start the payment. Nothing was charged. Please try again in a minute.';
@@ -37,17 +37,21 @@ export async function handle(ctx, req) {
       const b = { id: bid, mentorId: m.id, duration, amount, student: name, phone, email: clean(body.email, 120).toLowerCase(), college: oneLine(body.college, 120), degree: clean(body.degree, 40), sem: clean(body.sem, 20), lang: clean(body.lang, 20), doubt: clean(body.doubt, 600), challenge: clean(body.challenge, 600),
         slot: body.slot, pay: free ? 'free' : fail ? 'failed' : 'paid', status: fail ? 'none' : 'await', createdAt: now(), order: free ? '' : 'order_' + rnd(14), pid: free || fail ? '' : 'pay_' + rnd(14), utr: free ? '' : digits(12), alts: [], pin: digits(4), calls: [] };
       Object.assign(b, consentOf(body, b.createdAt));
+      if (paper && fail) b.fileRemoved = paper.name;   // an unpaid record that has ended keeps no file
+      else if (paper) {
+        b.paper = await saveFile(paper, { type: 'booking', id: bid }, payments.real);
+        if (!b.paper) { await store.slotRelease(bid); await store.del('booking', bid); return err(503, FULL); }
+      }
       let order;
       if (payments.real) {
         Object.assign(b, { status: 'none', order: '', pid: '', utr: '' });
         order = await payments.open('booking', b);
-        if (!order) { await store.slotRelease(bid); await store.del('booking', bid); return err(502, NO_ORDER); }
+        if (!order) { if (b.paper) await dropFile(b.paper.id); await store.slotRelease(bid); await store.del('booking', bid); return err(502, NO_ORDER); }
       } else Object.assign(b, fail ? { payment_status: 'failed' } : paidFields('booking', b, b.createdAt));
       const accessToken = await grantAccess(b);
-      if (paper) b.paper = await saveFile(paper, { type: 'booking', id: bid });
       if (fail || order) await store.put('booking', b.id, b);
       // the hold ran out and someone else took the time while this booking was being written
-      else if (!(await store.saveBooked(b))) { await store.del('booking', bid); return err(409, TAKEN); }
+      else if (!(await store.saveBooked(b))) { if (b.paper) await dropFile(b.paper.id); await store.del('booking', bid); return err(409, TAKEN); }
       if (!fail && !order) await bookingMails('booked', b.id, accessToken);   // with Razorpay the first email waits for the payment
       return ok({ booking: await studentView(b), accessToken, order });   // the token leaves only here and in the student's first email
     }
@@ -74,6 +78,10 @@ export async function handle(ctx, req) {
         // the first try was confirmed in the meantime: the hold above must not stay a hold
         if (!(await store.swap('booking', b.id, b, next))) { const d = await store.get('booking', b.id); if (d.status === 'await') await claimSlot(d.mentorId, d.slot, d.id); return ok({ booking: await studentView(d) }); }
         return ok({ booking: await studentView(next), order });
+      }
+      if (p2 === 'file' && method === 'POST') {
+        const bad = await payments.attach('booking', b, body.file); if (bad) return bad;
+        return ok({ booking: await studentView(await store.get('booking', b.id)) });
       }
       if (p2 === 'pick' && method === 'POST') {
         if (b.status !== 'repick' || !(b.alts || []).includes(body.slot)) return err(400, 'That slot is no longer offered.');

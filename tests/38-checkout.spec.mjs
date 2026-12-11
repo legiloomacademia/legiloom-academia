@@ -200,6 +200,43 @@ test('a paper tracked before it is paid shows no due date, and can be paid there
   await expect(card).toContainText('hours left');
 });
 
+// Razorpay tells the server about a failed payment while the student is still on the page, and the server deletes the file.
+const failOn = (s, id) => s.hook('payment.failed', { payment: s.rz.pay(id, { status: 'failed', captured: false }) });
+test('a paper declined and then paid on the same page: the page sends the deleted file again by itself', async ({ page }) => {
+  const s = await site(page); await fillPaper(page);
+  await page.click('[data-t="rs-pay"]'); await opened(page); const id = await orderOf(page);
+  await failOn(s, id); await decline(page); expect((await s.store.all('file'))).toHaveLength(0);
+  const box = page.locator('#rs-form [data-t="px-failed"]');
+  await expect(box.locator('button:has-text("Copy tracking link")')).toBeVisible(); await noOverflow(page);
+  await box.locator('button:has-text("Try payment again")').click(); await opened(page, 2);
+  await succeed(page, paidReply(id, s.rz.pay(id).id));
+  await expect(page.locator('#rs-form .okbox')).toContainText('Submitted! Your ID is RS-');
+  await expect.poll(async () => (await s.store.all('research'))[0].file?.name).toBe('paper.pdf');
+  await expect(page.locator('#rs-form .okbox')).not.toContainText('attach your file again');
+});
+for (const kind of ['a booking', 'a paper']) test(`${kind} that was not paid: the tracking page says so, takes the payment, then asks for the deleted file`, async ({ page }) => {
+  const s = await site(page), bk = kind === 'a booking'; const m = await s.store.get('mentor', 'm1'); await s.store.put('mentor', 'm1', { ...m, cat: 'research' });
+  const r = bk ? await s.book({ paper: { name: 'draft.pdf', data: PDF.buffer.toString('base64') } }) : await s.paper(), rec = r.booking || r.submission;
+  await failOn(s, r.order.id);
+  await page.goto(trackLink(rec.id, r.accessToken));
+  const card = page.locator(bk ? '[data-t="trk-res"]' : '#rs-result'), again = card.locator('[data-t="file-again"]');
+  await expect(card).toContainText('Payment not completed'); await expect(card).toContainText('try again'); await expect(again).toHaveCount(0);
+  await card.locator('button:has-text("Pay ₹")').click(); await opened(page);
+  await succeed(page, paidReply(r.order.id, s.rz.pay(r.order.id).id));
+  await expect(again).toContainText(bk ? 'draft.pdf' : 'p.pdf'); await expect(card).not.toContainText('hours left'); await noOverflow(page);
+  await page.waitForTimeout(400);   // the card fades in
+  expect((await new AxeBuilder({ page }).include(bk ? '[data-t="trk-res"]' : '#rs-result').analyze()).violations.map(v => v.id)).toEqual([]);
+  await again.locator('input[type="file"]').setInputFiles(PDF); await again.locator('button').click();
+  await expect(again).toHaveCount(0); if (!bk) await expect(card).toContainText('hours left');
+  const d = await s.store.get(bk ? 'booking' : 'research', rec.id); expect((d.paper || d.file).name).toBe('paper.pdf');
+});
+test('the research desk opens a paper whose file was deleted', async ({ page, context }) => {
+  const s = await site(page), r = await s.paper(); await failOn(s, r.order.id); await signIn(context, { admin: 'own' });
+  const errors = watchErrors(page); await page.goto('/#/admin'); await page.click('[data-tab="research"]'); await page.click('button:has-text("Unpaid")');
+  await page.locator(`text=${r.submission.id}`).first().click();
+  await expect(page.locator('[role="dialog"]')).toContainText('No file'); expect(errors).toEqual([]);
+});
+
 test('students see a refund as started, then as done', async ({ page }) => {
   const s = await site(page), r = await s.book(), q = await s.paper();
   for (const x of [r, q]) await s.paid(x.order.id);

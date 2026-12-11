@@ -73,7 +73,7 @@ What happens when a needed variable is missing:
 | `ADMIN_EMAIL` or `ADMIN_PASSWORD` | Owner login answers "Admin login is not set up yet." There is no default login |
 | `BREVO_API_KEY`, `MAIL_FROM_EMAIL` or `MAIL_REPLY_TO` | No email leaves the site, mentor and team logins stop, health says `"mail": "not configured"`, and the Emails tab marks every email **Not sent**. Those emails are never sent later |
 | `MAIL_FROM_NAME` | Email is sent without a sender name |
-| `CRON_SECRET` | The cron Worker's calls answer 404. Reminders go out, and unpaid bookings end, only when someone uses the site |
+| `CRON_SECRET` | The cron Worker's calls answer 404. Reminders go out, and unpaid bookings end and their files are deleted, only when someone uses the site |
 | Any of the three Razorpay variables | Payments stay closed: "Opening soon", and health says `"payments": "not configured"` |
 | `SITE_URL` | Links in emails use whatever address the visitor was on, for example `legiloom.pages.dev`. The demo guard then checks that address too, so set this one always |
 
@@ -151,7 +151,7 @@ Add it in Cloudflare **first**. A DNS record without this step shows error 522.
 
 ### 2.6 Start the cron Worker
 
-Cloudflare Pages cannot run anything on a schedule. The Worker `legiloom-cron` calls the site every 5 minutes, so reminders go out on time and unpaid bookings end even when nobody visits. Do this after the domain is Active.
+Cloudflare Pages cannot run anything on a schedule. The Worker `legiloom-cron` calls the site every 5 minutes, so reminders go out on time, and unpaid bookings end and their files are deleted even when nobody visits. Do this after the domain is Active.
 
 1. `CRON_SECRET` is set on `legiloom`, Production (section 1), and the site was deployed after that.
 2. Workers & Pages, **Create application**, a new Worker from the "Hello World" start, name `legiloom-cron`, deploy.

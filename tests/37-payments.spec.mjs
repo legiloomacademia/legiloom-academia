@@ -235,12 +235,12 @@ for (const kind of ['BK', 'RS']) test.describe(kind, () => {
     for (const o of [{ secret: 'guess' }, { secret: PAY_TEST.RAZORPAY_KEY_SECRET }, { sig: '' }, { sig: 'zz' }]) expect((await s.captured(pay, { id: 'evt_bad', ...o })).status).toBe(400);
     await unpaid(p, s); expect(await s.store.all('payevent')).toEqual([]);
   });
-  test('a failed payment is marked failed, emailed once, and can be tried again on the same order', async () => {
+  test('a failed payment is marked failed, sends no email, and can be tried again on the same order', async () => {
     const s = await site(); const p = await s.start(kind);
     const bad = s.rz.pay(p.order.id, { status: 'failed', captured: false });
     await s.hook('payment.failed', { payment: bad }); await s.hook('payment.failed', { payment: bad });
     expect(await p.get()).toMatchObject({ payment_status: 'failed' }); expect((await p.look()).payment_status).toBe('failed');
-    expect(await s.kinds()).toEqual([kind === 'BK' ? 'student_payfail' : 'research_payfail']);
+    expect(await s.mails(), 'nobody has proved this address is theirs').toEqual([]);
     if (kind === 'BK') expect(await s.stateOf(s.slots[0])).toBe('open');
     const r = await p.retry(); expect(r.status).toBe(200); expect(r.data.order).toEqual(p.order);
     expect((await p.get()).payment_status).toBe('pending'); if (kind === 'BK') expect(await s.stateOf(s.slots[0])).toBe('taken');
@@ -253,11 +253,11 @@ for (const kind of ['BK', 'RS']) test.describe(kind, () => {
     const s = await site(); const p = await s.start(kind); const bad = s.rz.pay(p.order.id, { status: 'failed', created_at: Math.floor(Date.now() / 1000) - 60 });
     await s.hook('payment.failed', { payment: bad }); expect((await p.get()).payment_status).toBe('pending');
   });
-  test('not paid in 10 minutes: expired, one email, and a later payment is still honoured', async () => {
+  test('not paid in 10 minutes: expired, no email, and a later payment is still honoured', async () => {
     const s = await site(); const p = await s.start(kind);
     await later(9 * MIN, s.sweep); expect((await p.get()).payment_status).toBe('pending');
     await later(11 * MIN, async () => { await s.sweep(); await s.sweep(); });
-    expect((await p.get()).payment_status).toBe('expired'); expect(await s.kinds()).toEqual([kind === 'BK' ? 'student_payfail' : 'research_payfail']);
+    expect((await p.get()).payment_status).toBe('expired'); expect(await s.mails()).toEqual([]);
     await later(12 * MIN, () => s.captured(s.rz.pay(p.order.id)));
     expect(await p.get()).toMatchObject({ payment_status: 'paid', status: DONE_STATUS[kind] });
   });
@@ -382,7 +382,7 @@ for (const kind of ['BK', 'RS']) test(`${kind}: an unpaid record's emails name i
   await later(11 * MIN, s.sweep);
   // staff can send a new link for a record that was never paid
   expect((await s.call('POST', `/api/admin/${kind === 'BK' ? 'bookings' : 'research'}/${p.id}/access-link`, {}, 'own')).status).toBe(200);
-  const mails = await s.mails(); expect(mails.map(m => m.kind).sort()).toEqual(kind === 'BK' ? ['student_newlink', 'student_payfail'] : ['research_newlink', 'research_payfail']);
+  const mails = await s.mails(); expect(mails.map(m => m.kind)).toEqual([kind === 'BK' ? 'student_newlink' : 'research_newlink']);
   for (const m of mails) {
     expect(m.to).toBe('victim@example.com');
     expect(m.subject + '\n' + m.body, m.kind).not.toMatch(TYPED);
@@ -398,6 +398,128 @@ test('single-line fields are saved without line breaks or control characters', a
   const c = (await s.call('GET', '/api/challenge')).data, [x, y] = c.q.match(/\d+/g).map(Number);
   expect((await s.call('POST', '/api/interest', { path: 'other', name: 'Riya\nShah', phone: '9811100001', email: 'riya@example.com', price: '₹199\n\u0000now', note: 'I need help with patent law', chalId: c.id, chalAns: String(x + y) })).status).toBe(200);
   expect((await s.store.all('interest'))[0]).toMatchObject({ name: 'Riya Shah', price: '₹199 now' });
+});
+
+// ---- files of records nobody has paid for ----
+const MB = 1048576, pdf = (size = 900000) => ({ name: 'draft.pdf', data: 'QUJD'.repeat(Math.ceil(size / 3)) });   // 900 kB: three chunks
+const withFile = (s, kind, x = {}) => (kind === 'BK' ? s.book({ mentorId: 'm2', paper: pdf(), ...x }) : s.paper({ file: pdf(), ...x }));
+const fileOf = d => d.paper || d.file;
+const left = s => Object.fromEntries(['file', 'chunk', 'unpaidfile'].map(t => [t, s.db.rows(`SELECT id FROM docs WHERE tbl = '${t}'`).length]));
+const NONE = { file: 0, chunk: 0, unpaidfile: 0 }, KEPT = { file: 1, chunk: 3, unpaidfile: 0 };
+const failed = (s, p) => s.hook('payment.failed', { payment: s.rz.pay(p.order.id, { status: 'failed', captured: false }) });
+const attach = (s, p, file = pdf(), token = p.token) => s.call('POST', p.tbl === 'booking' ? `/api/bookings/${p.id}/file` : '/api/research/file', { id: p.id, token, file });
+for (const kind of ['BK', 'RS']) test.describe(`${kind}, the attached file`, () => {
+  test('is deleted when the payment fails', async () => {
+    const s = await site(); const p = await withFile(s, kind); expect(left(s)).toEqual({ ...KEPT, unpaidfile: 1 });
+    expect((await failed(s, p)).status).toBe(200);
+    expect(left(s)).toEqual(NONE); expect(fileOf(await p.get())).toBeFalsy(); expect((await p.look()).fileRemoved).toBe('draft.pdf');
+  });
+  test('is deleted by the cron run when nobody pays, and not before the 10 minutes end', async () => {
+    const s = await site(); const p = await withFile(s, kind);
+    await later(9 * MIN, s.sweep); expect(left(s).file).toBe(1);
+    await later(11 * MIN, s.sweep); expect((await p.get()).payment_status).toBe('expired'); expect(left(s)).toEqual(NONE);
+  });
+  test('stays with a paid record, whatever comes later', async () => {
+    const s = await site(); const p = await withFile(s, kind), id = fileOf(await p.get()).id; await p.confirm(s.rz.pay(p.order.id));
+    expect(left(s)).toEqual(KEPT);
+    await failed(s, p); await later(11 * MIN, s.sweep); await later(60 * MIN, s.sweep);
+    expect(left(s)).toEqual(KEPT); expect(fileOf(await p.get()).id).toBe(id);
+    expect((await s.call('GET', '/api/admin/files/' + id, {}, 'own')).data.file.data).toBe(pdf().data);
+  });
+  test('stays when staff mark the record paid by hand', async () => {
+    const s = await site(); const p = await withFile(s, kind);
+    expect((await s.call('POST', `/api/admin/${kind === 'BK' ? 'bookings' : 'research'}/${p.id}/action`, { action: kind === 'BK' ? 'verify' : 'markpaid', proof: 'bank credit seen' }, 'own')).status).toBe(200);
+    await later(11 * MIN, s.sweep); expect(left(s)).toEqual(KEPT);
+  });
+  test('stays while Razorpay cannot say whether it was paid', async () => {
+    const s = await site(); const p = await withFile(s, kind); s.rz.fail = new Error('down'); const log = console.error; console.error = () => {};
+    try { await later(11 * MIN, s.sweep); } finally { console.error = log; }
+    expect((await p.get()).payment_status).toBe('pending'); expect(left(s).file).toBe(1);
+  });
+  test('paid after it was deleted: the email and the tracking page ask for it again, and it is stored once', async () => {
+    const s = await site(PROD);
+    await withMailApi(async sent => {
+      const p = await withFile(s, kind); await failed(s, p);
+      const early = await attach(s, p); expect(early.status, 'not before it is paid').toBe(400); expect(left(s)).toEqual(NONE);
+      expect((await p.retry()).status).toBe(200); await p.confirm(s.rz.pay(p.order.id));
+      expect(sent.find(m => m.body.to[0].email.endsWith('@gmail.com')).body.textContent).toContain('attach it again');
+      expect((await p.look())).toMatchObject({ payment_status: 'paid', fileRemoved: 'draft.pdf' });
+      expect((await attach(s, p, pdf(), 'x'.repeat(22))).status).toBe(404);
+      expect((await attach(s, p, { name: 'a.exe', data: pdf().data })).status).toBe(400);
+      const r = await later(60 * MIN, () => attach(s, p)); expect(r.status).toBe(200);
+      expect((r.data.booking || r.data.submission).fileRemoved).toBe(''); expect(left(s)).toEqual(KEPT);
+      const d = await p.get(); expect(fileOf(d).name).toBe('draft.pdf'); if (kind === 'RS') expect(d.dueAt - d.payment_received_at, 'the 48 hours start with the file').toBeGreaterThan(48.9 * 60 * MIN);
+      expect((await attach(s, p)).status, 'only once').toBe(400); expect(left(s)).toEqual(KEPT);
+    });
+  });
+  test('attached twice at the same moment: one file is stored', async () => {
+    const s = await site(undefined, { lag: true }); const p = await withFile(s, kind); await failed(s, p); await p.confirm(s.rz.pay(p.order.id));
+    const rs = await Promise.all([attach(s, p), attach(s, p)]);
+    expect(rs.map(r => r.status).sort()).toEqual([200, 409]); expect(left(s)).toEqual(KEPT);
+  });
+  test('Razorpay gives no order: the file is not kept', async () => {
+    const s = await site(); s.rz.fail = new Error('down'); const log = console.error; console.error = () => {};
+    try { expect((await withFile(s, kind)).status).toBe(502); } finally { console.error = log; }
+    expect(left(s)).toEqual(NONE);
+  });
+});
+test('the files of all unpaid records together stop at 50 MB; paid records and requests without a file go on', async () => {
+  const s = await site(); const big = pdf(4 * MB - 3), full = [];
+  const early = await withFile(s, 'RS'); await failed(s, early); await early.confirm(s.rz.pay(early.order.id));   // paid, its file still to come
+  for (let i = 0; i < 12; i++) { full.push(await withFile(s, 'BK', { slot: s.slots[i], paper: big })); expect(full[i].status, String(i)).toBe(200); }
+  const orders = () => s.rz.calls.filter(c => c[0] === 'order').length, n = orders(), docs = t => s.db.rows(`SELECT id FROM docs WHERE tbl = '${t}'`).length, had = [docs('booking'), docs('research')];
+  for (const r of [await withFile(s, 'BK', { slot: s.slots[12], paper: big }), await s.paper({ file: big })]) {
+    expect(r.status).toBe(503); expect(r.r.data.error).toMatch(/try again in about 15 minutes/i); expect(r.r.data.error).toMatch(/nothing was charged/i);
+  }
+  expect([docs('booking'), docs('research')], 'nothing is left of a refused request').toEqual(had); expect(orders()).toBe(n); expect(left(s).file).toBe(12);
+  expect(await s.stateOf(s.slots[12], 'm2')).toBe('open');
+  expect((await withFile(s, 'BK', { slot: s.slots[12], paper: undefined })).status, 'without a file').toBe(200);
+  expect((await attach(s, early, big)).status, 'a paid record').toBe(200);
+  await full[0].confirm(s.rz.pay(full[0].order.id)); expect(fileOf(await full[0].get()).name).toBe('draft.pdf');
+  expect((await withFile(s, 'BK', { slot: s.slots[13], paper: big })).status, 'a paid file no longer counts').toBe(200);
+  await later(11 * MIN, async () => { await s.sweep(); await s.sweep(); expect(left(s)).toEqual({ file: 2, chunk: 28, unpaidfile: 0 }); expect((await withFile(s, 'BK', { slot: s.slots[14], paper: big })).status).toBe(200); });
+});
+test('requests at the same moment cannot pass the 50 MB together', async () => {
+  const s = await site(undefined, { lag: true }); await s.store.put('unpaidfile', 'Fx', { id: 'Fx', size: 45 * MB, chunks: 1, owner: { type: 'booking', id: 'BK-1' }, at: Date.now() });
+  const rs = await Promise.all([0, 1, 2, 3].map(i => withFile(s, 'BK', { slot: s.slots[i], paper: pdf(4 * MB - 3) })));
+  expect(rs.filter(r => r.status === 200).length).toBeLessThanOrEqual(1); expect((await s.store.all('unpaidfile')).reduce((n, f) => n + f.size, 0)).toBeLessThanOrEqual(50 * MB);
+});
+test('a file left behind by a request that died half way is deleted by the cron run', async () => {
+  const s = await site(); const p = await withFile(s, 'BK'); await s.store.del('booking', p.id);
+  await later(9 * MIN, s.sweep); expect(left(s).file).toBe(1);
+  await later(11 * MIN, s.sweep); expect(left(s)).toEqual(NONE);
+});
+test('nothing else a visitor sends before paying is stored at any length', async () => {
+  const s = await site(); const long = 'Law College of Pune '.repeat(50000), junk = { junk: long, status: long, notes: long, college: long, guardian: { name: long }, mentorNote: long };
+  const b = await s.book({ ...junk, adult: true }), r = await s.paper({ ...junk, adult: true, file: { name: long + '.pdf', data: pdf(100).data } });
+  expect(r.status, 'the name is cut before its ending is checked').toBe(400);
+  const r2 = await s.paper({ ...junk, adult: true }); expect([b.status, r2.status]).toEqual([200, 200]);
+  await failed(s, b); await failed(s, r2);
+  for (const d of s.db.rows("SELECT tbl, id, data FROM docs WHERE tbl NOT IN ('mentor', 'staff', 'sess', 'chunk')")) expect(d.id.length + d.data.length, d.tbl + ' ' + d.id).toBeLessThan(5000);
+});
+
+// ---- emails to an address nobody has proved is theirs ----
+test('230 abandoned bookings send nothing, and a student who pays afterwards still gets the receipt', async () => {
+  const s = await site(PROD);
+  await withMailApi(async sent => {
+    const p = await s.book(), d = await p.get();
+    for (let i = 0; i < 230; i++) { const id = 'BK-X' + i; await s.store.put('booking', id, { ...d, id, email: `victim${i}@example.com` }); await s.store.put('payhold', id + ':' + d.payment_hold_until, { tbl: 'booking', id, until: d.payment_hold_until }); }
+    await later(11 * MIN, async () => {
+      for (let i = 0; i < 24; i++) await s.sweep();
+      expect((await s.store.all('booking')).every(b => b.payment_status === 'expired')).toBe(true); expect(sent).toEqual([]);
+      const ok = await s.book({ slot: s.slots[1], email: 'paying@example.com' }); await ok.confirm(s.rz.pay(ok.order.id));
+      expect(sent.map(m => m.body.to[0].email)).toEqual(['paying@example.com', 'asha@example.com']);
+    });
+  });
+});
+test('a new link for an unpaid record has its own small daily limit; one for a paid record does not', async () => {
+  const s = await site(PROD);
+  await withMailApi(async () => {
+    const p = await s.book(), paid = await s.book({ slot: s.slots[1] }); await paid.confirm(s.rz.pay(paid.order.id));
+    const link = x => s.call('POST', `/api/admin/bookings/${x.id}/access-link`, {}, 'own').then(r => { expect(r.data.accessToken).toBeTruthy(); return r.data.mail; });
+    for (let i = 0; i < 20; i++) expect(await link(p), String(i)).toBe('sent');
+    expect(await link(p), 'staff still get the link to pass on').toBe('skipped'); expect(await link(paid)).toBe('sent');
+  });
 });
 
 // ---- late payment, the time is gone ----

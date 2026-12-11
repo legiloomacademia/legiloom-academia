@@ -64,7 +64,13 @@ How a payment goes:
 2. Razorpay Checkout opens in the page.
 3. The page sends Razorpay's payment ID, order ID and signature to `/api/bookings/<id>/confirm` or `/api/research/confirm`. The server checks the signature against the order it saved, asks Razorpay for the payment, and compares the amount and currency. Only then is the record `paid`, and only then does the student get the email with their link.
 4. Razorpay also calls `/api/payments/webhook` (`payment.captured`, `payment.failed`, `refund.processed`, `refund.failed`). This confirms a payment whose page was closed. A repeated event changes nothing.
-5. When the 10 minutes end, the server asks Razorpay once more, then marks the record `expired` and frees the time. This check runs when someone uses the site, and every 5 minutes with the cron Worker.
+5. When the 10 minutes end, the server asks Razorpay once more, then marks the record `expired`, frees the time and deletes the attached file. A failed payment deletes the file at once. This check runs when someone uses the site, and every 5 minutes with the cron Worker.
+
+No email goes out when a payment fails or runs out: nobody has proved that the address is theirs, and abandoned bookings would use up the day's emails. The tracking page says "Payment not completed" and lets the student try again.
+
+A student who pays after their file was deleted is asked for it again in the payment email and on the tracking page (`POST /api/bookings/<id>/file` or `/api/research/file`, paid records only). A page that is still open sends it by itself. A paper's 48 hours start when its file is back.
+
+The files of all unpaid records together may take 50 MB (`UNPAID_MAX` in `functions/lib/files.mjs`). Above that, a new request with a file is refused with "try again in about 15 minutes"; paid records and bookings without a file go on. The `unpaidfile` rows count it.
 
 A payment that arrives after the time was freed is confirmed if the time is still free. Otherwise the record becomes `paid_needs_new_time`: the student gets new times by email, and the owner sees it at the top of Transactions with a refund button.
 
@@ -81,6 +87,7 @@ On every `booking` and `research` document. Mentor payouts (Task 30) build on th
 | `amount_received_paise` | What was received, in paise (₹349 is `34900`). Kept after a refund, so always read it together with `payment_status` |
 | `payment_problem` | A note for the owner, for example a wrong amount. Empty when there is none |
 | `order`, `pid` | Razorpay's order ID and payment ID. They leave the server only for the owner (the student's browser gets the order ID to pay) |
+| `fileRemoved` | The name of a file that was deleted because the payment was not completed. Empty once it is attached again |
 | `refund` | `{ id, started_by, started_at, done_at, problem, key }`, only after a refund was started |
 | `pay` | The older field, kept for old records and for how a paid record was paid: `paid`, `manual` (marked by staff) or `free` (demo only) |
 
@@ -130,6 +137,7 @@ These keep anonymous visitors from using up the daily email limit. Days end at m
 | Login-code requests from one network | 20 in 15 minutes (`OTP_IP_LIMIT`), 30 a day |
 | Free bookings from one network (demo mode only) | 10 a day |
 | Research requests from one network | 10 a day |
+| "Replace student link" emails for records nobody has paid for | 20 a day. Staff still see the link and can send it themselves |
 
 Over an account limit no new code is sent, but the reply is the same as always, so it does not show which accounts exist. If a mentor or team member says no code arrives, the Emails tab shows how many were sent to them that day. The login-code limits apply only when real email is on, except the 20 in 15 minutes; demo mode allows 5 codes per account in 15 minutes.
 
@@ -137,7 +145,7 @@ A reminder that meets its limit is not dropped. The Emails tab shows it as **On 
 
 ## Reminders on time (the cron Worker)
 
-Cloudflare Pages cannot run anything on a schedule. Without the Worker in `workers/cron`, reminders go out only when someone uses the site. The Worker calls `/api/cron/mail` on the site every 5 minutes, and the site sends what is due: the student reminder 1 hour before the session, and the mentor's "session today" email at 8 AM or 1 hour before, whichever is earlier. With Razorpay on, each call also ends unpaid holds and looks for payments whose webhook never came. The Worker has no database access and no email key. No workflow deploys it; the owner does, by hand.
+Cloudflare Pages cannot run anything on a schedule. Without the Worker in `workers/cron`, reminders go out only when someone uses the site. The Worker calls `/api/cron/mail` on the site every 5 minutes, and the site sends what is due: the student reminder 1 hour before the session, and the mentor's "session today" email at 8 AM or 1 hour before, whichever is earlier. With Razorpay on, each call also ends unpaid holds, deletes their files and looks for payments whose webhook never came. The Worker has no database access and no email key. No workflow deploys it; the owner does, by hand.
 
 It is for the site that sends real email. On a site in demo mode, such as staging, or without the Brevo settings, each call answers `"ran":false` and sends nothing.
 
@@ -235,7 +243,7 @@ Playwright starts a local server by itself (`wrangler pages dev` with a local da
 | `17-health` | `/api/health` asks the database and answers before anything else uses it; a failed, slow or missing database gives 503, and the cause goes to the server log only |
 | `18-error-pages` | The not-found, "Something went wrong" and offline pages: which failed requests open one and which stay inline, "Try again" and "Go to the home page", and typed fields surviving, desktop and phone |
 | `31-cron` | The scheduled reminder run: who may start it, due and not due, the mentor's 8 AM email, no duplicates, the daily limit, and no sending in demo mode; the cron Worker and its settings |
-| `37-payments` | Razorpay on the server, against real SQL: which keys open payments, signatures, amounts, the webhook, expiry, late payments, refunds and who may start them, and that no secret or payment reference leaks |
+| `37-payments` | Razorpay on the server, against real SQL: which keys open payments, signatures, amounts, the webhook, expiry, late payments, files of unpaid records and their 50 MB limit, no email before payment, refunds and who may start them, and that no secret or payment reference leaks |
 | `38-checkout` | Razorpay on the page, with a stand-in for Checkout: paying, failed, closed and waiting screens, tracking, Transactions, the refund dialog and the CSV, desktop and phone |
 | `36-production-safety` | Demo settings on a production address close the site and touch no data; unsent email is never called sent; production takes no booking or paper, says "Opening soon" and never "free"; no placeholder people; the request counter starts at 0 |
 

@@ -104,9 +104,9 @@ export async function handle(ctx, req) {
         const d = await store.get(tbl, p2); if (!d || d.reserved) return err(404, p1 === 'bookings' ? 'Booking not found' : 'Submission not found');
         const accessToken = await reissueAccess(tbl, d.id);
         await audit(a.name, d.id + ' access link replaced');
-        const secret = { token: accessToken };
-        const mail = p1 === 'bookings' ? await sendMail('student_newlink', { email: d.email, name: d.student, role: 'student' }, await mailCtx(d.id), { secret })
-          : await sendMail('research_newlink', { email: d.email, name: d.name, role: 'student' }, { r: d, wa: sets.waGroup }, { secret });
+        const opts = { secret: { token: accessToken }, unpaid: ['pending', 'failed', 'expired'].includes(paymentStatus(d)) };
+        const mail = p1 === 'bookings' ? await sendMail('student_newlink', { email: d.email, name: d.student, role: 'student' }, await mailCtx(d.id), opts)
+          : await sendMail('research_newlink', { email: d.email, name: d.name, role: 'student' }, { r: d, wa: sets.waGroup }, opts);
         return ok({ id: d.id, accessToken, mail });   // mail: 'sent', 'failed', 'skipped' or 'held'
       }
 
