@@ -13,8 +13,8 @@ export async function sameSecret(given, secret) {
   for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return diff === 0;
 }
-// A view of a booking or submission without its access-token hash, for anything sent to a browser.
-export const withoutHash = ({ tokHash, ...doc }) => doc;
+// A view of a booking or submission without its access-token hashes, for anything sent to a browser.
+export const withoutHash = ({ tokHash, tokHashMail, tokHashMailAt, ...doc }) => doc;
 // name: 'admin' (owner and team) or 'mentor'. An empty token with hours 0 clears the cookie.
 export const sessionCookie = (name, tok, hours) => `__Host-lg_${name}=${tok}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${hours * 3600}`;
 
@@ -80,14 +80,17 @@ export function createAuth({ store, now, pepper }) {
     if (await overLimit(key, 10, 3600000)) return { status: 404 };
     const doc = await store.get(tbl, id);
     const row = doc && (await store.get('access', tbl + ':' + id));
-    if (doc && !doc.reserved && (await checkAccessToken(row || doc, token))) return { doc };
+    if (doc && !doc.reserved && ((await checkAccessToken(row || doc, token)) || ((!row || (row.at || 0) < doc.tokHashMailAt) && (await checkAccessToken({ tokHash: doc.tokHashMail }, token))))) return { doc };
     if (doc) await limit(key, 10, 3600000);   // unknown IDs are not counted
     return { status: 404 };
   }
   // A new token for a record, replacing the old one. Writes only the access row, so a stale copy of the document cannot bring the old token back.
   async function reissueAccess(tbl, id) {
-    const t = await newAccessToken(); await store.put('access', tbl + ':' + id, { tokHash: t.hash }); return t.token;
+    const t = await newAccessToken(); await store.put('access', tbl + ':' + id, { tokHash: t.hash, at: now() }); return t.token;
   }
+  // A second token for a record paid while no page was open: the webhook holds no token, and the one in the student's browser must keep working.
+  // reissueAccess ends both.
+  async function mailAccess(doc) { const t = await newAccessToken(); doc.tokHashMail = t.hash; doc.tokHashMailAt = now(); return t.token; }
   // Gives a record a new access token (or the given one, for sample data), replacing any old one. Returns the token.
   async function grantAccess(doc, token) {
     const t = token ? { token, hash: hex(await crypto.subtle.sign('HMAC', await hmacKey(), accessMsg(token))) } : await newAccessToken();
@@ -125,5 +128,5 @@ export function createAuth({ store, now, pepper }) {
     if (String(body.chalAns || '').trim() !== String(c.a)) return 'The verification answer is wrong. Please try the new question.';
     return null;
   }
-  return { limit, overLimit, take, issueCode, mayEmailCode, checkCode, newAccessToken, checkAccessToken, openWithToken, reissueAccess, grantAccess, newSession, endSession, actor, can, audit, checkChallenge };
+  return { limit, overLimit, take, issueCode, mayEmailCode, checkCode, newAccessToken, checkAccessToken, openWithToken, reissueAccess, mailAccess, grantAccess, newSession, endSession, actor, can, audit, checkChallenge };
 }

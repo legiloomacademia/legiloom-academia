@@ -1,6 +1,6 @@
 // Shared helpers for the Legiloom Academia Playwright suite.
 import { expect } from '@playwright/test';
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { SEED_VERSION } from '../functions/lib/seed.mjs';
 export { demoToken } from '../functions/lib/seed.mjs';
 
@@ -141,4 +141,26 @@ export async function withMailApi(fn, reply = () => new Response('{"messageId":"
   const real = globalThis.fetch; const calls = [];
   globalThis.fetch = async (url, init) => { const c = { url: String(url), init, body: JSON.parse(init.body) }; calls.push(c); return reply(c); };
   try { return await fn(calls); } finally { globalThis.fetch = real; }
+}
+
+/** Env that turns Razorpay on. Made-up values: every test that uses them also passes fakeRazorpay() or stubs fetch. */
+export const PAY_TEST = { RAZORPAY_KEY_ID: 'rzp_test_FAKEKEYFORTEST', RAZORPAY_KEY_SECRET: 'fake-key-secret-tests-only', RAZORPAY_WEBHOOK_SECRET: 'fake-webhook-secret-tests-only' };
+export const PAY_LIVE = { ...PAY_TEST, RAZORPAY_KEY_ID: 'rzp_live_FAKEKEYFORTEST' };
+const sign = (secret, data) => createHmac('sha256', secret).update(data).digest('hex');
+/** What Razorpay Checkout hands the page after a payment. */
+export const paidReply = (orderId, paymentId, secret = PAY_TEST.RAZORPAY_KEY_SECRET) => ({ razorpay_order_id: orderId, razorpay_payment_id: paymentId, razorpay_signature: sign(secret, orderId + '|' + paymentId) });
+/** The signature header of a webhook body. */
+export const hookSign = (raw, secret = PAY_TEST.RAZORPAY_WEBHOOK_SECRET) => sign(secret, raw);
+
+/** Stands in for functions/lib/razorpay.mjs. pay() adds a captured payment; calls lists what the site asked for. */
+export function fakeRazorpay() {
+  const f = { calls: [], payments: {}, refundStatus: 'pending', fail: null, n: 0,
+    pay(orderId, x) { const o = f.orders[orderId]; const p = { id: 'pay_FAKE' + String(++f.n).padStart(8, '0'), order_id: orderId, amount: o.amount, currency: o.currency, status: 'captured', captured: true, created_at: Math.floor(Date.now() / 1000), ...x }; f.payments[p.id] = p; return p; },
+    orders: {},
+    async order(o) { f.calls.push(['order', o]); if (f.fail) throw f.fail; const id = 'order_FAKE' + String(++f.n).padStart(8, '0'); return (f.orders[id] = { id, amount: o.amount, currency: o.currency, status: 'created' }); },
+    async payment(id) { f.calls.push(['payment', id]); if (f.fail) throw f.fail; return f.payments[id]; },
+    async orderPayments(id) { f.calls.push(['orderPayments', id]); if (f.fail) throw f.fail; return Object.values(f.payments).filter(p => p.order_id === id); },
+    async refund(id, amount, key) { f.calls.push(['refund', id, amount, key]); if (f.fail) throw f.fail; return { id: 'rfnd_FAKE' + String(++f.n).padStart(8, '0'), payment_id: id, amount, status: f.refundStatus }; },
+  };
+  return f;
 }

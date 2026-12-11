@@ -35,6 +35,12 @@ export function createMail({ store, now, env, settings, MAIL_TICK }) {
     const link = id => SITE + '/#track?id=' + id + '&t=' + c.token;
     const firstEmail = what => 'use the link from the first email we sent you about this ' + what + '. If we have sent you a newer link since then, use that one. Cannot find it? Reply to this email and we will send you a new one.';
     const openPage = '\n\nTo open your booking page, ' + firstEmail('booking');
+    // The payment came after the 10-minute hold and the time was gone; alts is empty when the mentor has no other time.
+    const late = b.payment_status === 'paid_needs_new_time', alts = (b.alts || []).map(k => '- ' + slotLabel(k) + ' IST').join('\n');
+    const myBooking = c.token ? '\n\nOpen your booking page: ' + link(b.id) : openPage;
+    // No link here: the record is not paid. If the money arrives later, the payment email brings the link.
+    const unpaid = what => 'Your payment for ' + what + ' did not go through, or it was not completed within 10 minutes.\n\nTo try again, go back to the page where you paid, or start again at ' + SITE + '.\n\nIf money has left your account, please do not pay again. If your bank completes the payment, we will confirm it and email you. If not, your bank returns the money.';
+    const refundTime = 'It usually reaches the account you paid from in 5 to 7 working days.';
     const T = {
       student_paid: [b.pay === 'free' ? 'Request received: ' + b.id + ' with ' + m.name : 'Payment received: ' + b.id + ' with ' + m.name,
         'Hi ' + first(b.student) + ',\n\n' + (b.pay === 'free' ? 'Your free ' + c.dur + ' session request' : 'We have received your payment of ' + c.fee + ' for a ' + c.dur + ' session') + ' with ' + m.name + ' on ' + c.when + '.\n\nYour mentor will reply within ' + REPLY_HOURS + ' hours. As soon as they confirm and add the meeting link, we will email it to you.' + (c.token ? '\n\nTrack your booking any time: ' + link(b.id) : openPage) + help],
@@ -42,11 +48,16 @@ export function createMail({ store, now, env, settings, MAIL_TICK }) {
         'Hi ' + first(b.student) + ',\n\n' + m.name + ' has confirmed your ' + c.dur + ' session on ' + c.when + '.\n\nJoin the meeting: ' + (b.link ? b.link.url : '(link coming soon)') + '\n\nBefore you join:\n- Join with your first name only. Your phone number is never shared.\n- Keep your questions ready so you make the most of the time.\n- You can also open the link from your booking page.' + openPage + help],
       student_reminder: ['Reminder: your session with ' + m.name + ' is at ' + timeOnly(b.slot) + ' today',
         'Hi ' + first(b.student) + ',\n\nYour ' + c.dur + ' session with ' + m.name + ' starts in about 1 hour, at ' + c.when + '.\n\nJoin the meeting: ' + (b.link ? b.link.url : 'your mentor will add the link on your booking page before the session') + openPage + help],
-      student_newtimes: [m.name + ' offered new times for ' + b.id,
-        'Hi ' + first(b.student) + ',\n\n' + m.name + ' cannot make your original time and has offered these instead:\n' + (b.alts || []).map(k => '- ' + slotLabel(k) + ' IST').join('\n') + '\n\nPick one on your booking page to confirm. There is no extra cost.' + openPage + help],
+      student_newtimes: late ? ['Payment received: choose a new time for ' + b.id,
+        'Hi ' + first(b.student) + ',\n\nWe have received your payment of ' + c.fee + ' for a ' + c.dur + ' session with ' + m.name + '. It reached us after the 10 minutes we could hold ' + c.when + ', and that time is no longer available.' +
+        (alts ? '\n\nPlease pick a new time on your booking page:\n' + alts + '\n\nThere is no extra cost.' : '\n\nWe will write to you with a new time or a full refund.') + myBooking + help]
+      : [m.name + ' offered new times for ' + b.id,
+        'Hi ' + first(b.student) + ',\n\n' + m.name + ' cannot make your original time and has offered these instead:\n' + alts + '\n\nPick one on your booking page to confirm. There is no extra cost.' + openPage + help],
       student_newlink: ['Your new link for booking ' + b.id,
         'Hi ' + first(b.student) + ',\n\nHere is your new link for booking ' + b.id + ' with ' + m.name + ':\n' + link(b.id) + '\n\nThe old link no longer works. Keep this email and do not share the link: anyone who has it can open your booking.' + help],
-      student_refund: ['Refund processed for ' + b.id, 'Hi ' + first(b.student) + ',\n\nWe have refunded ' + c.fee + ' for booking ' + b.id + ' with ' + m.name + '. It usually reaches your account in 5 to 7 working days.' + help],
+      student_payfail: ['Payment not completed: ' + b.id, 'Hi ' + first(b.student) + ',\n\n' + unpaid('a ' + c.dur + ' session with ' + m.name + ' on ' + c.when) + help],
+      student_refund_started: ['Refund started for ' + b.id, 'Hi ' + first(b.student) + ',\n\nWe have started a full refund of ' + c.fee + ' for booking ' + b.id + ' with ' + m.name + '. The session is cancelled.\n\nWe will email you again when the refund is complete. ' + refundTime + help],
+      student_refund: ['Refund processed for ' + b.id, 'Hi ' + first(b.student) + ',\n\nWe have refunded ' + c.fee + ' for booking ' + b.id + ' with ' + m.name + '. ' + refundTime + help],
       mentor_request: ['New session request from ' + b.student,
         'Hi ' + first(m.name) + ',\n\n' + b.student + ' has booked a ' + c.dur + ' session with you for ' + c.when + '.\n\nPlease open your mentor portal and accept it, or offer other times, within ' + REPLY_HOURS + ' hours:\n' + SITE + '/#/mentor\n\nYou will see their college, degree and question there.'],
       mentor_pending: ['Reminder: ' + b.student + ' is waiting for your reply',
@@ -57,13 +68,16 @@ export function createMail({ store, now, env, settings, MAIL_TICK }) {
         'Hi ' + first(m.name) + ',\n\nYou have a ' + c.dur + ' session today with ' + b.student + ' at ' + c.when + '.\n\n' + (b.link ? 'Meeting link: ' + b.link.url : 'You have not added the meeting link yet. Please add it on your portal now so the student can join.') + '\n\n' + SITE + '/#/mentor'],
       login_code: ['Your Legiloom Academia login code', 'Hi ' + first(c.name) + ',\n\nYour one-time login code is: ' + (c.code || MASK) + '\n\nIt works for 10 minutes. If you did not ask for it, you can ignore this email.'],
       research_paid: ['We have received your paper: ' + c.r?.id, 'Hi ' + first(c.r?.name) + ',\n\nWe have received your payment of ₹' + c.r?.fee + ' and your paper "' + c.r?.title + '".\n\nYour plagiarism and AI-content report will be ready within 48 hours. ' + (c.token ? 'Track it any time: ' + link(c.r?.id) : 'To track it, ' + firstEmail('paper')) + help],
+      research_payfail: ['Payment not completed: ' + c.r?.id, 'Hi ' + first(c.r?.name) + ',\n\n' + unpaid('your paper "' + c.r?.title + '"') + help],
+      research_refund_started: ['Refund started for ' + c.r?.id, 'Hi ' + first(c.r?.name) + ',\n\nWe have started a full refund of ₹' + c.r?.fee + ' for your paper "' + c.r?.title + '" (' + c.r?.id + '). The submission is cancelled.\n\nWe will email you again when the refund is complete. ' + refundTime + help],
+      research_refund: ['Refund processed for ' + c.r?.id, 'Hi ' + first(c.r?.name) + ',\n\nWe have refunded ₹' + c.r?.fee + ' for your paper "' + c.r?.title + '" (' + c.r?.id + '). ' + refundTime + help],
       research_newlink: ['Your new link for paper ' + c.r?.id, 'Hi ' + first(c.r?.name) + ',\n\nHere is your new link for your paper "' + c.r?.title + '" (' + c.r?.id + '):\n' + link(c.r?.id) + '\n\nThe old link no longer works. Keep this email and do not share the link: anyone who has it can open your submission.' + help],
       research_result: ['Your report is ready: ' + c.r?.id, 'Hi ' + first(c.r?.name) + ',\n\nYour plagiarism and AI-content report for "' + c.r?.title + '" is ready.\n\nSimilarity: ' + (c.r?.result || {}).plag + '%\nAI-content indicator: ' + (c.r?.result || {}).ai + '%\n\nTo read the reviewer\'s notes and download the full report, ' + firstEmail('paper') + help]
     };
     const t = T[kind] || [kind, ''];
     return { subject: t[0], body: t[1] + (WITH_CONTACT.includes(kind) ? CONTACT : '') + SIGN };
   }
-  const MAIL_LABEL = { student_paid: 'Payment received', student_link: 'Meeting link', student_reminder: '1-hour reminder', student_newtimes: 'New times offered', student_newlink: 'New access link', student_refund: 'Refund', mentor_request: 'New request', mentor_pending: 'Reply reminder', mentor_confirmed: 'Booking confirmed', mentor_today: 'Session today', login_code: 'Login code', research_paid: 'Paper received', research_newlink: 'New access link', research_result: 'Report ready' };
+  const MAIL_LABEL = { student_paid: 'Payment received', student_link: 'Meeting link', student_reminder: '1-hour reminder', student_newtimes: 'New times offered', student_newlink: 'New access link', student_payfail: 'Payment not completed', student_refund_started: 'Refund started', student_refund: 'Refund done', research_payfail: 'Payment not completed', research_refund_started: 'Refund started', research_refund: 'Refund done', mentor_request: 'New request', mentor_pending: 'Reply reminder', mentor_confirmed: 'Booking confirmed', mentor_today: 'Session today', login_code: 'Login code', research_paid: 'Paper received', research_newlink: 'New access link', research_result: 'Report ready' };
   // Hands one email to Brevo. Returns '' when it was accepted, else a short reason for the outbox.
   // The reason never quotes Brevo's reply or the thrown error: either can repeat the key or the text.
   async function deliver(to, { subject, body }) {
@@ -129,8 +143,9 @@ export function createMail({ store, now, env, settings, MAIL_TICK }) {
       await sendMail('mentor_today', mentor, c, { at: Math.min(Date.UTC(p.y, p.m, p.d, 8) - IST, start - 3600000), cond });
     }
     if (event === 'link') await sendMail('student_link', student, c);
-    if (event === 'newtimes') await sendMail('student_newtimes', student, c);
-    if (event === 'refund') await sendMail('student_refund', student, c);
+    if (event === 'newtimes') await sendMail('student_newtimes', student, c, token && { secret: { token } });
+    const plain = { payfail: 'student_payfail', refund_started: 'student_refund_started', refund: 'student_refund' }[event];
+    if (plain) await sendMail(plain, student, c);
   }
   // Sends scheduled emails that have fallen due and returns how many ended in each state. The cron Worker (workers/cron) runs it on time,
   // with force. Visitors' requests still run it, at most every 20 seconds per server instance, so without the Worker reminders are late, not lost.

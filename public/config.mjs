@@ -39,6 +39,6 @@ export const HOURS = [10, 12, 15, 17, 19, 21];
 export const BLOCKING = ['await', 'confirmed', 'done'];
 // Demo settings count only when the host in SITE_URL is local or staging. Anywhere else demo mode stays off, and while
 // either setting is present (whatever its value) core.mjs refuses every request, so real data is never replaced.
-const demoHost = env => { try { const h = new URL(env.SITE_URL).hostname; return h === 'localhost' || h === '127.0.0.1' || h.includes('staging'); } catch (e) { return false; } };
+export const demoHost = env => { try { const h = new URL(env.SITE_URL).hostname; return h === 'localhost' || h === '127.0.0.1' || h.includes('staging'); } catch (e) { return false; } };
 export const demoMode = env => !!env && env.DEMO_MODE === 'true' && demoHost(env);
 export const demoBlocked = env => !!(env.DEMO_MODE || env.DEMO_SHOW_OTP) && !demoHost(env);

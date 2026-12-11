@@ -31,7 +31,7 @@ for (const env of [{}, { DEMO_MODE: 'true' }]) {
     const f = fakeDb();
     const r = await call({ ...env, DB: f.db });
     expect(r.status).toBe(200);
-    expect(r.body).toEqual({ ok: true, db: true, ai: false, calls: 'zoom', mail: env.DEMO_MODE ? 'outbox' : 'not configured', demo: !!env.DEMO_MODE });
+    expect(r.body).toEqual({ ok: true, db: true, ai: false, calls: 'zoom', mail: env.DEMO_MODE ? 'outbox' : 'not configured', payments: env.DEMO_MODE ? 'demo' : 'not configured', demo: !!env.DEMO_MODE });
     expect(f.prepared).toEqual(['SELECT 1']);
     expect(r.logs).toEqual([]);
   });
