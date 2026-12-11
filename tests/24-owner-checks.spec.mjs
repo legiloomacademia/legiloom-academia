@@ -170,9 +170,10 @@ test.describe('core', () => {
     // staff with bookings still see them
     const full = (await call('GET', '/api/admin/data', {}, await staff(['bookings']))).data.bookings.find(x => x.id === b.id);
     expect(full.link && full.doubt && full.review && full.challenge).toBeTruthy();
-    expect(full.utr && full.pid && full.order && full.proof && full.pin, 'bookings staff keep payment references and the PIN').toBeTruthy();
+    expect(full.utr && full.proof && full.pin, 'bookings staff keep the UPI reference, the proof note and the PIN').toBeTruthy();
     const txn = (await call('GET', '/api/admin/data', {}, await staff(['transactions']))).data.bookings.find(x => x.id === b.id);
-    expect(txn.utr && txn.pid && txn.order && txn.pin, 'transactions staff keep them too').toBeTruthy();
+    expect(txn.utr && txn.pin, 'transactions staff keep them too').toBeTruthy();
+    for (const v of [full, txn]) expect([v.order, v.pid], 'Razorpay ids are for the owner only').toEqual([undefined, undefined]);
   });
 
   // F27

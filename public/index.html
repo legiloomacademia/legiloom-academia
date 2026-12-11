@@ -120,6 +120,7 @@ button:disabled,input:disabled,select:disabled{cursor:not-allowed}a:hover{color:
 .dur button:hover{border-color:var(--acc)}.dur button.on{border-color:var(--acc);box-shadow:0 0 0 3px #DFF1FC;background:#F5FAFE}
 .dur b{font:800 17px 'Nunito',sans-serif}.dur span{font:800 20px 'Baloo 2',sans-serif;color:var(--acc)}
 .dur.bad button{border-color:#C2410C}
+.dur button:disabled{background:#F3F5F7;border-color:#E3E8EC;cursor:not-allowed}.dur button:disabled span{color:var(--mut)}
 .price-row{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:14px;color:var(--soft)}
 .price-row b{color:var(--ink)}
 .wa-btn{display:inline-flex;align-items:center;gap:8px;background:#0E7A3D;color:#FFFFFF;border-radius:14px;padding:12px 18px;font:800 15px 'Nunito',sans-serif;text-decoration:none;min-height:48px;box-sizing:border-box}
@@ -434,11 +435,16 @@ body.noscroll{overflow:hidden}
     <div v-if="rst.res" class="card pop" style="padding:20px;display:flex;flex-direction:column;gap:12px;" id="rs-result">
       <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;">
         <div><b class="disp" style="font-size:20px;">{{ rst.res.id }}</b> · <span style="color:var(--soft);">{{ rst.res.title }}</span></div>
-        <span :class="rsTag(rst.res)[1]">{{ rsTag(rst.res)[0] }}</span>
+        <span :class="(unpaidTag(rst.res) || rsTag(rst.res))[1]">{{ (unpaidTag(rst.res) || rsTag(rst.res))[0] }}</span>
       </div>
-      <div class="steps"><span :class="rst.res.pay==='failed'?'':'done'">Paid</span><span :class="['received','review','done'].includes(rst.res.status)?'done':''">Received</span><span :class="rst.res.status==='review'?'on':rst.res.status==='done'?'done':''">In review</span><span :class="rst.res.status==='done'?'done':''">Result ready</span></div>
-      <p v-if="rst.res.status!=='done' && rst.res.pay!=='failed'" style="margin:0;font-size:15px;color:var(--ink2);">Your result is due by <b>{{ rst.res.due }}</b> ({{ rst.res.hoursLeft }} hours left). We'll also email you when it's ready.</p>
-      <div v-if="rst.res.pay==='failed'" class="note">Payment for this submission didn't go through. <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:8px;"><button type="button" class="btn" @click="rsRetry">Pay ₹{{ rst.res.fee }} now</button><a v-if="waGroup" class="wa-btn" :href="waGroup" target="_blank" rel="noopener" data-t="wa-group"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.8-1.4a.5.5 0 0 0 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.9 11.9 0 0 0 4.6 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .1-1.3c0-.1-.2-.2-.4-.3z"/></svg>{{ waLabel }}</a></div></div>
+      <div v-if="isPaid(rst.res)" class="steps"><span class="done">Paid</span><span :class="['received','review','done'].includes(rst.res.status)?'done':''">Received</span><span :class="rst.res.status==='review'?'on':rst.res.status==='done'?'done':''">In review</span><span :class="rst.res.status==='done'?'done':''">Result ready</span></div>
+      <p v-if="rsTodo(rst.res) && !needsFile(rst.res)" style="margin:0;font-size:15px;color:var(--ink2);">Your result is due by <b>{{ rst.res.due }}</b> ({{ rst.res.hoursLeft }} hours left). We'll also email you when it's ready.</p>
+      <div v-if="needsFile(rst.res)" class="file-drop" data-t="file-again">
+        <div style="flex:1 1 260px;"><b id="research-again-label" style="font-size:15px;">Please attach your file again</b><br><span style="font-size:14px;color:var(--ink2);">We deleted {{ rst.res.fileRemoved }} because the first payment was not completed. Your 48 hours start when we have it. PDF, DOC or DOCX, up to {{ maxMB }} MB.</span></div>
+        <input type="file" accept=".pdf,.doc,.docx" @change="pickFile($event,'again')" aria-labelledby="research-again-label">
+        <button type="button" class="btn" :disabled="!again || attaching" @click="attachFile('research', rst.res.id, rst.token, again)">{{ attaching ? 'Sending…' : 'Send file' }}</button>
+      </div>
+      <div v-if="!isPaid(rst.res)" class="note">{{ payNote(rst.res, rst.res.fee) }} <div v-if="canPay(rst.res)" style="display:flex;flex-wrap:wrap;gap:10px;margin-top:8px;"><button type="button" class="btn" @click="rsRetry">Pay ₹{{ rst.res.fee }} now</button><a v-if="waGroup" class="wa-btn" :href="waGroup" target="_blank" rel="noopener" data-t="wa-group"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.8-1.4a.5.5 0 0 0 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.9 11.9 0 0 0 4.6 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .1-1.3c0-.1-.2-.2-.4-.3z"/></svg>{{ waLabel }}</a></div></div>
       <div v-if="rst.res.result" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;">
         <div class="note" style="text-align:center;"><div style="font-size:13px;font-weight:700;color:var(--mut);">Similarity</div><div class="disp" style="font-size:34px;font-weight:800;" :style="{color: rst.res.result.plag>15?'#B45309':'#15803D'}">{{ rst.res.result.plag }}%</div></div>
         <div class="note" style="text-align:center;"><div style="font-size:13px;font-weight:700;color:var(--mut);">AI-content indicator</div><div class="disp" style="font-size:34px;font-weight:800;" :style="{color: rst.res.result.ai>20?'#B45309':'#15803D'}">{{ rst.res.result.ai }}%</div></div>
@@ -507,27 +513,38 @@ body.noscroll{overflow:hidden}
         </div>
         <p v-if="rsErr" class="err" role="alert">{{ rsErr }}</p>
         <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;border-top:1.5px dashed var(--line2);padding-top:14px;">
-          <span style="font-size:14px;color:var(--soft);">Demo payment: no money is taken</span>
+          <span style="font-size:14px;color:var(--soft);">{{ payHint }}</span>
           <button type="button" class="btn" :disabled="!rs.agree" @click="rsSubmit" data-t="rs-pay">Pay ₹{{ rs.service==='remove'?fees.remove:fees.check }} &amp; submit</button>
         </div>
       </template>
-      <div v-if="rsStep==='paying'" style="display:flex;align-items:center;gap:14px;padding:24px;justify-content:center;font-weight:800;color:var(--ink2);font-size:18px;">
+      <div v-if="rsStep==='paying' && px" style="display:flex;align-items:center;gap:14px;padding:24px;justify-content:center;color:var(--ink2);" role="status" data-t="px-open">
+        <svg class="spin" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#0B6CAD" stroke-width="3" stroke-linecap="round" aria-hidden="true" style="flex:0 0 auto;"><path d="M12 3a9 9 0 1 1-9 9"></path></svg>
+        <span style="font-size:15px;line-height:1.5;"><b style="font-size:18px;">Finish the payment in the Razorpay window.</b><br>Your paper is saved as {{ rsLast.id }}. It joins the review queue once the payment is confirmed.</span>
+      </div>
+      <div v-if="rsStep==='waiting'" class="note" role="status" data-t="px-waiting" style="display:flex;flex-direction:column;gap:8px;">
+        <b class="disp" style="font-size:20px;">Waiting for confirmation</b>
+        <span v-if="px && px.msg"><b>{{ px.msg }}</b></span>
+        <span>Do not pay again. We are waiting for Razorpay to confirm the payment for <b>{{ rsLast.id }}</b>. This page updates by itself. You can also close it, and we will email you.</span>
+        <div><button type="button" class="btn-ghost" @click="rst.id=rsLast.id;rst.token=rsToken;rsLookup()">Track this submission</button></div>
+      </div>
+      <div v-if="rsStep==='paying' && !px" style="display:flex;align-items:center;gap:14px;padding:24px;justify-content:center;font-weight:800;color:var(--ink2);font-size:18px;">
         <svg class="spin" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#0B6CAD" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 1-9 9"></path></svg>
         Uploading your paper…
       </div>
       <div v-if="rsStep==='done' && rsLast" class="okbox pop" style="flex-direction:column;align-items:flex-start;gap:8px;">
         <span class="disp" style="font-size:22px;">Submitted! Your ID is {{ rsLast.id }}</span>
-        <span style="font-weight:600;">₹{{ rsLast.fee }} paid. Your result will be ready by <b>{{ rsLast.due }}</b> (within 48 hours). We've emailed you a confirmation and will email you again when the report is ready.</span>
+        <span v-if="needsFile(rsLast) && !attaching" style="font-weight:600;">₹{{ rsLast.fee }} paid. One step left: open "Track this submission" below and attach your file again. Your 48 hours start when we have it.</span>
+        <span v-else style="font-weight:600;">₹{{ rsLast.fee }} paid. Your result will be ready by <b>{{ rsLast.due }}</b> (within 48 hours). We've emailed you a confirmation and will email you again when the report is ready.</span>
         <div class="note" style="display:flex;flex-direction:column;gap:8px;background:#fff;color:var(--ink2);" data-t="link-box">
           <span><b>Save this link.</b> We show it only once. It opens your submission, and anyone who has it can open it too, so keep it to yourself.</span>
           <div style="display:flex;flex-wrap:wrap;gap:8px;"><input type="text" readonly :value="linkFor(rsLast.id, rsToken)" aria-label="Your submission link" data-t="my-link" style="flex:1 1 240px;min-width:0;" @focus="$event.target.select()"><button type="button" class="btn-ghost" @click="copyLink(linkFor(rsLast.id, rsToken))">Copy link</button></div>
         </div>
         <button type="button" class="btn-ghost" @click="rst.id=rsLast.id;rst.token=rsToken;rsLookup()">Track this submission</button>
       </div>
-      <div v-if="rsStep==='failed' && rsLast" class="pop" style="display:flex;flex-direction:column;gap:10px;background:#FFF7ED;border-radius:16px;padding:18px;color:#7C2D12;">
-        <b class="disp" style="font-size:20px;">Payment didn't go through</b>
-        <span>Your paper is saved as <b>{{ rsLast.id }}</b> but not yet in the review queue. If money left your account, our team will verify it and start the review.</span>
-        <div style="display:flex;flex-wrap:wrap;gap:10px;"><button type="button" class="btn" style="background:#B45309;" @click="rst.id=rsLast.id;rst.token=rsToken;rsRetry()">Try payment again</button><a v-if="waGroup" class="wa-btn" :href="waGroup" target="_blank" rel="noopener" data-t="wa-group"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.8-1.4a.5.5 0 0 0 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.9 11.9 0 0 0 4.6 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .1-1.3c0-.1-.2-.2-.4-.3z"/></svg>{{ waLabel }}</a></div>
+      <div v-if="rsStep==='failed' && rsLast" class="pop" role="alert" data-t="px-failed" style="display:flex;flex-direction:column;gap:10px;background:#FFF7ED;border-radius:16px;padding:18px;color:#7C2D12;">
+        <b class="disp" style="font-size:20px;">{{ pxHead }}</b>
+        <span>Your paper is saved as <b>{{ rsLast.id }}</b> but not yet in the review queue. <template v-if="demoPay">If money left your account, our team will verify it and start the review.</template><template v-else>If money left your account, do not pay again yet. This page updates, and we email you, as soon as Razorpay confirms it. To pay later, keep your tracking link: we do not email about a payment that was not completed.</template></span>
+        <div style="display:flex;flex-wrap:wrap;gap:10px;"><button type="button" class="btn" style="background:#B45309;" @click="rst.id=rsLast.id;rst.token=rsToken;rsRetry()">Try payment again</button><button v-if="!demoPay" type="button" class="btn-ghost" @click="copyLink(linkFor(rsLast.id, rsToken))">Copy tracking link</button><a v-if="waGroup" class="wa-btn" :href="waGroup" target="_blank" rel="noopener" data-t="wa-group"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.8-1.4a.5.5 0 0 0 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.9 11.9 0 0 0 4.6 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .1-1.3c0-.1-.2-.2-.4-.3z"/></svg>{{ waLabel }}</a></div>
       </div>
     </div>
   </div>
@@ -629,7 +646,7 @@ body.noscroll{overflow:hidden}
         </div>
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid #E6F3FC;padding-top:14px;">
           <span class="price-row" data-t="m-fee"><span>10 min <b>{{ feeText(m.fees.p10) }}</b></span><span>20 min <b>{{ feeText(m.fees.p20) }}</b></span></span>
-          <button type="button" :class="['btn', payOpen?'':'soon']" :disabled="!payOpen" @click="pickMentor(m)" style="padding:12px 18px;">{{ payOpen ? 'Book' : 'Opening soon' }}</button>
+          <button type="button" :class="['btn', bookable(m)?'':'soon']" :disabled="!bookable(m)" @click="pickMentor(m)" style="padding:12px 18px;">{{ bookable(m) ? 'Book' : 'Opening soon' }}</button>
         </div>
       </article>
     </div>
@@ -647,7 +664,7 @@ body.noscroll{overflow:hidden}
         <div style="display:flex;flex-direction:column;gap:10px;" id="dur-pick">
           <h3 class="disp" style="margin:0;font-size:20px;font-weight:800;">1. Choose your session length <span class="req">*</span></h3>
           <div :class="['dur', fe.duration?'bad':'']" role="radiogroup" aria-label="Session length">
-            <button v-for="d in [10,20]" type="button" role="radio" :aria-checked="dur===d" :class="dur===d?'on':''" @click="dur=d" :data-t="'dur-'+d">
+            <button v-for="d in [10,20]" type="button" role="radio" :aria-checked="dur===d" :class="dur===d?'on':''" :disabled="!demoPay && !sel.fees['p'+d]" @click="dur=d" :data-t="'dur-'+d">
               <b>{{ d }}-minute session</b><span>{{ feeText(sel.fees['p'+d]) }}</span><small style="font-size:13px;color:var(--mut);">{{ d===10 ? 'One focused question' : 'Time for a full plan' }}</small>
             </button>
           </div>
@@ -714,22 +731,35 @@ body.noscroll{overflow:hidden}
           </label>
           <p v-if="bookErr" class="err" role="alert">{{ bookErr }}</p>
           <div style="display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;">
-            <div style="font-size:15px;color:var(--ink2);"><b>{{ slot ? slotText(slot) : 'Pick a slot' }}{{ dur ? ' · ' + dur + ' min' : '' }}</b><div style="font-size:13px;color:var(--mut);">{{ !dur ? 'Choose a 10 or 20 minute session' : durFee===0 ? 'This session is free' : '₹' + durFee + ' mentor fee · no platform fee' }}</div></div>
+            <div style="font-size:15px;color:var(--ink2);"><b>{{ slot ? slotText(slot) : 'Pick a slot' }}{{ dur ? ' · ' + dur + ' min' : '' }}</b><div style="font-size:13px;color:var(--mut);">{{ !dur ? 'Choose a 10 or 20 minute session' : durFee===0 ? 'This session is free' : '₹' + durFee + ' mentor fee · no platform fee' }}</div><div v-if="!demoPay" style="font-size:13px;color:var(--mut);">{{ payHint }}</div></div>
             <button type="button" class="btn" :class="durFee===0?'green':''" :disabled="!slot || !agree" @click="pay" data-t="pay">{{ !dur ? 'Choose session length' : durFee===0 ? 'Request free session' : 'Pay ₹' + durFee + ' & request slot' }}</button>
           </div>
         </div>
       </template>
 
-      <div v-if="step==='paying'" style="display:flex;align-items:center;gap:14px;padding:30px;justify-content:center;font-weight:800;color:var(--ink2);font-size:18px;">
+      <div v-if="step==='paying' && px" style="display:flex;align-items:center;gap:14px;padding:24px;justify-content:center;color:var(--ink2);" role="status" data-t="px-open">
+        <svg class="spin" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#0B6CAD" stroke-width="3" stroke-linecap="round" aria-hidden="true" style="flex:0 0 auto;"><path d="M12 3a9 9 0 1 1-9 9"></path></svg>
+        <span style="font-size:15px;line-height:1.5;"><b style="font-size:18px;">Finish the payment in the Razorpay window.</b><br>We hold {{ last.slotLabel }} for you for 10 minutes.</span>
+      </div>
+
+      <div v-if="step==='waiting'" class="note" role="status" data-t="px-waiting" style="display:flex;flex-direction:column;gap:10px;padding:22px;">
+        <h3 class="disp" style="margin:0;font-size:22px;font-weight:800;">Waiting for confirmation</h3>
+        <p v-if="px && px.msg" style="margin:0;font-size:15px;font-weight:700;">{{ px.msg }}</p>
+        <p style="margin:0;font-size:15px;line-height:1.55;">Do not pay again. We are waiting for Razorpay to confirm the payment for booking <b>{{ last.id }}</b>. This page updates by itself. You can also close it, and we will email you. Helpline: {{ helpline }}.</p>
+        <div><button type="button" class="btn-ghost" @click="track.id=last.id;track.token=lastToken;lookup();go('track')">Track this booking</button></div>
+      </div>
+
+      <div v-if="step==='paying' && !px" style="display:flex;align-items:center;gap:14px;padding:30px;justify-content:center;font-weight:800;color:var(--ink2);font-size:18px;">
         <svg class="spin" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#0B6CAD" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 1-9 9"></path></svg>
         Sending your request…
       </div>
 
-      <div v-if="step==='failed'" class="pop" style="display:flex;flex-direction:column;gap:12px;background:#FFF7ED;border-radius:18px;padding:22px;color:#7C2D12;">
-        <h3 class="disp" style="margin:0;font-size:22px;font-weight:800;">Payment didn't go through. Your slot is not booked.</h3>
-        <p style="margin:0;font-size:15px;line-height:1.55;">No booking was made. If money left your account anyway, it usually returns automatically. Our team can see this attempt (reference <b>{{ last && last.id }}</b>) and may call you to help. Helpline: {{ helpline }}.</p>
+      <div v-if="step==='failed'" class="pop" role="alert" data-t="px-failed" style="display:flex;flex-direction:column;gap:12px;background:#FFF7ED;border-radius:18px;padding:22px;color:#7C2D12;">
+        <h3 class="disp" style="margin:0;font-size:22px;font-weight:800;">{{ pxHead }}. Your slot is not booked.</h3>
+        <p v-if="demoPay" style="margin:0;font-size:15px;line-height:1.55;">No booking was made. If money left your account anyway, it usually returns automatically. Our team can see this attempt (reference <b>{{ last && last.id }}</b>) and may call you to help. Helpline: {{ helpline }}.</p>
+        <p v-else style="margin:0;font-size:15px;line-height:1.55;">If money left your account, do not pay again yet. This page updates, and we email you, as soon as Razorpay confirms it. To pay later, keep your tracking link: we do not email about a payment that was not completed. Your reference is <b>{{ last && last.id }}</b>. Helpline: {{ helpline }}.</p>
         <p v-if="waGroup" style="margin:0;font-size:15px;line-height:1.55;">Or ask in our WhatsApp help group and the team will sort it out with you.</p>
-        <div style="display:flex;flex-wrap:wrap;gap:10px;"><button type="button" class="btn" @click="step='form'" style="background:#B45309;">Try again</button><a v-if="waGroup" class="wa-btn" :href="waGroup" target="_blank" rel="noopener" data-t="wa-group"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.8-1.4a.5.5 0 0 0 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.9 11.9 0 0 0 4.6 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .1-1.3c0-.1-.2-.2-.4-.3z"/></svg>{{ waLabel }}</a></div>
+        <div style="display:flex;flex-wrap:wrap;gap:10px;"><button type="button" class="btn" @click="demoPay ? step='form' : payRetry('booking', last.id, lastToken)" style="background:#B45309;">Try again</button><button v-if="!demoPay && last" type="button" class="btn-ghost" @click="copyLink(linkFor(last.id, lastToken))">Copy tracking link</button><a v-if="waGroup" class="wa-btn" :href="waGroup" target="_blank" rel="noopener" data-t="wa-group"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.8-1.4a.5.5 0 0 0 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.9 11.9 0 0 0 4.6 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .1-1.3c0-.1-.2-.2-.4-.3z"/></svg>{{ waLabel }}</a></div>
       </div>
 
       <div v-if="step==='done'" class="pop" style="display:flex;flex-wrap:wrap;gap:28px;align-items:center;">
@@ -739,6 +769,7 @@ body.noscroll{overflow:hidden}
           <ol style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:10px;font-size:15px;color:var(--ink2);">
             <li style="display:flex;gap:10px;"><b style="color:#047857;">✓</b><span>{{ last && last.free ? 'Free ' + last.duration + '-minute session' : '₹' + (last && last.amount) + ' received for a ' + (last && last.duration) + '-minute session' }} · {{ last && last.slotLabel }} · Booking ID <b>{{ last && last.id }}</b></span></li>
             <li style="display:flex;gap:10px;"><b style="color:#047857;">✓</b><span>We've emailed your confirmation to <b>{{ last && last.email }}</b>.</span></li>
+            <li v-if="needsFile(last) && !attaching" style="display:flex;gap:10px;"><b style="color:var(--acc);">●</b><span>One step left: open "Track this booking" below and attach your file again.</span></li>
             <li style="display:flex;gap:10px;"><b style="color:var(--acc);">●</b><span>Your mentor confirms within {{ replyHours }} hours. We'll email you the meeting link, and a reminder 1 hour before the session.</span></li>
             <li style="display:flex;gap:10px;"><b style="color:var(--acc);">●</b><span>Chat with your mentor and join the session from the link below. Phone numbers are never shared.</span></li>
           </ol>
@@ -778,9 +809,15 @@ body.noscroll{overflow:hidden}
       <div v-if="track.res" class="pop" style="background:var(--bg2);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px;" data-t="trk-res">
         <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;"><b class="disp" style="font-size:20px;">{{ track.res.id }}</b><span :class="studentStatus(track.res)[1]">{{ studentStatus(track.res)[0] }}</span></div>
         <div style="font-size:15px;color:var(--ink2);">Mentor: <b>{{ track.res.mentor }}</b> · {{ track.res.slotLabel }} · {{ track.res.duration }} min · {{ track.res.amount ? '₹' + track.res.amount : 'Free' }}</div>
-        <div v-if="track.res.pay==='failed' || track.res.pay==='pending'" class="note" style="background:#FFF7ED;color:#7C2D12;display:flex;flex-direction:column;gap:10px;">Your payment did not go through, so this booking is not confirmed. Book the slot again, or ask our team for help.<div><a v-if="waGroup" class="wa-btn" :href="waGroup" target="_blank" rel="noopener" data-t="wa-group"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.8-1.4a.5.5 0 0 0 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.9 11.9 0 0 0 4.6 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .1-1.3c0-.1-.2-.2-.4-.3z"/></svg>{{ waLabel }}</a></div></div>
+        <div v-if="['pending','failed','expired','refund_started','refunded'].includes(track.res.payment_status)" class="note" style="background:#FFF7ED;color:#7C2D12;display:flex;flex-direction:column;gap:10px;">{{ payNote(track.res, track.res.amount) }}<div style="display:flex;flex-wrap:wrap;gap:10px;"><button v-if="canPay(track.res) && !demoPay" type="button" class="btn" @click="track.err='';payRetry('booking', track.id, track.token)">Pay ₹{{ track.res.amount }} now</button><a v-if="waGroup" class="wa-btn" :href="waGroup" target="_blank" rel="noopener" data-t="wa-group"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.8-1.4a.5.5 0 0 0 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.9 11.9 0 0 0 4.6 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .1-1.3c0-.1-.2-.2-.4-.3z"/></svg>{{ waLabel }}</a></div></div>
+        <div v-if="needsFile(track.res)" class="file-drop" data-t="file-again">
+          <div style="flex:1 1 260px;"><b id="booking-again-label" style="font-size:15px;">Please attach your file again</b><br><span style="font-size:14px;color:var(--ink2);">We deleted {{ track.res.fileRemoved }} because the first payment was not completed. Your mentor reads it before the session. PDF, DOC or DOCX, up to {{ maxMB }} MB.</span></div>
+          <input type="file" accept=".pdf,.doc,.docx" @change="pickFile($event,'again')" aria-labelledby="booking-again-label">
+          <button type="button" class="btn" :disabled="!again || attaching" @click="attachFile('booking', track.res.id, track.token, again)">{{ attaching ? 'Sending…' : 'Send file' }}</button>
+        </div>
         <template v-if="track.res.status==='repick'">
-          <p style="margin:0;font-size:15px;color:var(--ink2);">Your mentor can't make the original time and offered these slots. Pick one to confirm, at no extra cost:</p>
+          <p v-if="track.res.payment_status==='paid_needs_new_time'" style="margin:0;font-size:15px;color:var(--ink2);">We received your payment, but by then that time was no longer free. <template v-if="track.res.alts.length">Pick a new time, at no extra cost. {{ track.res.mentor }} will confirm it.</template><template v-else>{{ track.res.mentor }} has no free time right now. Our team will write to you.</template></p>
+          <p v-else style="margin:0;font-size:15px;color:var(--ink2);">Your mentor can't make the original time and offered these slots. Pick one to confirm, at no extra cost:</p>
           <div style="display:flex;flex-wrap:wrap;gap:8px;"><button v-for="a in track.res.alts" type="button" class="chip" style="padding:8px 12px;" @click="pickAlt(a.key)">{{ a.label }}</button></div>
         </template>
         <div v-if="track.res.review" class="note" style="background:#fff;"><b>Your mentor's review of your paper:</b><br>{{ track.res.review }}</div>
@@ -1143,7 +1180,7 @@ body.noscroll{overflow:hidden}
     <template v-if="aTab==='bookings' && A.bookings">
       <div class="a-filters">
         <span class="hide-sm" style="font-size:13px;font-weight:800;color:var(--ink2);">Filter:</span>
-        <button v-for="f in [['all','All'],['paid','Paid'],['fail','Failed / pending'],['wait','Awaiting mentor'],['verify','To verify']].concat(demo ? [['free','Free research']] : [])" type="button" :class="['pill', aFilter===f[0]?'on':'']" @click="aFilter=f[0]">{{ f[1] }}</button>
+        <button v-for="f in [['all','All'],['paid','Paid'],['fail','Failed / pending'],['wait','Awaiting mentor'],['verify','To verify']].concat(demoPay ? [['free','Free research']] : [])" type="button" :class="['pill', aFilter===f[0]?'on':'']" @click="aFilter=f[0]">{{ f[1] }}</button>
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start;">
         <div v-if="!isMobile" class="card" style="flex:999 1 640px;min-width:0;overflow-x:auto;">
@@ -1156,7 +1193,7 @@ body.noscroll{overflow:hidden}
                   <span v-if="b.phone" class="contact" @click.stop><a class="cbtn" :href="'tel:+91'+b.phone">Call</a><a class="cbtn wa" :href="waLink(b)" target="_blank" rel="noopener">WhatsApp</a></span></td>
                 <td>{{ b.mentor }}</td>
                 <td>{{ b.status==='none' ? 'Requested ' + b.slotLabel : b.slotLabel }}</td>
-                <td><span :class="payTag(b.pay)[1]">{{ payTag(b.pay)[0] }}</span></td>
+                <td><span :class="payTag(b)[1]">{{ payTag(b)[0] }}</span></td>
                 <td><span :class="statTag(b)[1]">{{ statTag(b)[0] }}</span></td>
               </tr>
             </tbody>
@@ -1172,7 +1209,7 @@ body.noscroll{overflow:hidden}
             <button type="button" class="m-name m-open" :aria-label="'Open booking ' + b.id + ' for ' + b.student">{{ b.student }}</button>
             <div class="m-meta">{{ b.mentor }}<br>{{ b.status==='none' ? 'Requested ' + b.slotLabel : b.slotLabel }}</div>
             <div class="m-row" style="margin-top:4px;">
-              <span :class="payTag(b.pay)[1]">{{ payTag(b.pay)[0] }}</span>
+              <span :class="payTag(b)[1]">{{ payTag(b)[0] }}</span>
               <span v-if="b.phone" class="contact" style="margin:0;" @click.stop><a class="cbtn" :href="'tel:+91'+b.phone">Call</a><a class="cbtn wa" :href="waLink(b)" target="_blank" rel="noopener">WhatsApp</a></span>
             </div>
           </div>
@@ -1203,7 +1240,7 @@ body.noscroll{overflow:hidden}
               <dt>Slot</dt><dd>{{ aCur.slotLabel }} · {{ aCur.duration || 20 }} min</dd>
               <dt>Fee</dt><dd>{{ aCur.amount ? '₹' + aCur.amount + ' (mentor fee)' : 'Free' }}</dd>
               <dt>College</dt><dd>{{ aCur.college || 'Not given' }} · {{ aCur.degree }} · Sem {{ aCur.sem }}</dd>
-              <dt>Payment</dt><dd><span :class="payTag(aCur.pay)[1]">{{ payTag(aCur.pay)[0] }}</span><span v-if="aCur.utr && aCur.utr!=='—'"> · UPI <span class="mono">{{ aCur.utr }}</span></span></dd>
+              <dt>Payment</dt><dd><span :class="payTag(aCur)[1]">{{ payTag(aCur)[0] }}</span><span v-if="aCur.utr && aCur.utr!=='—'"> · UPI <span class="mono">{{ aCur.utr }}</span></span></dd>
               <template v-if="aCur.doubt"><dt>Doubt</dt><dd>{{ aCur.doubt }}</dd></template>
               <template v-if="aCur.alts.length"><dt>Slots offered</dt><dd>{{ aCur.alts.map(a=>a.label).join(' · ') }}</dd></template>
               <template v-if="aCur.paper"><dt>Paper</dt><dd><button type="button" class="cbtn" @click="download('admin', aCur.paper.id)">{{ aCur.paper.name }}</button></dd></template>
@@ -1235,7 +1272,7 @@ body.noscroll{overflow:hidden}
               <label class="fld">Reassign to another mentor<select v-model="reassignTo"><option v-for="m in (A.mentors||[]).filter(x=>x.active)" :value="m.id">{{ m.name }}</option></select></label>
               <div class="a-actions">
                 <button type="button" class="btn" @click="aAction('reassign',{mentorId:reassignTo})">Reassign</button>
-                <button v-if="aCur.pay==='paid'||aCur.pay==='manual'" type="button" class="btn-warn" @click="aAction('refund')">Refund ₹{{ aCur.amount }}</button>
+                <button v-if="refundable(aCur.id)" type="button" class="btn-warn" @click="openRefund(refundable(aCur.id))">Refund ₹{{ refundSum(refundable(aCur.id)) }}</button>
                 <button type="button" class="btn-ghost" @click="aAction('resend')">Resend confirmations</button>
               </div>
             </template>
@@ -1251,6 +1288,13 @@ body.noscroll{overflow:hidden}
 
     <!-- TRANSACTIONS -->
     <template v-if="aTab==='tx' && A.bookings">
+      <div v-if="txQueue.length" class="card" data-t="tx-queue" style="padding:16px;border-color:#FCD34D;background:#FFFBEB;display:flex;flex-direction:column;gap:10px;">
+        <b>{{ txQueue.length }} payment{{ txQueue.length>1?'s':'' }} need{{ txQueue.length>1?'':'s' }} your attention</b>
+        <div v-for="t in txQueue" style="display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;justify-content:space-between;border-top:1px solid #FDE68A;padding-top:10px;">
+          <span style="font-size:14px;line-height:1.5;flex:1 1 260px;min-width:0;"><b>{{ t.name }}</b> <span class="mono">{{ recordOf(t).phoneShown }}</span><br><span style="color:var(--ink2);">{{ t.id }} · {{ txTag(t)[0] }}</span><br>{{ txWhy(t) }}</span>
+          <span class="contact" style="margin:0;flex-wrap:wrap;align-items:center;"><a v-if="recordOf(t).phone" class="cbtn" :href="'tel:+91'+recordOf(t).phone">Call</a><button v-if="t.canRefund" type="button" class="btn-warn" @click="openRefund(t)">Refund ₹{{ refundSum(t) }}</button></span>
+        </div>
+      </div>
       <div v-if="aFailed.length" class="card" style="padding:16px;border-color:#FBC9B8;background:#FFF7F5;display:flex;flex-direction:column;gap:10px;">
         <b style="color:#991B1B;">{{ aFailed.length }} student{{ aFailed.length>1?'s':'' }} to contact about a failed or pending payment</b>
         <div v-for="b in aFailed" style="display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;justify-content:space-between;border-top:1px solid #FBDCD0;padding-top:10px;">
@@ -1258,16 +1302,27 @@ body.noscroll{overflow:hidden}
           <span class="contact" style="margin:0;flex-wrap:wrap;"><a v-if="b.phone" class="cbtn" :href="'tel:+91'+b.phone">Call</a><a v-if="b.phone" class="cbtn wa" :href="waLink(b)" target="_blank" rel="noopener">WhatsApp</a><button v-if="hasPerm('bookings')" type="button" class="cbtn" @click="aTab='bookings';aFilter='fail';openBk(b)">Book by hand</button></span>
         </div>
       </div>
-      <label class="fld" style="max-width:420px;">Search by UPI ref, student, mobile or booking ID<input type="search" v-model="txQ" placeholder="e.g. 98220 or BK-1039"></label>
-      <div class="c-grid">
-        <p v-if="!aTx.length" class="m-empty">No transaction matches that search.</p>
-        <div v-for="b in aTx.slice(0,60)" :class="['m-card', isFail(b)?'alert':'']">
-          <div class="m-row"><span class="mono" style="color:var(--mut);">{{ b.id }} · {{ b.created }}</span><span :class="payTag(b.pay)[1]">{{ payTag(b.pay)[0] }}{{ b.pay==='free' ? '' : ' · ₹' + (b.amount || 0) }}</span></div>
-          <div class="m-name">{{ b.student }} <span class="mono" style="font-weight:400;font-size:13px;">{{ b.phoneShown }}</span></div>
-          <div class="m-meta mono" style="font-size:12px;"><template v-if="b.utr && b.utr!=='—'">UPI {{ b.utr }}<br></template>{{ [b.order, b.pid].filter(x => x && x !== '—').join(' · ') }}</div>
-          <span v-if="b.phone" class="contact" style="margin:0;"><a class="cbtn" :href="'tel:+91'+b.phone">Call</a><a class="cbtn wa" :href="waLink(b)" target="_blank" rel="noopener">WhatsApp</a></span>
+      <p v-if="!A.transactions && !aFailed.length" class="m-empty">No failed or pending payments to follow up.</p>
+      <template v-if="A.transactions">
+        <div class="a-filters">
+          <button v-for="f in [['all','All'],['paid','Paid'],['unpaid','Not paid'],['refund','Refunds']]" type="button" :aria-pressed="txFilter===f[0]" :class="['pill', txFilter===f[0]?'on':'']" @click="txFilter=f[0]">{{ f[1] }}</button>
         </div>
-      </div>
+        <label class="fld" style="max-width:420px;">Search by ID, student, mobile, UPI ref or Razorpay payment ID<input type="search" v-model="txQ" placeholder="e.g. 98220 or BK-1039"></label>
+        <div><button type="button" class="btn-ghost" @click="exportTx">Export CSV</button></div>
+        <p v-if="aTx.length>60" style="margin:0;font-size:14px;color:var(--mut);">Showing the newest 60 of {{ aTx.length }}. Search to find an older one, or export the CSV for all of them.</p>
+        <div class="c-grid">
+          <p v-if="!aTx.length" class="m-empty">No transaction matches.</p>
+          <div v-for="t in aTx.slice(0,60)" :class="['m-card', t.status==='paid_needs_new_time'?'alert':'']" :data-tx="t.id">
+            <div class="m-row"><span class="mono" style="color:var(--mut);">{{ t.id }} · {{ t.type }}</span><span :class="txTag(t)[1]">{{ txTag(t)[0] }}</span></div>
+            <div class="m-name">{{ t.name }}</div>
+            <div class="m-row"><b style="font-size:17px;">₹{{ t.amount }}</b><span v-if="t.received && t.received!==t.amount">₹{{ t.received }} received</span></div>
+            <div class="m-meta">Created {{ t.created }}<template v-if="t.receivedAt"><br>Paid {{ t.receivedAt }}</template><template v-if="t.refund"><br>Refund started {{ t.refund.started }} by {{ t.refund.by }}<template v-if="t.refund.done"><br>Refunded {{ t.refund.done }}</template></template></div>
+            <div v-if="t.paymentId" class="mono" style="font-size:12px;overflow-wrap:anywhere;">{{ t.paymentId }}</div>
+            <div v-if="t.note" class="m-meta"><b>{{ t.note }}</b></div>
+            <div v-if="t.canRefund"><button type="button" class="btn-warn" @click="openRefund(t)">Refund ₹{{ refundSum(t) }}</button></div>
+          </div>
+        </div>
+      </template>
     </template>
 
     <!-- RESEARCH DESK -->
@@ -1278,11 +1333,11 @@ body.noscroll{overflow:hidden}
       </div>
       <div class="c-grid">
         <p v-if="!rsList.length" class="m-empty">Nothing here right now.</p>
-        <div v-for="r in rsList" :class="['m-card','click', r.status!=='done' && r.pay!=='failed' && r.hoursLeft<0 ?'alert':'']" @click="openRs(r)" :data-rs="r.id">
+        <div v-for="r in rsList" :class="['m-card','click', rsTodo(r) && r.hoursLeft<0 ?'alert':'']" @click="openRs(r)" :data-rs="r.id">
           <div class="m-row"><span class="mono" style="color:var(--mut);">{{ r.id }} · {{ r.created }}</span><span :class="rsTag(r)[1]">{{ rsTag(r)[0] }}</span></div>
           <button type="button" class="m-name m-open" :aria-label="'Open submission ' + r.id + ': ' + r.title">{{ r.title }}</button>
           <div class="m-meta">{{ r.name }} · {{ r.ptype }}<br>{{ r.service==='remove' ? 'Check + removal help' : 'Plagiarism & AI check' }} · ₹{{ r.fee }}</div>
-          <div class="m-row"><span>{{ r.assigneeName ? 'Reviewer: ' + r.assigneeName : 'Not assigned' }}</span><b v-if="r.status!=='done' && r.pay!=='failed'" :style="{color: r.hoursLeft<0?'#991B1B':r.hoursLeft<12?'#B45309':'var(--ink2)'}">{{ r.hoursLeft<0 ? 'Overdue by ' + (-r.hoursLeft) + 'h' : r.hoursLeft + 'h left' }}</b></div>
+          <div class="m-row"><span>{{ r.assigneeName ? 'Reviewer: ' + r.assigneeName : 'Not assigned' }}</span><b v-if="rsTodo(r)" :style="{color: r.hoursLeft<0?'#991B1B':r.hoursLeft<12?'#B45309':'var(--ink2)'}">{{ r.hoursLeft<0 ? 'Overdue by ' + (-r.hoursLeft) + 'h' : r.hoursLeft + 'h left' }}</b></div>
         </div>
       </div>
     </template>
@@ -1416,7 +1471,7 @@ body.noscroll{overflow:hidden}
     <template v-if="aTab==='settings' && me.owner">
       <div class="card" style="padding:20px;display:flex;flex-direction:column;gap:14px;max-width:900px;" data-t="fees-card">
         <div><h2 class="disp" style="margin:0;font-size:22px;">Session fees per mentor</h2>
-        <p style="margin:4px 0 0;font-size:14px;color:var(--soft);">Students choose a 10-minute or a 20-minute session and pay only the fee you set here. There is no platform or booking fee.<template v-if="demo"> Enter 0 to make a session free.</template></p></div>
+        <p style="margin:4px 0 0;font-size:14px;color:var(--soft);">Students choose a 10-minute or a 20-minute session and pay only the fee you set here. There is no platform or booking fee.<template v-if="demoPay"> Enter 0 to make a session free.</template></p></div>
         <div style="overflow-x:auto;">
           <table class="tbl" style="min-width:520px;">
             <thead><tr><th>Mentor</th><th>Path</th><th>10-minute fee (₹)</th><th>20-minute fee (₹)</th></tr></thead>
@@ -1424,8 +1479,8 @@ body.noscroll{overflow:hidden}
               <tr v-for="m in A.mentorsFull" :data-fee="m.id" style="vertical-align:middle;">
                 <td style="vertical-align:middle;"><b>{{ m.name }}</b><span v-if="!m.active" class="tag t-fail" style="margin-left:6px;">Paused</span></td>
                 <td>{{ pathName(m.cat) }}</td>
-                <td><input type="number" min="0" step="1" inputmode="numeric" v-model.number="feeEdit[m.id].p10" @input="markFeeDirty" :aria-label="'10-minute fee for ' + m.name" style="width:110px;font:400 15px 'Nunito',sans-serif;border:1.5px solid var(--line2);border-radius:10px;padding:8px 10px;min-height:40px;" :data-t="'fee10-'+m.id"></td>
-                <td><input type="number" min="0" step="1" inputmode="numeric" v-model.number="feeEdit[m.id].p20" @input="markFeeDirty" :aria-label="'20-minute fee for ' + m.name" style="width:110px;font:400 15px 'Nunito',sans-serif;border:1.5px solid var(--line2);border-radius:10px;padding:8px 10px;min-height:40px;" :data-t="'fee20-'+m.id"></td>
+                <td><input type="number" :min="demoPay?0:1" step="1" inputmode="numeric" v-model.number="feeEdit[m.id].p10" @input="markFeeDirty" :aria-label="'10-minute fee for ' + m.name" style="width:110px;font:400 15px 'Nunito',sans-serif;border:1.5px solid var(--line2);border-radius:10px;padding:8px 10px;min-height:40px;" :data-t="'fee10-'+m.id"></td>
+                <td><input type="number" :min="demoPay?0:1" step="1" inputmode="numeric" v-model.number="feeEdit[m.id].p20" @input="markFeeDirty" :aria-label="'20-minute fee for ' + m.name" style="width:110px;font:400 15px 'Nunito',sans-serif;border:1.5px solid var(--line2);border-radius:10px;padding:8px 10px;min-height:40px;" :data-t="'fee20-'+m.id"></td>
               </tr>
             </tbody>
           </table>
@@ -1485,22 +1540,24 @@ body.noscroll{overflow:hidden}
             <dt>Student</dt><dd>{{ rsCur.name }} · <span class="mono">{{ rsCur.phoneShown }}</span>{{ rsCur.email ? ' · ' + rsCur.email : '' }}</dd>
             <dt>College</dt><dd>{{ rsCur.college || 'Not given' }}</dd>
             <dt>Type</dt><dd>{{ rsCur.ptype }}</dd>
-            <dt>Service</dt><dd>{{ rsCur.service==='remove' ? 'Check + removal help' : 'Plagiarism & AI check' }} · ₹{{ rsCur.fee }} · <span :class="payTag(rsCur.pay)[1]">{{ payTag(rsCur.pay)[0] }}</span></dd>
-            <dt>Due</dt><dd>{{ rsCur.due }} <b v-if="rsCur.status!=='done'" :style="{color: rsCur.hoursLeft<0?'#991B1B':'inherit'}">({{ rsCur.hoursLeft<0 ? 'overdue by ' + (-rsCur.hoursLeft) + 'h' : rsCur.hoursLeft + 'h left' }})</b></dd>
+            <dt>Service</dt><dd>{{ rsCur.service==='remove' ? 'Check + removal help' : 'Plagiarism & AI check' }} · ₹{{ rsCur.fee }} · <span :class="payTag(rsCur)[1]">{{ payTag(rsCur)[0] }}</span></dd>
+            <template v-if="isPaid(rsCur)"><dt>Due</dt><dd>{{ rsCur.due }} <b v-if="rsCur.status!=='done'" :style="{color: rsCur.hoursLeft<0?'#991B1B':'inherit'}">({{ rsCur.hoursLeft<0 ? 'overdue by ' + (-rsCur.hoursLeft) + 'h' : rsCur.hoursLeft + 'h left' }})</b></dd></template>
             <template v-if="rsCur.notes"><dt>Student notes</dt><dd>{{ rsCur.notes }}</dd></template>
           </dl>
-          <div><button type="button" class="btn-ghost" @click="download('admin', rsCur.file.id)">Download paper ({{ rsCur.file.name }})</button></div>
+          <div v-if="!rsCur.file" class="note">No file{{ rsCur.fileRemoved ? ': ' + rsCur.fileRemoved + ' was deleted because the payment was not completed. After paying, the student is asked to attach it again.' : '.' }}</div>
+          <div v-else><button type="button" class="btn-ghost" @click="download('admin', rsCur.file.id)">Download paper ({{ rsCur.file.name }})</button></div>
           <div style="display:flex;flex-direction:column;gap:6px;font-size:14px;">
             <span>Student lost their link? A new one stops the old one working.</span>
             <div><button type="button" class="btn-ghost" @click="newAccessLink('research', rsCur.id)" data-t="a-newlink">Replace student link</button></div>
             <div v-if="aLink.id===rsCur.id" style="display:flex;flex-wrap:wrap;gap:8px;"><input type="text" readonly :value="aLink.url" aria-label="New student link" style="flex:1 1 200px;min-width:0;" @focus="$event.target.select()"><button type="button" class="btn-ghost" @click="copyLink(aLink.url)">Copy link</button></div>
           </div>
-          <div v-if="rsCur.pay==='failed'" class="note" style="display:flex;flex-direction:column;gap:8px;">
-            <b>Payment failed.</b> If the student paid, verify the UPI reference and move it into the queue.
+          <div v-if="refundable(rsCur.id)"><button type="button" class="btn-warn" @click="openRefund(refundable(rsCur.id))">Refund ₹{{ refundSum(refundable(rsCur.id)) }}</button></div>
+          <div v-if="isFail(rsCur)" class="note" style="display:flex;flex-direction:column;gap:8px;">
+            <b>{{ payTag(rsCur)[0] }}.</b> If the student paid, verify the UPI reference and move it into the queue.
             <label class="fld">Proof checked<input type="text" v-model="rf.proof" placeholder="e.g. bank credit seen, UTR matched"></label>
             <div><button type="button" class="btn" :disabled="!rf.proof.trim()" @click="rsAct('markpaid',{proof:rf.proof})">Verify payment</button></div>
           </div>
-          <template v-else>
+          <template v-else-if="isPaid(rsCur)">
             <div class="grid2" style="align-items:end;">
               <label class="fld">Reviewer<select v-model="rf.assign"><option value="">Not assigned</option><option v-for="v in A.reviewers" :value="v.key">{{ v.name }}</option></select></label>
               <button type="button" class="btn-ghost" @click="rsAct('assign',{to:rf.assign})">Save reviewer</button>
@@ -1517,6 +1574,12 @@ body.noscroll{overflow:hidden}
               <div v-if="rsCur.result && rsCur.result.report"><button type="button" class="btn-ghost" @click="download('admin', rsCur.result.report.id)">Download current report</button></div>
             </div>
           </template>
+        </template>
+        <!-- refund (owner) -->
+        <template v-if="modal.type==='refund' && txCur">
+          <p style="margin:0;font-size:16px;line-height:1.55;">Refund <b>₹{{ refundSum(txCur) }}</b> to <b>{{ txCur.name }}</b>? Razorpay sends the full amount back to the account it was paid from, usually in 5 to 7 working days. {{ txCur.type==='Session' ? 'The session is cancelled.' : 'The paper leaves the review queue.' }} You cannot undo this.</p>
+          <p v-if="refundErr" class="err" role="alert">{{ refundErr }}</p>
+          <div class="a-actions"><button type="button" class="btn-ghost" @click="closeModal">Keep the payment</button><button type="button" class="btn-warn" :disabled="refunding" @click="doRefund(txCur)" data-t="refund-go">{{ refunding ? 'Starting the refund…' : 'Refund ₹' + refundSum(txCur) }}</button></div>
         </template>
         <!-- email preview -->
         <template v-if="modal.type==='mail' && mailCur">
@@ -1535,8 +1598,8 @@ body.noscroll{overflow:hidden}
             <label class="fld">Experience<input type="text" v-model="mf.exp" placeholder="e.g. 6 yrs experience"></label>
             <label class="fld"><span>Email (used for login and notifications) <span class="req">*</span></span><input type="email" v-model="mf.email" data-t="mf-email"></label>
             <label class="fld"><span>Mobile <span class="req">*</span></span><input type="tel" v-model="mf.phone" inputmode="numeric" data-t="mf-phone"></label>
-            <label class="fld"><span>10-minute session fee (₹) <span class="req">*</span></span><input type="number" min="0" step="1" v-model.number="mf.fees.p10" data-t="mf-p10"><small v-if="demo">0 = free</small></label>
-            <label class="fld"><span>20-minute session fee (₹) <span class="req">*</span></span><input type="number" min="0" step="1" v-model.number="mf.fees.p20" data-t="mf-p20"></label>
+            <label class="fld"><span>10-minute session fee (₹) <span class="req">*</span></span><input type="number" :min="demoPay?0:1" step="1" v-model.number="mf.fees.p10" data-t="mf-p10"><small v-if="demoPay">0 = free</small></label>
+            <label class="fld"><span>20-minute session fee (₹) <span class="req">*</span></span><input type="number" :min="demoPay?0:1" step="1" v-model.number="mf.fees.p20" data-t="mf-p20"></label>
             <label class="fld">Languages<input type="text" v-model="mf.langs" placeholder="English · Hindi"></label>
           </div>
           <label class="fld">About (shown to students)<textarea v-model="mf.about" placeholder="What they help students with"></textarea></label>
@@ -1581,7 +1644,7 @@ body.noscroll{overflow:hidden}
   <a href="#top" :class="screen==='main'?'on':''">Student site</a>
   <a href="#/mentor" :class="screen==='mentor'?'on':''">Mentor</a>
   <a href="#/admin" :class="screen==='admin'?'on':''">Admin</a>
-  <label title="Make the next payment fail, to demo the failure flow"><input type="checkbox" v-model="failPay" style="accent-color:#0B6CAD"> Fail payment</label>
+  <label v-if="demoPay" title="Make the next payment fail, to demo the failure flow"><input type="checkbox" v-model="failPay" style="accent-color:#0B6CAD"> Fail payment</label>
 </nav>
 </div>
 </template>
@@ -1591,7 +1654,7 @@ body.noscroll{overflow:hidden}
 <script type="module">
 import { PATHS, HOURS, DEGREES, SEMS, LANGS, PTYPES, REPLY_HOURS, TERMS_VERSION, PRIVACY_VERSION } from '/config.mjs';
 import { slotLabel } from '/time.mjs';
-import { validateForm } from '/validate.mjs';
+import { validateForm, normPhone } from '/validate.mjs';
 
 const BRAND = 'Legiloom Academia';
 const TAGLINE = 'Every aspiration deserves a direction';
@@ -1611,11 +1674,18 @@ async function detect() {
     try {
       const r = await fetch('/api/health', { signal: ctl.signal, cache: 'no-store' });
       const j = await r.json();
-      if (r.ok && j.ok && j.db) return { ok: true, ai: !!j.ai, demo: j.demo === true, mail: j.mail === 'brevo' };
+      if (r.ok && j.ok && j.db) return { ok: true, ai: !!j.ai, demo: j.demo === true, mail: j.mail === 'brevo', pay: ['live', 'test', 'demo'].includes(j.payments) ? j.payments : '' };
     } catch (e) {} finally { clearTimeout(t); }
   }
-  return { ok: false, ai: false, demo: false, mail: false };
+  return { ok: false, ai: false, demo: false, mail: false, pay: '' };
 }
+// Razorpay's script, loaded only when someone pays. A failed load is forgotten, so the next try loads it again.
+let checkoutJs = null;
+const loadCheckout = () => checkoutJs || (checkoutJs = new Promise((done, fail) => {
+  const s = document.createElement('script'); s.src = 'https://checkout.razorpay.com/v1/checkout.js';
+  s.onload = done; s.onerror = () => { checkoutJs = null; s.remove(); fail(new Error('Checkout did not load')); };
+  document.head.appendChild(s);
+}));
 // Set by the app. Only calls marked { page: true } report here: screen loads and things a person pressed.
 let onProblem = () => {};
 // Set by the app: a 401 means the session behind the HttpOnly cookie is gone.
@@ -1648,7 +1718,8 @@ const ICONS = {
   corporate: I('<rect x="14" y="10" width="24" height="44" rx="2"></rect><path d="M38 24h12v30H38"></path><path d="M20 18h4M28 18h4M20 26h4M28 26h4M20 34h4M28 34h4M24 54v-8h4v8"></path>', '#6B8396'),
   other: I('<circle cx="32" cy="32" r="22"></circle><path d="M32 22v20M22 32h20"></path>', '#0B6CAD')
 };
-const PAY = { paid: ['Paid', 'tag t-ok'], failed: ['Failed', 'tag t-fail'], pending: ['Pending', 'tag t-wait'], manual: ['Verified manually', 'tag t-info'], refunded: ['Refunded', 'tag t-grey'], free: ['Free', 'tag t-purple'] };
+// By payment_status, plus how it was paid: manual (staff checked the money) or free (demo only).
+const PAY = { paid: ['Paid', 'tag t-ok'], manual: ['Verified manually', 'tag t-info'], free: ['Free', 'tag t-purple'], pending: ['Waiting for payment', 'tag t-wait'], failed: ['Payment failed', 'tag t-fail'], expired: ['Not paid in time', 'tag t-fail'], paid_needs_new_time: ['Paid, needs new time', 'tag t-wait'], refund_started: ['Refund started', 'tag t-info'], refunded: ['Refunded', 'tag t-grey'] };
 const STAT = { await: ['Awaiting mentor', 'tag t-wait'], confirmed: ['Confirmed', 'tag t-ok'], repick: ['Student re-picking slot', 'tag t-info'], none: ['Not booked', 'tag t-grey'], done: ['Completed', 'tag t-grey'], cancelled: ['Cancelled', 'tag t-grey'] };
 function blankForm() { return { adult: null, guardian: { name: '', email: '', agree: false }, name: '', phone: '', email: '', college: '', degree: '', sem: '', lang: 'English', doubt: '', challenge: '' }; }
 // About us. team: only real people, with the client's text: { name, role, bio, photo } (photos in /public/team/, photo '' shows an icon). Empty shows no cards.
@@ -1667,7 +1738,7 @@ function blankRs() { return { adult: null, guardian: { name: '', email: '', agre
 const app = Vue.createApp({
   data() {
     return {
-      brand: BRAND, tagline: TAGLINE, helpline: HELPLINE, support: SUPPORT_EMAIL, PROBLEMS, problem: null, offline: false, down: false, checking: false, retryFailed: false, demo: false, aiOn: false, mailOn: false, screen: 'main', toast: '', failPay: false, isMobile: false,
+      brand: BRAND, tagline: TAGLINE, helpline: HELPLINE, support: SUPPORT_EMAIL, PROBLEMS, problem: null, offline: false, down: false, checking: false, retryFailed: false, demo: false, payments: '', px: null, aiOn: false, mailOn: false, screen: 'main', toast: '', failPay: false, again: null, attaching: false, isMobile: false,
       paths: PATHS, mentors: [], fees: { check: 149, remove: 499 }, showPaths: false, cat: 'research',
       degrees: DEGREES, sems: SEMS, langs: LANGS, ptypes: PTYPES, replyHours: REPLY_HOURS, waGroup: '', waLabel: 'Join our WhatsApp help group',
       dur: 0, fe: {}, feOn: false, rsFe: {}, othFe: {}, intFe: {}, rv: { count: 0, avg: 0, reviews: [] }, rvShow: 6, about: ABOUT, legal: LEGAL,
@@ -1693,7 +1764,7 @@ const app = Vue.createApp({
       // admin
       atoken: false, aViaMentor: false, aMode: 'owner', aEmail: '', aPass: '', aErr: '', aHint: { show: false },
       tEmail: '', tSentMsg: '', tCode: '', tOtpSent: false, tDemoCode: '', tAccounts: [], feeEdit: {}, mailFilter: 'all', mailQ: '',
-      A: {}, aLoaded: false, aTab: 'bookings', aFilter: 'all', aSel: null, reassignTo: 'm2', txQ: '', proof: '', verified: false, resetArmed: false, vMentor: false, vStudent: false,
+      A: {}, aLoaded: false, aTab: 'bookings', aFilter: 'all', aSel: null, reassignTo: 'm2', txQ: '', txFilter: 'all', refundErr: '', refunding: false, proof: '', verified: false, resetArmed: false, vMentor: false, vStudent: false,
       rsFilter: 'open', modal: null, rf: { assign: '', plag: null, ai: null, summary: '', report: null, proof: '' },
       mf: {}, tf: {}, permEdit: [], payRef: {}, wkIdx: 1, setf: {}
     };
@@ -1701,13 +1772,16 @@ const app = Vue.createApp({
   computed: {
     legalDate() { const v = this.screen === 'terms' ? TERMS_VERSION : PRIVACY_VERSION; return new Date(v + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }); },
     me() { return this.A.me || { perms: [], owner: false, name: '' }; },
-    // Nothing can be booked or submitted until real payments exist; demo mode pretends to pay.
-    payOpen() { return this.demo; },
+    // Nothing can be booked or submitted until the server says payments are set up.
+    payOpen() { return !!this.payments; },
+    demoPay() { return this.payments === 'demo'; },   // no Razorpay keys on this demo copy: the payment is pretended
+    payHint() { return { demo: 'Demo payment: no money is taken', test: 'Test payment: no money is taken' }[this.payments] || 'You pay in Razorpay\'s window. Your card and UPI details never reach us.'; },
+    pxHead() { return { closed: 'You closed the payment window', noload: 'The payment window did not open', expired: 'The payment was not finished in time' }[this.px && this.px.why] || 'Payment didn\'t go through'; },
     durFee() { return this.sel && this.dur ? this.sel.fees['p' + this.dur] : null; },
     aTabs() {
       const me = this.me; const can = p => me.owner || (me.perms || []).includes(p); const t = [];
       if (can('bookings') && this.A.bookings) t.push(['bookings', 'Bookings']);
-      if ((can('transactions') || can('bookings')) && this.A.bookings) t.push(['tx', 'Transactions']);
+      if ((can('transactions') || can('bookings')) && this.A.bookings) t.push(['tx', me.owner ? 'Transactions' : 'Failed payments']);
       if (can('research')) t.push(['research', 'Research desk']);
       if (can('feedback')) t.push(['feedback', 'Feedback']);
       if (can('payouts')) t.push(['payouts', 'Payouts']);
@@ -1721,20 +1795,25 @@ const app = Vue.createApp({
     aBookings() { return this.A.bookings || []; },
     aFailed() { return this.aBookings.filter(b => this.isFail(b)); },
     aFiltered() {
-      const F = { all: () => true, paid: b => b.pay === 'paid' || b.pay === 'manual', fail: b => this.isFail(b), wait: b => b.status === 'await', verify: b => b.status === 'done' && !b.verified, free: b => b.pay === 'free' };
+      const F = { all: () => true, paid: b => b.payment_status.startsWith('paid') && b.pay !== 'free', fail: b => this.isFail(b), wait: b => b.status === 'await', verify: b => b.status === 'done' && !b.verified, free: b => b.pay === 'free' };
       return this.aBookings.filter(F[this.aFilter] || F.all);
     },
     aCur() { return this.aBookings.find(b => b.id === this.aSel) || null; },
+    // The server sends transactions only to the owner.
     aTx() {
-      const q = this.txQ.toLowerCase().replace(/\s/g, '');
-      return this.aBookings.filter(b => b.pay !== 'free').filter(b => !q || (b.utr + b.student + b.order + b.phone + b.id).toLowerCase().replace(/\s/g, '').includes(q));
+      const q = this.txQ.toLowerCase().replace(/\s/g, ''), f = this.txFilter;
+      return (this.A.transactions || []).filter(t => f === 'all' || (f === 'paid' ? t.status.startsWith('paid') : f === 'refund' ? t.status.startsWith('refund') : ['pending', 'failed', 'expired'].includes(t.status)))
+        .filter(t => { const b = this.recordOf(t); return !q || (t.id + t.name + t.paymentId + (b.phone || '') + (b.utr || '')).toLowerCase().replace(/\s/g, '').includes(q); });
     },
+    // Money that came in and needs a decision from the owner.
+    txQueue() { return (this.A.transactions || []).filter(t => t.status === 'paid_needs_new_time' || (t.refund && t.refund.problem) || (t.note && t.status !== 'refunded')); },
+    txCur() { return this.modal && this.modal.type === 'refund' ? (this.A.transactions || []).find(t => t.id === this.modal.id) : null; },
     rsList() {
       const L = this.A.research || []; const f = this.rsFilter;
-      return L.filter(r => f === 'all' ? true : f === 'open' ? (r.status !== 'done' && r.pay !== 'failed') : f === 'overdue' ? (r.status !== 'done' && r.pay !== 'failed' && r.hoursLeft < 0) : f === 'unpaid' ? r.pay === 'failed' : r.status === f && r.pay !== 'failed');
+      return L.filter(r => f === 'all' ? true : f === 'open' ? this.rsTodo(r) : f === 'overdue' ? (this.rsTodo(r) && r.hoursLeft < 0) : f === 'unpaid' ? this.isFail(r) : r.status === f && this.isPaid(r));
     },
-    rsOpenCount() { return (this.A.research || []).filter(r => r.status !== 'done' && r.pay !== 'failed').length; },
-    rsOverdue() { return (this.A.research || []).filter(r => r.status !== 'done' && r.pay !== 'failed' && r.hoursLeft < 0).length; },
+    rsOpenCount() { return (this.A.research || []).filter(this.rsTodo).length; },
+    rsOverdue() { return (this.A.research || []).filter(r => this.rsTodo(r) && r.hoursLeft < 0).length; },
     rsCur() { return this.modal && this.modal.type === 'research' ? (this.A.research || []).find(r => r.id === this.modal.id) : null; },
     fbSummary() {
       const by = {}; (this.A.feedback || []).forEach(f => { (by[f.mentor] = by[f.mentor] || []).push(f.rating); });
@@ -1747,7 +1826,7 @@ const app = Vue.createApp({
     },
     mailCur() { return this.modal && this.modal.type === 'mail' ? (this.A.mail || []).find(x => x.id === this.modal.id) : null; },
     bkMails() { const c = this.aCur; return c ? (this.A.mail || []).filter(x => x.bookingId === c.id).sort((x, y) => x.ts - y.ts) : []; },
-    modalTitle() { const m = this.modal; if (!m) return ''; return m.type === 'mail' ? 'Email' : m.type === 'research' ? 'Research submission' : m.type === 'mentor' ? (this.mf.id ? 'Edit mentor' : 'Register a mentor') : m.type === 'team' ? (this.tf.id ? 'Edit team member' : 'Add team member') : 'Extra access for ' + m.name; },
+    modalTitle() { const m = this.modal; if (!m) return ''; return m.type === 'mail' ? 'Email' : m.type === 'refund' ? 'Refund ' + m.id : m.type === 'research' ? 'Research submission' : m.type === 'mentor' ? (this.mf.id ? 'Edit mentor' : 'Register a mentor') : m.type === 'team' ? (this.tf.id ? 'Edit team member' : 'Add team member') : 'Extra access for ' + m.name; },
     sheetOpen() { return !this.problem && ((this.isMobile && this.screen === 'admin' && this.aTab === 'bookings' && !!this.aCur) || !!this.modal); }
   },
   watch: {
@@ -1776,7 +1855,7 @@ const app = Vue.createApp({
         if (!this.down) { this.down = true; this.$nextTick(() => this.$refs.downTitle.focus()); }
         return;
       }
-      this.down = false; this.demo = h.demo; this.aiOn = h.ai; this.mailOn = h.mail;
+      this.down = false; this.demo = h.demo; this.payments = h.pay; this.aiOn = h.ai; this.mailOn = h.mail;
       // Sessions live in HttpOnly cookies; the server says who is signed in. Older versions kept tokens in localStorage.
       ls.set('mb_atoken', ''); ls.set('mb_mtoken', ''); ls.set('mb_mname', '');
       try {
@@ -1792,6 +1871,7 @@ const app = Vue.createApp({
       this.onScreen();
       setInterval(this.refresh, 15000);
       setInterval(this.pollChat, 3000);
+      setInterval(this.payPoll, 4000);
       document.addEventListener('click', e => { if (this.menuOpen && !e.target.closest('header')) this.menuOpen = false; });
       document.addEventListener('keydown', e => {
         if (e.key !== 'Escape' || this.problem) return;
@@ -1810,7 +1890,8 @@ const app = Vue.createApp({
       if (!this.down && /^#[^/]/.test(location.hash)) this.go(location.hash.slice(1).split('?')[0]);
     },
     flash(m) { this.toast = m; clearTimeout(this._t); this._t = setTimeout(() => { this.toast = ''; }, 3200); },
-    feeText(n) { return n ? '₹' + n : this.demo ? 'Free' : 'Not set yet'; },
+    feeText(n) { return n ? '₹' + n : this.demoPay ? 'Free' : 'Not set yet'; },
+    bookable(m) { return this.payOpen && (this.demoPay || !!(m.fees.p10 || m.fees.p20)); },
     // Scrolls to the first field that has an error and puts the cursor in it.
     focusFirstError(root) { this.$nextTick(() => { const el = document.querySelector((root || '') + ' .fld.bad, ' + (root || '') + ' .dur.bad, ' + (root || '') + ' .chk.bad'); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); const i = el.querySelector('input,select,textarea,button'); if (i) i.focus({ preventScroll: true }); } }); },
     async loadReviews() { try { this.rv = await api('GET', '/api/reviews'); } catch (e) {} },
@@ -1820,9 +1901,23 @@ const app = Vue.createApp({
     slotText(k) { return slotLabel(k); },
     kb(n) { return n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; },
     slotTitle(s) { return { taken: 'Already booked', closed: "Outside the mentor's hours", soon: 'Less than 24 hours away', open: 'Available' }[s]; },
-    payTag(p) { return PAY[p] || [p, 'tag t-grey']; },
+    payTag(r) { return PAY[r.payment_status === 'paid' && PAY[r.pay] ? r.pay : r.payment_status] || [r.payment_status, 'tag t-grey']; },
+    isPaid(r) { return r.payment_status === 'paid'; },
+    canPay(r) { return this.payOpen && ['pending', 'failed', 'expired'].includes(r.payment_status); },
+    // What an unpaid or refunded student reads on the tracking page.
+    payNote(r, fee) {
+      const bk = r.id.startsWith('BK-'), retry = this.demoPay ? '' : ' You can try again here.' + (r.fileRemoved ? ' We ask for your file again after you pay.' : '');
+      return {
+        pending: 'We are waiting for your payment. If you already paid, do not pay again: this page updates when Razorpay confirms it.',
+        failed: bk ? 'Your payment did not go through, so this booking is not confirmed.' + (this.demoPay ? ' Book the slot again, or ask our team for help.' : retry) : 'Payment for this submission didn\'t go through.' + retry,
+        expired: bk ? 'The payment was not finished within 10 minutes, so this booking is not confirmed.' + retry : 'The payment was not finished, so your paper is not in the review queue yet.' + retry,
+        refund_started: 'Refund started. ₹' + fee + ' goes back to the account you paid from, usually in 5 to 7 working days.',
+        refunded: '₹' + fee + ' was refunded to the account you paid from.'
+      }[r.payment_status] || '';
+    },
+    rsTodo(r) { return this.isPaid(r) && r.status !== 'done'; },
     statTag(b) { if (b.status === 'done') return b.verified ? ['Completed · verified', 'tag t-ok'] : ['Completed · to verify', 'tag t-wait']; return STAT[b.status] || [b.status, 'tag t-grey']; },
-    rsTag(r) { if (r.pay === 'failed') return ['Payment failed', 'tag t-fail']; if (r.status === 'done') return ['Result ready', 'tag t-ok']; if (r.hoursLeft < 0) return ['Overdue', 'tag t-fail']; return r.status === 'review' ? ['In review', 'tag t-info'] : ['New', 'tag t-wait']; },
+    rsTag(r) { if (!this.isPaid(r)) return this.payTag(r); if (r.status === 'done') return ['Result ready', 'tag t-ok']; if (r.hoursLeft < 0) return ['Overdue', 'tag t-fail']; return r.status === 'review' ? ['In review', 'tag t-info'] : ['New', 'tag t-wait']; },
     isFail(b) { return b.pay === 'failed' || b.pay === 'pending'; },
     hasPerm(p) { return this.me.owner || (this.me.perms || []).includes(p); },
     pathName(id) { return (PATHS.find(p => p.id === id) || {}).name || id; },
@@ -1833,8 +1928,12 @@ const app = Vue.createApp({
         : 'Hi ' + b.student + ', this is ' + BRAND + ' support about your booking ' + b.id + ' with ' + b.mentor + ' (' + b.slotLabel + ').';
       return 'https://wa.me/91' + b.phone + '?text=' + encodeURIComponent(msg);
     },
+    unpaidTag(r) { return ['failed', 'expired'].includes(r.payment_status) ? ['Payment not completed', 'tag t-fail'] : null; },
+    // The server deleted the file with an unfinished payment, and the booking or paper is paid now.
+    needsFile(r) { return !!r && !!r.fileRemoved && r.payment_status.startsWith('paid') && !['done', 'cancelled'].includes(r.status); },
     studentStatus(r) {
-      if (r.pay === 'failed' || r.pay === 'pending') return ['Payment not completed', 'tag t-fail'];
+      if (this.unpaidTag(r)) return this.unpaidTag(r);
+      if (r.payment_status === 'pending' || r.payment_status === 'refund_started') return this.payTag(r);
       return { await: ['Waiting for mentor to confirm', 'tag t-wait'], confirmed: ['Confirmed', 'tag t-ok'], repick: ['Pick a new slot', 'tag t-info'], done: ['Completed', 'tag t-grey'], cancelled: ['Cancelled and refunded', 'tag t-grey'], none: ['Not booked', 'tag t-grey'] }[r.status] || [r.status, 'tag t-grey'];
     },
     route() {
@@ -1900,11 +1999,13 @@ const app = Vue.createApp({
       if (this.screen === 'main' && !this.mentors.length) this.refreshMentors();
       if (this.screen === 'mentor' && this.mtoken) this.loadMentor(true);
       if (this.screen === 'admin' && this.atoken && !this.modal) this.loadAdmin(true);
-      if (this.screen === 'main' && this.track.res && ['confirmed', 'await', 'repick'].includes(this.track.res.status)) this.lookup(true);
+      const open = r => ['pending', 'refund_started'].includes(r.payment_status);   // Razorpay may still change these
+      if (this.screen === 'main' && this.track.res && (open(this.track.res) || ['confirmed', 'await', 'repick'].includes(this.track.res.status))) this.lookup(true);
+      if (this.screen === 'main' && this.rst.res && open(this.rst.res)) this.rsLookup(true);
     },
     async loadChal(key) { try { this.chal[key] = await api('GET', '/api/challenge'); this.chalAns[key] = ''; } catch (e) {} },
     async pickFile(e, target) {
-      const file = e.target.files && e.target.files[0]; const set = v => { if (target === 'rs') this.rs.file = v; else if (target === 'paper') this.paper = v; else if (target === 'report') this.rf.report = v; };
+      const file = e.target.files && e.target.files[0]; const set = v => { if (target === 'rs') this.rs.file = v; else if (target === 'paper') this.paper = v; else if (target === 'report') this.rf.report = v; else if (target === 'again') this.again = v; };
       if (!file) { set(null); return; }
       const ext = (file.name.split('.').pop() || '').toLowerCase();
       if (!['pdf', 'doc', 'docx'].includes(ext)) { this.flash('Only PDF, DOC or DOCX files are accepted.'); e.target.value = ''; set(null); return; }
@@ -1958,21 +2059,25 @@ const app = Vue.createApp({
       this.rsErr = ''; this._rsOn = true; this.rsFe = validateForm('research', this.rs);
       if (Object.keys(this.rsFe).length) { this.rsErr = 'Please fix the highlighted fields.'; this.focusFirstError('#rs-form'); return; }
       if (!this.rs.file) { this.rsErr = 'Attach your paper (PDF, DOC or DOCX).'; return; }
-      this.rsStep = 'paying';
+      this.px = null; this.rsStep = 'paying';
       try {
         const body = { name: this.rs.name, phone: this.rs.phone, email: this.rs.email, college: this.rs.college, title: this.rs.title, ptype: this.rs.ptype, service: this.rs.service, notes: this.rs.notes, agree: this.rs.agree, adult: this.rs.adult, guardian: this.rs.adult === false ? this.rs.guardian : undefined, file: { name: this.rs.file.name, data: this.rs.file.data }, chalId: this.chal.rs && this.chal.rs.id, chalAns: this.chalAns.rs, website: this.hp, simulateFail: this.failPay };
         const [r] = await Promise.all([api('POST', '/api/research', body), new Promise(res => setTimeout(res, 1300))]);
-        this.rsLast = r.submission; this.rsToken = r.accessToken; this.rsStep = r.submission.pay === 'failed' ? 'failed' : 'done';
+        this.rsLast = r.submission; this.rsToken = r.accessToken; this._sent = { id: r.submission.id, file: body.file };
+        this._who = { id: r.submission.id, prefill: { name: body.name, email: body.email, contact: '+91' + normPhone(body.phone) } };
+        if (!r.order) this.rsStep = r.submission.pay === 'failed' ? 'failed' : 'done';
         const open = true; this._rsOn = false; this.rs = blankRs(); this.rs.open = open; this.rsFe = {};
+        if (r.order) this.payStart('research', r.submission.id, r.accessToken, r.order);
       } catch (e) { this.rsStep = 'form'; this.rsErr = e.message; if (e.fields) this.rsFe = e.fields; this.loadChal('rs'); }
     },
-    async rsLookup() {
-      this.rst.err = ''; this.rst.res = null;
-      try { const r = await api('POST', '/api/research/lookup', { id: this.rst.id, token: this.rst.token }, PAGE); this.rst.res = r.submission; this.go('rs-result'); }
-      catch (e) { this.rst.err = e.message; }
+    async rsLookup(quiet) {
+      if (!quiet) { this.rst.err = ''; this.rst.res = null; }
+      try { const r = await api('POST', '/api/research/lookup', { id: this.rst.id, token: this.rst.token }, { page: !quiet }); this.rst.res = r.submission; if (!quiet) this.go('rs-result'); }
+      catch (e) { if (!quiet || this.linkGone(e)) { this.rst.err = e.message; this.rst.res = null; } }
     },
     async rsRetry() {
-      try { const r = await api('POST', '/api/research/retry', { id: this.rst.id, token: this.rst.token, simulateFail: this.failPay }); this.rst.res = r.submission; this.rsLast = r.submission; this.rsStep = 'done'; this.flash('Payment received. Your paper is in the review queue.'); this.go('rs-result'); }
+      if (!this.demoPay) return this.payRetry('research', this.rst.id, this.rst.token);
+      try { const r = await api('POST', '/api/research/retry', { id: this.rst.id, token: this.rst.token, simulateFail: this.failPay }); this.rst.res = r.submission; this.rsLast = r.submission; this.rsStep = 'done'; this.flash('Payment received. Your paper is in the review queue.'); this.go('rs-result'); this.sendAgain('research', r.submission, this.rst.token); }
       catch (e) { this.flash(e.message); }
     },
     async rsReport() { try { const r = await api('POST', '/api/research/report', { id: this.rst.res.id, token: this.rst.token }, PAGE); this.saveFile(r.file); } catch (e) { this.flash(e.message); } },
@@ -1982,14 +2087,102 @@ const app = Vue.createApp({
     async pay() {
       this.bookErr = ''; this.feOn = true; this.fe = validateForm('booking', Object.assign({ duration: this.dur }, this.f));
       if (Object.keys(this.fe).length) { this.bookErr = 'Please fix the highlighted fields (' + Object.keys(this.fe).length + ').'; this.focusFirstError('#book'); return; }
-      this.step = 'paying';
+      this.px = null; this.step = 'paying';
       try {
         const body = Object.assign({ mentorId: this.sel.id, slot: this.slot, agree: this.agree, simulateFail: this.failPay, duration: this.dur }, this.f);
         if (this.paper) body.paper = { name: this.paper.name, data: this.paper.data };
         const [r] = await Promise.all([api('POST', '/api/bookings', body), new Promise(res => setTimeout(res, 1300))]);
-        this.last = r.booking; this.lastToken = r.accessToken; this.step = r.booking.pay === 'failed' ? 'failed' : 'done';
-        if (this.step === 'done') { this.feOn = false; this.f = blankForm(); this.fe = {}; this.dur = 0; this.paper = null; this.loadSlots(); }
+        this.last = r.booking; this.lastToken = r.accessToken; this._sent = { id: r.booking.id, file: body.paper };
+        if (r.order) { this._who = { id: r.booking.id, prefill: { name: body.name, email: body.email, contact: '+91' + normPhone(body.phone) } }; this.payStart('booking', r.booking.id, r.accessToken, r.order); }
+        else if (r.booking.pay === 'failed') this.step = 'failed';
+        else this.bookDone();
       } catch (e) { this.step = 'form'; this.bookErr = e.message; if (e.fields) this.fe = e.fields; if (e.status === 409) { this.slot = null; this.loadSlots(); } }
+    },
+    bookDone() { this.step = 'done'; this.feOn = false; this.f = blankForm(); this.fe = {}; this.dur = 0; this.paper = null; this.loadSlots(); },
+    // ----- Razorpay -----
+    // px is the payment being made now. This page only opens Checkout, passes on what it returned and asks the server for the result: the server alone decides what is paid.
+    // px.why: open (the window is up), waiting (Razorpay took the payment, the server has not confirmed it), or why there is no payment: failed, closed, noload, expired.
+    async payStart(kind, id, token, order) {
+      this._pn = (this._pn || 0) + 1;
+      this.px = { kind, id, token, why: 'open', msg: '', until: Date.now() + 1200000 };
+      this.payShow(id, 'open');
+      try { await loadCheckout(); } catch (e) { this.payShow(id, 'noload'); this.payErr(id, 'The payment window did not open. Check your connection and try again.'); return; }
+      const rz = new window.Razorpay({ key: order.keyId, order_id: order.id, amount: order.amount, currency: 'INR', name: BRAND, description: (kind === 'booking' ? 'Mentor session ' : 'Paper check ') + id,
+        prefill: this._who && this._who.id === id ? this._who.prefill : {}, theme: { color: '#0B6CAD' },
+        timeout: 600, retry: { enabled: false },   // the server holds the time for 10 minutes; a new try starts from this page, which holds it again
+        handler: r => this.payConfirm(kind, id, token, r),
+        modal: { ondismiss: () => { if (this.px && this.px.why === 'open') this.payShow(id, 'closed'); } } });   // also runs after a failure
+      rz.on('payment.failed', () => this.payShow(id, 'failed'));
+      rz.open();
+    },
+    payShow(id, why) {
+      const p = this.px; if (!p || p.id !== id) return;
+      p.why = why; p.msg = '';
+      const step = { open: 'paying', waiting: 'waiting' }[why] || 'failed';
+      // step is 'form' when the student moved on to another mentor or paper
+      if (p.kind === 'booking') { if (this.step !== 'form' && this.last && this.last.id === id) this.step = step; }
+      else if (this.rsStep !== 'form' && this.rsLast && this.rsLast.id === id) this.rsStep = step;
+    },
+    // For a student who pays from the tracking page, where the payment screens are not shown.
+    payErr(id, text) {
+      if (this.track.res && this.track.res.id === id) this.track.err = text;
+      else if (this.rst.res && this.rst.res.id === id) this.flash(text);
+    },
+    async payConfirm(kind, id, token, x) {
+      this.payShow(id, 'waiting');
+      try {
+        const r = await api('POST', kind === 'booking' ? '/api/bookings/' + id + '/confirm' : '/api/research/confirm', { id, token, razorpay_order_id: x.razorpay_order_id, razorpay_payment_id: x.razorpay_payment_id, razorpay_signature: x.razorpay_signature });
+        this.payRecord(r.booking || r.submission);
+      } catch (e) { if (e.status < 500) { if (this.px && this.px.id === id) this.px.msg = e.message; this.payErr(id, e.message); } }   // anything else: the server still hears it from Razorpay
+    },
+    // Shows what the server says about the payment being made now.
+    payRecord(rec) {
+      const p = this.px; if (!p || rec.id !== p.id) return;
+      const bk = p.kind === 'booking', s = rec.payment_status;
+      if (bk && this.track.res && this.track.res.id === rec.id) this.track.res = rec;
+      if (!bk && this.rst.res && this.rst.res.id === rec.id) this.rst.res = rec;
+      if (s === 'pending') return;
+      if (s === 'failed' || s === 'expired') { if (p.why !== 'waiting') this.payShow(rec.id, s); return; }
+      this.px = null;
+      if (!bk) { if (this.rsStep !== 'form' && this.rsLast && this.rsLast.id === rec.id) { this.rsLast = rec; this.rsStep = 'done'; } }
+      else {
+        const here = this.step !== 'form' && this.last && this.last.id === rec.id;
+        if (here) this.last = rec;
+        if (s === 'paid_needs_new_time') { if (here) this.backToList(); this.track.id = rec.id; this.track.token = p.token; this.track.err = ''; this.track.res = rec; this.go('track'); }
+        else if (here) this.bookDone();
+      }
+      this.flash('Payment received.');
+      this.sendAgain(p.kind, rec, p.token);
+    },
+    // A payment failed first, so the server deleted the file, but this page still has it.
+    sendAgain(kind, rec, token) { if (this.needsFile(rec) && this._sent && this._sent.id === rec.id && this._sent.file) this.attachFile(kind, rec.id, token, this._sent.file); },
+    async attachFile(kind, id, token, file) {
+      if (this.attaching) return; this.attaching = true; const bk = kind === 'booking';
+      try {
+        const r = await api('POST', bk ? '/api/bookings/' + id + '/file' : '/api/research/file', { id, token, file: { name: file.name, data: file.data } }), rec = r.booking || r.submission;
+        for (const [at, k] of bk ? [[this.track, 'res'], [this, 'last']] : [[this.rst, 'res'], [this, 'rsLast']]) if (at[k] && at[k].id === id) at[k] = rec;
+        this.again = null; this.flash('We have your file.');
+      } catch (e) { this.flash(e.message); } finally { this.attaching = false; }
+    },
+    // Catches a payment whose window never reported back. Stops after 20 minutes; the email still comes.
+    async payPoll() {
+      const p = this.px, n = this._pn; if (!p || this._payPolling || document.hidden || Date.now() > p.until) return;
+      this._payPolling = true;
+      try { const r = await api('POST', p.kind === 'booking' ? '/api/bookings/lookup' : '/api/research/lookup', { id: p.id, token: p.token }); if (n === this._pn) this.payRecord(r.booking || r.submission); }
+      catch (e) {} finally { this._payPolling = false; }
+    },
+    async payRetry(kind, id, token) {
+      if (this._retrying) return; this._retrying = true;
+      const bk = kind === 'booking';
+      try {
+        const r = await api('POST', bk ? '/api/bookings/' + id + '/retry' : '/api/research/retry', { id, token });
+        if (r.order) this.payStart(kind, id, token, r.order);
+        else { this.px = { kind, id, token, why: 'waiting', msg: '', until: Date.now() + 1200000 }; this.payRecord(r.booking || r.submission); }   // the first try went through after all
+      } catch (e) {
+        if (bk && e.status === 409 && this.step === 'failed' && this.last.id === id) { this.px = null; this.step = 'form'; this.bookErr = e.message; this.slot = null; this.loadSlots(); }
+        else if (bk && this.track.res && this.track.res.id === id) this.track.err = e.message;
+        else this.flash(e.message);
+      } finally { this._retrying = false; }
     },
     async lookup(quiet) {
       if (!quiet) { this.track.err = ''; }
@@ -2030,7 +2223,7 @@ const app = Vue.createApp({
     },
     scrollChat() { this.$nextTick(() => { const el = this.$refs.studentLog; if (el) el.scrollTop = el.scrollHeight; }); },
     async pickAlt(key) {
-      try { const r = await api('POST', '/api/bookings/' + this.track.res.id + '/pick', { token: this.track.token, slot: key }, PAGE); this.track.res = r.booking; this.flash('Confirmed for ' + r.booking.slotLabel); }
+      try { const r = await api('POST', '/api/bookings/' + this.track.res.id + '/pick', { token: this.track.token, slot: key }, PAGE); this.track.res = r.booking; this.flash(r.booking.status === 'await' ? 'Time picked. ' + r.booking.mentor + ' will confirm it within ' + REPLY_HOURS + ' hours.' : 'Confirmed for ' + r.booking.slotLabel); }
       catch (e) { this.track.err = e.message; }
     },
     async sendChat() {
@@ -2159,6 +2352,28 @@ const app = Vue.createApp({
     },
     exportCsv(d) { this.csv([['Path', 'Name', 'Mobile', 'Email', 'Would pay', 'Note']].concat(d.contacts.map(c => [d.name, c.name, c.phone, c.email, c.price, c.note])), d.id + '-requests.csv'); this.flash(d.contacts.length + ' contacts exported'); },
     exportOther() { this.csv([['Name', 'Mobile', 'Email', 'Ready to pay', 'Request', 'Date']].concat(this.A.other.map(o => [o.name, o.phone, o.email, o.price, o.note, o.at])), 'something-else-requests.csv'); this.flash(this.A.other.length + ' requests exported'); },
+    exportTx() {
+      this.csv([['ID', 'Type', 'Student', 'Amount (₹)', 'Received (₹)', 'Status', 'Razorpay payment ID', 'Created', 'Received on', 'Refund started by', 'Refund started on', 'Refund done on', 'Note']]
+        .concat(this.A.transactions.map(t => { const f = t.refund || {}; return [t.id, t.type, t.name, t.amount, t.received, this.txTag(t)[0], t.paymentId, t.created, t.receivedAt, f.by, f.started, f.done, f.problem || t.note]; })), 'transactions.csv');
+      this.flash(this.A.transactions.length + ' transactions exported');
+    },
+    txTag(t) { return this.payTag({ payment_status: t.status, pay: t.manual ? 'manual' : '' }); },
+    txWhy(t) {
+      if (t.refund && t.refund.problem) return t.refund.problem;
+      if (t.note) return t.note;
+      const alts = this.recordOf(t).alts || [];
+      return alts.length ? 'Paid after the time was gone. We offered ' + alts.length + ' new times by email and the student has not picked one.' : 'Paid after the time was gone, and the mentor has no free time to offer. Call the student.';
+    },
+    recordOf(t) { return ((t.type === 'Session' ? this.A.bookings : this.A.research) || []).find(x => x.id === t.id) || {}; },
+    refundable(id) { return (this.A.transactions || []).find(t => t.id === id && t.canRefund); },   // undefined for everyone but the owner
+    refundSum(t) { return t.received || t.amount; },   // entries from before this field have no received amount
+    openRefund(t) { this.refundErr = ''; this.modal = { type: 'refund', id: t.id }; },
+    async doRefund(t) {
+      if (this.refunding) return; this.refunding = true; this.refundErr = '';
+      try { const r = await api('POST', '/api/admin/' + (t.type === 'Session' ? 'bookings' : 'research') + '/' + t.id + '/action', { action: 'refund' }, PAGE); this.modal = null; this.flash(t.id + ' ' + r.msg); }
+      catch (e) { this.refundErr = e.message; }
+      await this.loadAdmin(true); this.refunding = false;
+    },
     closeModal() { this.modal = null; },
     openRs(r) { this.modal = { type: 'research', id: r.id }; this.rf = { assign: r.assignee ? r.assignee.kind + ':' + r.assignee.id : '', plag: r.result ? r.result.plag : null, ai: r.result ? r.result.ai : null, summary: r.result ? r.result.summary : '', report: null, proof: '' }; },
     async rsAct(action, extra) {

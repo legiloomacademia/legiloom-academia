@@ -4,9 +4,9 @@
 
 A working demo of the student–mentor booking platform. Everything runs on free plans.
 
-- **Student site**: career paths (Research & Publication first, Judiciary, Litigation, CS, CLAT, Moot Court, ADR, Internships, "Something else"), a detailed AI guide (Gemini), mentor booking with 10-minute and 20-minute sessions priced per mentor (no platform fee) and full form validation, research sessions with paper upload, a **plagiarism & AI-content check** (upload, consent, simulated Razorpay payment, 48-hour result, tracking and report download), private **live chat** (new messages appear within ~3 seconds, phone/email masking) and a **Zoom link** the mentor adds to each booking, so phone numbers are never shared, session feedback, a WhatsApp help group link, an About section, Terms and Privacy pages, and real student reviews.
+- **Student site**: career paths (Research & Publication first, Judiciary, Litigation, CS, CLAT, Moot Court, ADR, Internships, "Something else"), a detailed AI guide (Gemini), mentor booking with 10-minute and 20-minute sessions priced per mentor (no platform fee) and full form validation, research sessions with paper upload, a **plagiarism & AI-content check** (upload, consent, Razorpay payment, 48-hour result, tracking and report download), private **live chat** (new messages appear within ~3 seconds, phone/email masking) and a **Zoom link** the mentor adds to each booking, so phone numbers are never shared, session feedback, a WhatsApp help group link, an About section, Terms and Privacy pages, and real student reviews.
 - **Mentor portal** (`/#/mentor`): login with a one-time code sent by email, accept or offer other slots, decline warnings (1, 2, final, then auto-pause), live chat with unread badges, a Zoom link box with privacy tips, paper download and review, "mark session held", weekly availability, and a Team console when the admin grants extra access.
-- **Admin console** (`/#/admin`): owner login (email + password, works on several devices at once) and team login (one-time code by email). Role-based tabs: Bookings (with session verification for payouts), Transactions, Research desk, Feedback, Payouts (weekly, the fees of verified sessions), Requests, Alerts, Emails (every email sent or scheduled), and owner-only Mentors (register, fees, pause, restore, extra access), Team & access (grant/revoke per section) and Settings (fees per mentor, research fees, WhatsApp help group, decline rules).
+- **Admin console** (`/#/admin`): owner login (email + password, works on several devices at once) and team login (one-time code by email). Role-based tabs: Bookings (with session verification for payouts), Transactions (the owner sees every payment and starts refunds; other staff with access see only the failed payments to call about), Research desk, Feedback, Payouts (weekly, the fees of verified sessions), Requests, Alerts, Emails (every email sent or scheduled), and owner-only Mentors (register, fees, pause, restore, extra access), Team & access (grant/revoke per section) and Settings (fees per mentor, research fees, WhatsApp help group, decline rules).
 - **Emails**: students get "payment received" (mentor replies within 12 hours), the meeting link when the mentor adds it, and a reminder 2 hours before. Mentors get "new request", up to 2 reply reminders while a request waits, "booking confirmed" and "session today". Reminders that are no longer needed are cancelled, and reminders stop first when the daily email limit is close (see "Email limits" below).
 
 All data lives in one Cloudflare D1 database, so every phone and laptop sees the same bookings.
@@ -15,7 +15,7 @@ All data lives in one Cloudflare D1 database, so every phone and laptop sees the
 
 | Feature | In this demo | At launch |
 |---|---|---|
-| Session payment (mentor fee) | Simulated (tick "Fail payment" in the bottom bar to show a failure). The sample research mentors have a fee of 0 | Every session and paper is paid: Razorpay checkout + webhook. Until that is built, production shows "Opening soon" and takes no bookings or papers |
+| Session and paper payment | Pretended while no Razorpay key is set (tick "Fail payment" in the bottom bar to show a failure). With test keys, real Razorpay test mode: see "Payments (Razorpay)" below. The sample research mentors have a fee of 0, so with test keys they cannot be booked until the owner sets a fee | Every session and paper is paid through Razorpay. Without live keys production shows "Opening soon" and takes no bookings or papers |
 | Mentor and team login code | Shown on screen and recorded in the admin's Emails tab | Sent by email only |
 | Email notifications | Recorded in the admin's Emails tab, not delivered | Delivered through Brevo (see "Real email" below) |
 | About us team cards | None | Real names, roles, descriptions and photos from the client |
@@ -38,6 +38,70 @@ The owner sets this up once, before the first staging deploy. Never share or com
 - The production branch of `legiloom-staging` is `main`.
 
 After a deploy, open `/api/health` on the staging address. Expected: `ok`, `db` and `demo` are all `true`. `db: false` means the database did not answer, or the `DB` binding was not used (the production branch is not `main`); the Cloudflare log says which.
+
+## Payments (Razorpay)
+
+One Razorpay account, the owner's. Students pay the full price there. The owner pays mentors by hand, outside the site. The server works out every price, and card and UPI details go only to Razorpay.
+
+Three variables turn payments on. The owner types them into the Cloudflare dashboard; never put them in code, chat or a ticket.
+
+| Variable | Value |
+|---|---|
+| `RAZORPAY_KEY_ID` | `rzp_test_…` or `rzp_live_…`. Not secret, but handle it like the other two |
+| `RAZORPAY_KEY_SECRET` | A secret. Shown once, with the key ID |
+| `RAZORPAY_WEBHOOK_SECRET` | A secret you make up for the webhook. Not the key secret |
+
+| Site | Keys | `/api/health` `payments` | What visitors get |
+|---|---|---|---|
+| Production (`https://` `SITE_URL`, not staging or local) | All three, live key | `live` | Real payments |
+| Staging or localhost | All three, test key | `test` | Razorpay test mode, no money |
+| Staging or localhost, demo mode on | None | `demo` | The pretended payment |
+| Any other mix (a key missing, a test key on production, a live key on staging) | | `not configured` | "Opening soon"; the server refuses bookings and papers |
+
+How a payment goes:
+
+1. `POST /api/bookings` or `/api/research` saves the record as `pending`, holds the time for 10 minutes (sessions only) and creates a Razorpay order. The reply's `order` has the order ID, the public key ID and the amount, nothing else.
+2. Razorpay Checkout opens in the page.
+3. The page sends Razorpay's payment ID, order ID and signature to `/api/bookings/<id>/confirm` or `/api/research/confirm`. The server checks the signature against the order it saved, asks Razorpay for the payment, and compares the amount and currency. Only then is the record `paid`, and only then does the student get the email with their link.
+4. Razorpay also calls `/api/payments/webhook` (`payment.captured`, `payment.failed`, `refund.processed`, `refund.failed`). This confirms a payment whose page was closed. A repeated event changes nothing.
+5. When the 10 minutes end, the server asks Razorpay once more, then marks the record `expired`, frees the time and deletes the attached file. A failed payment deletes the file at once. This check runs when someone uses the site, and every 5 minutes with the cron Worker.
+
+No email goes out when a payment fails or runs out: nobody has proved that the address is theirs, and abandoned bookings would use up the day's emails. The tracking page says "Payment not completed" and lets the student try again.
+
+A student who pays after their file was deleted is asked for it again in the payment email and on the tracking page (`POST /api/bookings/<id>/file` or `/api/research/file`, paid records only). A page that is still open sends it by itself. A paper's 48 hours start when its file is back.
+
+The files of all unpaid records together may take 50 MB (`UNPAID_MAX` in `functions/lib/files.mjs`). Above that, a new request with a file is refused with "try again in about 15 minutes"; paid records and bookings without a file go on. The `unpaidfile` rows count it.
+
+A payment that arrives after the time was freed is confirmed if the time is still free. Otherwise the record becomes `paid_needs_new_time`: the student gets new times by email, and the owner sees it at the top of Transactions with a refund button.
+
+Refunds: only the owner, always the full amount, from Transactions, a booking or a paper. The record is `refund_started` until Razorpay confirms it, then `refunded`. Refunds made in the Razorpay dashboard are picked up too: a full one marks the record, a part only adds a note.
+
+### Payment fields
+
+On every `booking` and `research` document. Mentor payouts (Task 30) build on these. Read the status with `paymentStatus(d)` from `functions/lib/payments.mjs`, which also understands records from before these fields existed.
+
+| Field | Meaning |
+|---|---|
+| `payment_status` | `pending`, `paid`, `failed`, `expired`, `paid_needs_new_time`, `refund_started` or `refunded`. Change a saved record only with `store.swap` or `store.saveBooked(b, prev)`, never with `store.put`: both refuse when a payment or refund changed it first |
+| `payment_received_at` | When the payment was confirmed, in milliseconds. Kept after a refund |
+| `amount_received_paise` | What was received, in paise (₹349 is `34900`). Kept after a refund, so always read it together with `payment_status` |
+| `payment_problem` | A note for the owner, for example a wrong amount. Empty when there is none |
+| `order`, `pid` | Razorpay's order ID and payment ID. They leave the server only for the owner (the student's browser gets the order ID to pay) |
+| `fileRemoved` | The name of a file that was deleted because the payment was not completed. Empty once it is attached again |
+| `refund` | `{ id, started_by, started_at, done_at, problem, key }`, only after a refund was started |
+| `pay` | The older field, kept for old records and for how a paid record was paid: `paid`, `manual` (marked by staff) or `free` (demo only) |
+
+### Test payments on staging
+
+1. Razorpay dashboard, switch to **Test mode**. Account & Settings, API keys: make a test key. Payment Capture: set it to automatic.
+2. Webhooks, add one: `https://legiloom-staging.pages.dev/api/payments/webhook` (use the real staging address), a secret you make up, and the events `payment.captured`, `payment.failed`, `refund.processed` and `refund.failed`.
+3. Put the three variables on `legiloom-staging`, Production environment, then redeploy. `/api/health` must show `"payments": "test"`.
+4. Give at least one mentor fees of ₹1 or more, book a session and pay with one of [Razorpay's test cards](https://razorpay.com/docs/payments/payments/test-card-details/).
+5. Try these too: a failed payment, closing the page right after paying, and a refund from Transactions.
+
+Staging in demo mode records emails in the Emails tab and does not deliver them.
+
+Automated tests never call Razorpay: a stand-in replaces `functions/lib/razorpay.mjs`, and signatures are made with made-up secrets.
 
 ## Real email (Brevo)
 
@@ -73,6 +137,7 @@ These keep anonymous visitors from using up the daily email limit. Days end at m
 | Login-code requests from one network | 20 in 15 minutes (`OTP_IP_LIMIT`), 30 a day |
 | Free bookings from one network (demo mode only) | 10 a day |
 | Research requests from one network | 10 a day |
+| "Replace student link" emails for records nobody has paid for | 20 a day. Staff still see the link and can send it themselves |
 
 Over an account limit no new code is sent, but the reply is the same as always, so it does not show which accounts exist. If a mentor or team member says no code arrives, the Emails tab shows how many were sent to them that day. The login-code limits apply only when real email is on, except the 20 in 15 minutes; demo mode allows 5 codes per account in 15 minutes.
 
@@ -80,9 +145,9 @@ A reminder that meets its limit is not dropped. The Emails tab shows it as **On 
 
 ## Reminders on time (the cron Worker)
 
-Cloudflare Pages cannot run anything on a schedule. Without the Worker in `workers/cron`, reminders go out only when someone uses the site. The Worker calls `/api/cron/mail` on the site every 5 minutes, and the site sends what is due: the student reminder 1 hour before the session, and the mentor's "session today" email at 8 AM or 1 hour before, whichever is earlier. The Worker has no database access and no email key. No workflow deploys it; the owner does, by hand.
+Cloudflare Pages cannot run anything on a schedule. Without the Worker in `workers/cron`, reminders go out only when someone uses the site. The Worker calls `/api/cron/mail` on the site every 5 minutes, and the site sends what is due: the student reminder 1 hour before the session, and the mentor's "session today" email at 8 AM or 1 hour before, whichever is earlier. With Razorpay on, each call also ends unpaid holds, deletes their files and looks for payments whose webhook never came. The Worker has no database access and no email key. No workflow deploys it; the owner does, by hand.
 
-It is for the site that sends real email. On a site in demo mode, such as staging, or without the Brevo settings, each call answers `"ran":false` and does nothing.
+It is for the site that sends real email. On a site in demo mode, such as staging, or without the Brevo settings, each call answers `"ran":false` and sends nothing.
 
 | Where | Name | Type | Value |
 |---|---|---|---|
@@ -178,6 +243,8 @@ Playwright starts a local server by itself (`wrangler pages dev` with a local da
 | `17-health` | `/api/health` asks the database and answers before anything else uses it; a failed, slow or missing database gives 503, and the cause goes to the server log only |
 | `18-error-pages` | The not-found, "Something went wrong" and offline pages: which failed requests open one and which stay inline, "Try again" and "Go to the home page", and typed fields surviving, desktop and phone |
 | `31-cron` | The scheduled reminder run: who may start it, due and not due, the mentor's 8 AM email, no duplicates, the daily limit, and no sending in demo mode; the cron Worker and its settings |
+| `37-payments` | Razorpay on the server, against real SQL: which keys open payments, signatures, amounts, the webhook, expiry, late payments, files of unpaid records and their 50 MB limit, no email before payment, refunds and who may start them, and that no secret or payment reference leaks |
+| `38-checkout` | Razorpay on the page, with a stand-in for Checkout: paying, failed, closed and waiting screens, tracking, Transactions, the refund dialog and the CSV, desktop and phone |
 | `36-production-safety` | Demo settings on a production address close the site and touch no data; unsent email is never called sent; production takes no booking or paper, says "Opening soon" and never "free"; no placeholder people; the request counter starts at 0 |
 
 Useful options: `npm run test:desktop`, `npm run test:phone`, `npx playwright test tests/04-live-chat.spec.mjs`, `npx playwright test --ui`. A failed check is listed by name in the report, with a screenshot and a trace.
@@ -188,6 +255,7 @@ If your `.dev.vars` sets a different admin login, run with `ADMIN_EMAIL=... ADMI
 
 - `public/index.html`: the whole app (Vue 3, no build step)
 - `functions/lib/core.mjs`: builds the shared context and hands each request to a route file (the page imports its constants and form checks)
+- `functions/lib/payments.mjs`: payment states, signature checks, the webhook, expiry and refunds. `functions/lib/razorpay.mjs` is the only file that calls Razorpay
 - `functions/lib/routes/`: one file per area: `public`, `student`, `research`, `login`, `mentor`, `admin`. Each exports `handle(ctx, req)` and returns `null` for paths that are not its own
 - `functions/api/[[path]].js`: the Cloudflare Pages Function that serves `/api/*`, backed by D1
 - `workers/cron/`: the scheduled Worker that starts the due reminders, deployed by hand

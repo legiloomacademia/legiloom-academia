@@ -28,6 +28,8 @@ export function d1Store(db) {
       const r = await db.prepare("INSERT INTO docs (tbl, id, data) VALUES (?, ?, '{\"n\":1}') ON CONFLICT(tbl, id) DO UPDATE SET data = json_set(data, '$.n', json_extract(data, '$.n') + 1) WHERE json_extract(data, '$.n') < ?").bind(tbl, id, max).run();
       return !!(r.meta && r.meta.changes);
     },
+    // Replaces a document only while it still equals prev, as get() returned it. False: someone changed it first and nothing was written.
+    async swap(tbl, id, prev, next) { const r = await db.prepare('UPDATE docs SET data = ? WHERE tbl = ? AND id = ? AND data = ?').bind(JSON.stringify(next), tbl, id, JSON.stringify(prev)).run(); return !!(r.meta && r.meta.changes); },
     async del(tbl, id) { await db.prepare('DELETE FROM docs WHERE tbl = ? AND id = ?').bind(tbl, id).run(); },
     async clear() { await db.prepare('DELETE FROM docs').run(); },
     // Replaces documents and slot rows in one D1 batch. A batch runs as a single transaction: other requests never see it half done.
@@ -51,21 +53,23 @@ export function d1Store(db) {
       return !!(r.meta && r.meta.changes === 1);
     },
     // Turns this booking's hold into 'booked', writes the booking and frees its other rows (offered times, a former mentor's time), in one transaction.
-    // False: the hold was lost and nothing was written.
-    async saveBooked(b) {
-      const won = "EXISTS (SELECT 1 FROM slots WHERE mentor_id = ? AND slot = ? AND booking_id = ? AND state = 'booked')";
-      const [, ins] = await db.batch([
+    // prev: the booking as get() returned it, for one that was saved before; a payment or refund that changed it meanwhile wins.
+    // False: the hold was lost or the booking changed, and nothing was written.
+    async saveBooked(b, prev) {
+      const won = "EXISTS (SELECT 1 FROM slots WHERE mentor_id = ? AND slot = ? AND booking_id = ? AND state = 'booked')" + (prev ? " AND EXISTS (SELECT 1 FROM docs WHERE tbl = 'booking' AND id = ? AND data = ?)" : '');
+      const same = prev ? [b.id, JSON.stringify(prev)] : [];
+      const [, , ins] = await db.batch([
         db.prepare("UPDATE slots SET state = 'booked', expires_at = NULL WHERE mentor_id = ? AND slot = ? AND booking_id = ?").bind(b.mentorId, b.slot, b.id),
+        db.prepare('DELETE FROM slots WHERE booking_id = ? AND NOT (mentor_id = ? AND slot = ?) AND ' + won).bind(b.id, b.mentorId, b.slot, b.mentorId, b.slot, b.id, ...same),
         db.prepare("INSERT INTO docs (tbl, id, data) SELECT 'booking', ?, ? WHERE " + won + " ON CONFLICT(tbl, id) DO UPDATE SET data = excluded.data")
-          .bind(b.id, JSON.stringify(b), b.mentorId, b.slot, b.id),
-        db.prepare('DELETE FROM slots WHERE booking_id = ? AND NOT (mentor_id = ? AND slot = ?) AND ' + won).bind(b.id, b.mentorId, b.slot, b.mentorId, b.slot, b.id),
+          .bind(b.id, JSON.stringify(b), b.mentorId, b.slot, b.id, ...same),
       ]);
       return !!(ins.meta && ins.meta.changes === 1);
     },
-    // Frees this booking's rows, except the times in keep (one time or a list).
-    async slotRelease(bookingId, keep = []) {
+    // Frees this booking's rows, except the times in keep (one time or a list). state: only rows in this state.
+    async slotRelease(bookingId, keep = [], state = '') {
       const k = [].concat(keep);
-      await db.prepare('DELETE FROM slots WHERE booking_id = ?' + (k.length ? ' AND slot NOT IN (' + k.map(() => '?').join(', ') + ')' : '')).bind(bookingId, ...k).run();
+      await db.prepare('DELETE FROM slots WHERE booking_id = ?' + (k.length ? ' AND slot NOT IN (' + k.map(() => '?').join(', ') + ')' : '') + (state ? ' AND state = ?' : '')).bind(bookingId, ...k, ...(state ? [state] : [])).run();
     },
     async slotsTaken(mentorId, now, exceptBookingId = '') {
       const r = await db.prepare("SELECT slot FROM slots WHERE mentor_id = ? AND booking_id <> ? AND (state <> 'held' OR expires_at > ?)").bind(mentorId, exceptBookingId, now).all();

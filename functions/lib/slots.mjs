@@ -16,7 +16,7 @@ export function createSlots({ store, now, bookings }) {
   }
   const claim = async (mentorId, slot, bookingId, state, expiresAt) => !(await takenSet(mentorId, bookingId)).has(slot) && store.slotClaim({ mentorId, slot, bookingId, state, expiresAt, now: now() });
   const claimSlot = (mentorId, slot, bookingId, state = 'booked') => claim(mentorId, slot, bookingId, state, null);
-  const holdSlot = (mentorId, slot, bookingId) => claim(mentorId, slot, bookingId, 'held', now() + HOLD_MS);
+  const holdSlot = (mentorId, slot, bookingId, ms = HOLD_MS) => claim(mentorId, slot, bookingId, 'held', now() + ms);
   // Claims the times in order as 'offered' to this booking until max are won; returns the ones won.
   async function offerSlots(mentorId, keys, bookingId, max) { const won = []; for (const k of keys) if (won.length < max && await claimSlot(mentorId, k, bookingId, 'offered')) won.push(k); return won; }
   // The slots table, plus what the booking documents say: a booking saved before the table existed has no row.

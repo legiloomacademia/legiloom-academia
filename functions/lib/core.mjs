@@ -9,6 +9,8 @@ import { createAuth, sessionCookie, sameSecret } from './auth.mjs';
 import { createMail } from './mail.mjs';
 import { createSlots } from './slots.mjs';
 import { createBookings, mentorFees } from './bookings.mjs';
+import { createPayments } from './payments.mjs';
+import { razorpayClient } from './razorpay.mjs';
 import { SUGG, classify } from './ai.mjs';
 import * as publicRoutes from './routes/public.mjs';
 import * as studentRoutes from './routes/student.mjs';
@@ -18,12 +20,6 @@ import * as mentorRoutes from './routes/mentor.mjs';
 import * as adminRoutes from './routes/admin.mjs';
 import { validateForm, validEmail, validName, normPhone, showPhone, txt } from '../../public/validate.mjs';
 export { validateForm, validEmail, validName, normPhone, showPhone, txt, PATHS, PERMS, DURATIONS, REPLY_HOURS, DEGREES, SEMS, LANGS, PTYPES, HOURS, demoMode, slotKey, slotMs, hourLabel, slotLabel, maskContact, mentorFees };
-
-// Descriptive fallback answers (used if Gemini is unavailable)
-
-
-// ---------- misc helpers ----------
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 // ---------- the core ----------
 // Sample data and reset exist only when DEMO_MODE is exactly 'true' on a local or staging address; missing or unknown means off.
@@ -44,23 +40,24 @@ export function createCore(opts) {
   const SHOW_OTP = DEMO && String(env.DEMO_SHOW_OTP || 'true') !== 'false';
   // Login codes are hashed with this secret. Without it, outside demo mode, mentor and team logins answer 503.
   const PEPPER = env.SESSION_PEPPER || (DEMO ? 'demo-pepper' : '');
-  // There is no payment gateway yet, so only demo mode may pretend a payment happened.
   const NO_PAY = 'Payments are not open yet. Please check back soon.';
 
-  const { fileRows, checkFile, saveFile, loadFile } = createFiles({ store, now, env });
-  const { limit, take, issueCode, mayEmailCode, checkCode, openWithToken, reissueAccess, grantAccess, newSession, endSession, actor, can, audit, checkChallenge } = createAuth({ store, now, pepper: PEPPER });
-  const { settings, settingsFor, mentors, bookings, pathsLive, newId, declinesThisMonth, msgsFor, adminView, mentorView, studentView, researchStudentView, cleanLink } = createBookings({ store, now, can });
+  const { fileRows, checkFile, saveFile, dropFile, loadFile } = createFiles({ store, now, env });
+  const { limit, take, issueCode, mayEmailCode, checkCode, openWithToken, reissueAccess, mailAccess, grantAccess, newSession, endSession, actor, can, audit, checkChallenge } = createAuth({ store, now, pepper: PEPPER });
+  const { settings, settingsFor, mentors, bookings, pathsLive, newId, declinesThisMonth, msgsFor, paidView, adminView, mentorView, studentView, researchStudentView, cleanLink } = createBookings({ store, now, can });
   const { mailCtx, compose, sendMail, bookingMails, processMail, MAIL_CAP, MAIL_LABEL, MAIL_LIVE, MAIL_OFF } = createMail({ store, now, env, settings, MAIL_TICK });
   const { ensureSeed, seedOnce } = createSeed({ store, now, env, fileRows, compose, grantAccess });
   const { slotsFor, claimSlot, holdSlot, offerSlots, takenSet, altChoicesFor, isOpen } = createSlots({ store, now, bookings });
+
+  const payments = createPayments({ store, now, env, rz: opts.razorpay || razorpayClient(env), waitUntil, audit, mailAccess, settings, sendMail, bookingMails, claimSlot, offerSlots, altChoicesFor, checkFile, saveFile, dropFile });
 
   const ok = (data, cookies) => (cookies ? { status: 200, data, cookies } : { status: 200, data });   // cookies: Set-Cookie values
   const err = (status, error) => ({ status, data: { error } });
   const badFields = fe => ({ status: 400, data: { error: Object.values(fe)[0], fields: fe } });
 
-  const ctx = { store, ai, now, DEMO, NO_PAY, ok, err, badFields, limit, take, issueCode, mayEmailCode, checkCode, openWithToken, reissueAccess, grantAccess, PEPPER, audit, checkChallenge, checkFile, saveFile, loadFile, sendMail, bookingMails,
+  const ctx = { store, ai, now, DEMO, NO_PAY, payments, ok, err, badFields, limit, take, issueCode, mayEmailCode, checkCode, openWithToken, reissueAccess, grantAccess, PEPPER, audit, checkChallenge, checkFile, saveFile, dropFile, loadFile, sendMail, bookingMails,
     settings, mentors, pathsLive, newId, msgsFor, studentView, researchStudentView, slotsFor, claimSlot, holdSlot, offerSlots, takenSet, isOpen,
-    env, newSession, endSession, sessionCookie, actor, can, bookings, settingsFor, declinesThisMonth, mentorView, adminView, altChoicesFor, cleanLink, mailCtx, compose, MAIL_LABEL, MAIL_CAP, MAIL_LIVE, MAIL_OFF, waitUntil, seedOnce, SHOW_OTP, ADMIN_EMAIL, ADMIN_PASSWORD };
+    env, newSession, endSession, sessionCookie, actor, can, bookings, settingsFor, declinesThisMonth, mentorView, paidView, adminView, altChoicesFor, cleanLink, mailCtx, compose, MAIL_LABEL, MAIL_CAP, MAIL_LIVE, MAIL_OFF, waitUntil, seedOnce, SHOW_OTP, ADMIN_EMAIL, ADMIN_PASSWORD };
 
   async function route(method, path, body, ip, cookies) {
     body = body || {};
@@ -82,7 +79,7 @@ export function createCore(opts) {
       console.error('Health check failed:', e);
       return { status: 503, data: DOWN };
     } finally { clearTimeout(timer); }
-    const data = { ok: true, db: true, ai: !!ai, calls: 'zoom', mail: MAIL_LIVE ? 'brevo' : MAIL_OFF ? 'not configured' : 'outbox', demo: DEMO };
+    const data = { ok: true, db: true, ai: !!ai, calls: 'zoom', mail: MAIL_LIVE ? 'brevo' : MAIL_OFF ? 'not configured' : 'outbox', payments: payments.mode === 'off' ? 'not configured' : payments.mode, demo: DEMO };
     if (BLOCKED) return { status: 503, data: { ...data, ok: false, error: 'DEMO_MODE or DEMO_SHOW_OTP is set, but SITE_URL is not a local or staging address. The site is closed until both are deleted and it is deployed again.' } };
     return ok(data);
   }
@@ -90,12 +87,19 @@ export function createCore(opts) {
   // The cron Worker's call. Without the secret it answers like any unknown address, before reading or writing anything.
   async function cronMail(method, key) {
     if (method !== 'POST' || !(await sameSecret(key, env.CRON_SECRET))) return err(404, 'Not found');
+    try { await payments.sweep(true); } catch (e) { console.error('Payment check failed:', e); }
     if (!MAIL_LIVE) return ok({ ran: false, why: DEMO ? 'demo mode is on' : 'real email is not set up' });
     try { return ok({ ran: true, ...(await processMail(true)) }); }
     catch (e) { console.error('Reminder run failed:', e); return err(500, 'The reminder run failed.'); }
   }
 
   return {
+    // Razorpay's calls: raw is the body as bytes, before any parsing.
+    async webhook(raw, sig, eventId) {
+      if (BLOCKED) return err(503, DOWN.error);
+      try { return await payments.webhook(raw, sig, eventId); }
+      catch (e) { console.error('Webhook failed, Razorpay will send it again:', e.message); return err(500, 'Please send it again.'); }
+    },
     // cronKey: the x-cron-secret header, used only by the cron Worker's call.
     async handle(method, path, body, ip, cookies, cronKey) {
       // Ahead of seeding and mail: both use the database, so either can throw or hang when it is down.
@@ -104,6 +108,7 @@ export function createCore(opts) {
       if (path === '/api/cron/mail') return cronMail(method, cronKey);
       await ensureSeed();
       try { await processMail(); } catch (e) { /* never block a request on email */ }
+      await payments.tick();
       try { return await route(method, path, body, ip, cookies); }
       catch (e) { if (env.DEBUG_ERRORS) console.error(e); return { status: 500, data: { error: 'Something went wrong. Please try again.' } }; }
     }

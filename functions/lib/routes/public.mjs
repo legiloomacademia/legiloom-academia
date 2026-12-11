@@ -1,7 +1,7 @@
 // Public routes: mentors, reviews, slots, challenge, guide, interest.
 import { PATHS } from '../../../public/config.mjs';
 import { DAY, stamp } from '../../../public/time.mjs';
-import { rnd, clean, maskContact } from '../util.mjs';
+import { rnd, clean, oneLine, maskContact } from '../util.mjs';
 import { mentorFees } from '../bookings.mjs';
 import { SUGG, classify, redactForAi } from '../ai.mjs';
 import { validateForm, normPhone } from '../../../public/validate.mjs';
@@ -58,7 +58,7 @@ export async function handle(ctx, req) {
       const bad = await checkChallenge(body); if (bad) return err(400, bad);
       const id = path2.id + ':' + phone;
       if (await store.get('interest', id)) return ok({ duplicate: true });
-      await store.put('interest', id, { path: path2.id, phone, name: clean(body.name, 80), email: clean(body.email, 120), price: clean(body.price, 30), note: clean(body.note, 800), at: now() });
+      await store.put('interest', id, { path: path2.id, phone, name: oneLine(body.name, 80), email: clean(body.email, 120), price: oneLine(body.price, 30), note: clean(body.note, 800), at: now() });
       return ok({ saved: true });
     }
   return null;

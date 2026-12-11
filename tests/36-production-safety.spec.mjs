@@ -28,7 +28,7 @@ async function demoSite() {
   return s;
 }
 // The local server runs in demo mode, which the page learns only from health, so this shows the page as production does.
-const asProduction = page => page.route('**/api/health', async r => { const res = await r.fetch(); await r.fulfill({ response: res, json: { ...(await res.json()), demo: false, mail: 'not configured' } }); });
+const asProduction = page => page.route('**/api/health', async r => { const res = await r.fetch(); await r.fulfill({ response: res, json: { ...(await res.json()), demo: false, payments: 'not configured', mail: 'not configured' } }); });
 
 // ---- 1. demo settings ----
 const ON = { DEMO_MODE: 'true' };

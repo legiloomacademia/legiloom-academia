@@ -1,6 +1,6 @@
 # Production runbook: first deploy of `legiloom`
 
-For the owner. Agents never run these steps. Written on 10 Dec 2026 against `main` at `46dbce7`; updated on 11 Dec for Task 26E (demo guard, unsent email, no free sessions).
+For the owner. Agents never run these steps. Written on 10 Dec 2026 against `main` at `46dbce7`; updated on 11 Dec for Task 26E (demo guard, unsent email, no free sessions) and Task 29 (Razorpay, cron Worker).
 
 | Thing | Value |
 | --- | --- |
@@ -17,7 +17,7 @@ Commands that start with `npx wrangler` act on the client's Cloudflare account. 
 Do not deploy until each box is ticked.
 
 - [ ] **`release` holds the current code.** On 10 Dec it was still the old demo (`3f7fc11`, 113 commits behind `main`). That build ignores `DEMO_MODE`: it always loads sample mentors and bookings, replaces any real data when it does, and accepts a default owner password that is written in the code. Open a pull request from `main` to `release`, wait for the `test` check, and merge it with a merge commit. Never push to `release` directly.
-- [ ] **The client accepts that nothing can be booked yet.** Every session and every paper check is paid, and there is no payment code. The site shows mentors and fees, the booking and paper buttons say "Opening soon", and the server refuses both. Visitors can still use the AI guide and send the request forms.
+- [ ] **The client accepts that nothing can be booked until Razorpay is live.** Every session and every paper check is paid. Until the three live Razorpay variables are set (section 4), the site shows mentors and fees, the booking and paper buttons say "Opening soon", and the server refuses both. Visitors can still use the AI guide and send the request forms. You can deploy without Razorpay and add it later.
 - [ ] **The client has seen the About section.** It shows the text about Legiloom Academia and no people. Founder and team cards return when the client sends each person's name, role, short description and photo.
 
 ## 1. Prerequisites
@@ -28,6 +28,7 @@ Do not deploy until each box is ticked.
 - [ ] Brevo: the domain `legiloom.org` is authenticated and the sender address is verified.
 - [ ] Brevo, Security, Authorized IPs: blocking of unknown IP addresses is **off**. Cloudflare has no fixed address, so blocking stops all email. Brevo can turn this on by itself after 30 days, so check it again then.
 - [ ] The real WhatsApp group invite link from the client.
+- [ ] Razorpay, before payments open: the owner's account is activated for live payments, and the client has approved the refund wording.
 - [ ] For testing: two email addresses and two mobile numbers you control. The site refuses the same email or number for both a mentor and a team member.
 
 ### Variables
@@ -44,6 +45,10 @@ Set these on `legiloom`, **Production** environment only. Examples show the form
 | `MAIL_FROM_EMAIL` | No | Yes | `academia@legiloom.org` | The sender verified in Brevo |
 | `MAIL_REPLY_TO` | No | Yes | `support@example.com` | The client's support inbox |
 | `MAIL_FROM_NAME` | No | Yes | `Legiloom Academia` | Fixed text |
+| `CRON_SECRET` | **Yes** | Yes | 64 hex characters | Make a new one with `openssl rand -hex 32`. The cron Worker gets the same value (section 2.6) |
+| `RAZORPAY_KEY_ID` | Treat as one | For payments | `rzp_live_…` | Razorpay, **Live mode**, Account & Settings, API keys. Add all three Razorpay variables together, in section 4, not on the first deploy |
+| `RAZORPAY_KEY_SECRET` | **Yes** | For payments | `<shown once with the key ID>` | The same place. Save it in the password manager |
+| `RAZORPAY_WEBHOOK_SECRET` | **Yes** | For payments | 64 hex characters | Make a new one with `openssl rand -hex 32` and type it into the Razorpay webhook too. Not the key secret, not the staging value |
 | `GEMINI_API_KEY` | **Yes** | Optional | `<Google AI Studio key>` | The client's Google AI Studio account. Without it the AI guide gives built-in answers |
 | `GEMINI_MODEL` | No | Optional | `<model name>` | Leave out to use the default in `functions/lib/ai.mjs` |
 | `MAIL_DAILY_CAP` | No | Optional | `280` | Leave out on Brevo's free plan (300 a day). `0` does not stop email; it means 280 |
@@ -57,7 +62,7 @@ Do **not** create these on `legiloom`:
 | --- | --- |
 | `DEMO_MODE` | Any value, `false` included, closes the whole site (see "The site is closed by a demo setting" in section 5) |
 | `DEMO_SHOW_OTP` | The same |
-| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | No code reads them yet. Add them when the payment release says so |
+| A Razorpay **test** key (`rzp_test_…`) | Test keys are for staging. On this project they keep payments closed |
 
 What happens when a needed variable is missing:
 
@@ -68,6 +73,8 @@ What happens when a needed variable is missing:
 | `ADMIN_EMAIL` or `ADMIN_PASSWORD` | Owner login answers "Admin login is not set up yet." There is no default login |
 | `BREVO_API_KEY`, `MAIL_FROM_EMAIL` or `MAIL_REPLY_TO` | No email leaves the site, mentor and team logins stop, health says `"mail": "not configured"`, and the Emails tab marks every email **Not sent**. Those emails are never sent later |
 | `MAIL_FROM_NAME` | Email is sent without a sender name |
+| `CRON_SECRET` | The cron Worker's calls answer 404. Reminders go out, and unpaid bookings end and their files are deleted, only when someone uses the site |
+| Any of the three Razorpay variables | Payments stay closed: "Opening soon", and health says `"payments": "not configured"` |
 | `SITE_URL` | Links in emails use whatever address the visitor was on, for example `legiloom.pages.dev`. The demo guard then checks that address too, so set this one always |
 
 ## 2. First deploy
@@ -142,6 +149,21 @@ Add it in Cloudflare **first**. A DNS record without this step shows error 522.
 3. Do not change the nameservers or any other record: the Brevo records are in the same list. If an `academia` record already exists, stop and check what uses it.
 4. Wait until Cloudflare shows the domain as **Active**, then open `https://academia.legiloom.org`. If the certificate stays pending, look for CAA records at GoDaddy that do not allow Cloudflare's certificate authorities.
 
+### 2.6 Start the cron Worker
+
+Cloudflare Pages cannot run anything on a schedule. The Worker `legiloom-cron` calls the site every 5 minutes, so reminders go out on time, and unpaid bookings end and their files are deleted even when nobody visits. Do this after the domain is Active.
+
+1. `CRON_SECRET` is set on `legiloom`, Production (section 1), and the site was deployed after that.
+2. Workers & Pages, **Create application**, a new Worker from the "Hello World" start, name `legiloom-cron`, deploy.
+3. **Edit code**: replace everything with the contents of `workers/cron/index.mjs` from `release`, deploy.
+4. The Worker's Settings, Variables and Secrets: `SITE_URL` (Text) `https://academia.legiloom.org`, and `CRON_SECRET` (Secret), the same value as on the site. Deploy.
+5. Settings, Domains & Routes: turn off the `workers.dev` address and preview URLs.
+6. Settings, Observability: turn on Workers Logs.
+7. Settings, Triggers, Cron Triggers: add `*/5 * * * *`. It can take 15 minutes to start.
+8. Check the Worker's Logs: a line `Reminder run: {"ran":true,…}` every 5 minutes. `The site answered 404` means the two secrets differ, or the site was not deployed after step 1. The README, "Reminders on time", explains the other lines and how to turn it off.
+
+On the Workers Free plan one run can send about 6 emails, because Cloudflare allows 50 database calls a request. Use Workers Paid before launch.
+
 ## 3. Checks after the deploy
 
 Do all of these on `https://academia.legiloom.org`.
@@ -157,10 +179,11 @@ Do all of these on `https://academia.legiloom.org`.
 | `db` | `true` | The `DB` binding is missing, or the database did not answer within 3 seconds |
 | `demo` | `false` | **Stop.** `SITE_URL` is a staging or local address. Follow "Demo mode was on" in section 5 |
 | `mail` | `"brevo"` | `"not configured"` means `BREVO_API_KEY`, `MAIL_FROM_EMAIL` or `MAIL_REPLY_TO` is missing. `"outbox"` appears only in demo mode |
+| `payments` | `"not configured"` on the first deploy, `"live"` after section 4 | `"test"` or `"demo"`: **Stop.** `SITE_URL` is a staging or local address. `"not configured"` after section 4: a Razorpay variable is missing, the key ID does not start with `rzp_live_`, or `SITE_URL` is missing or does not start with `https://` |
 | `ai` | `true` | `false` means there is no `GEMINI_API_KEY`. Fine if that was the choice |
 | `calls` | `"zoom"` | Fixed text |
 
-Health only shows that the settings exist. It does not test the Brevo key, the Gemini key, the tables or which database is connected. The next checks do.
+Health only shows that the settings exist. It does not test the Brevo key, the Razorpay keys, the Gemini key, the tables or which database is connected. The next checks do.
 
 ### 3.2 Owner login
 
@@ -188,6 +211,8 @@ If it does not arrive, open Admin, Emails. **Failed** with `email provider answe
 
 ### 3.5 Add a mentor and check that booking is closed
 
+For a deploy without the Razorpay variables. With them, use section 4.2 instead.
+
 - [ ] Admin, Mentors, **+ Register a mentor**: name "Test Mentor", your second email and mobile, any category, both fees `0`. It is refused: every fee must be ₹1 or more. Enter `1` and `1`. The mentor is public at once.
 - [ ] On the site, Test Mentor shows both fees and the button says **Opening soon** and cannot be pressed. A line above says "Booking opens soon."
 - [ ] Under Research & Publication, the paper button also says **Opening soon**.
@@ -195,14 +220,14 @@ If it does not arrive, open Admin, Emails. **Failed** with `email provider answe
 - [ ] Admin, Requests: "Corporate Law" shows `0` requests.
 - [ ] Admin, Mentors, Test Mentor, **Revoke access**. The mentor leaves the public site.
 
-A full booking, with its emails and meeting link, cannot be tested on production until payments exist. Test it on staging.
+A full booking, with its emails and meeting link, cannot be tested on production until payments are open (section 4.2). Until then, test it on staging.
 
 Real mentors are added the same way. They need no password: they log in at `/#/mentor` with an emailed code. Team members see only the sections you tick.
 
 ### 3.6 Public text
 
 - [ ] `/#/terms` and `/#/privacy`: no square brackets, no "Insert", and the right name, address, email and website.
-- [ ] No page says "free", "Razorpay" or "demo". The About section shows no people, or only real ones the client approved.
+- [ ] No page says "free" or "demo". Before payments open, none says "Razorpay" either. The About section shows no people, or only real ones the client approved.
 - [ ] The client confirms both phone numbers are answered: the site shows +91 91423 34185, while four of the emails and the grievance contact show +91 93419 00487.
 - [ ] The client's lawyer has approved the AI sentence in Privacy section 6 (Q21 in `docs/client-questions.md`).
 
@@ -218,9 +243,38 @@ Announce the site only when every box is ticked.
 SELECT (SELECT COUNT(*) FROM docs WHERE tbl = 'meta' AND id = 'seed') AS sample_data, (SELECT COUNT(*) FROM docs WHERE tbl IN ('booking', 'research', 'mentor', 'staff') AND data LIKE '%@example.com%') AS sample_people;
 ```
 
-- [ ] Payments: the booking and paper buttons say "Opening soon", and no Razorpay variables are set. When the payment release arrives, test keys (`rzp_test_…`) stay on staging. Live keys (`rzp_live_…`) go on `legiloom` only after Razorpay has activated the account and the client has approved it in writing.
-- [ ] The client knows that reminder emails go out only when someone opens the site or a portal page. Production has no scheduled job yet, so with no visitors a reminder can arrive late, even after the session.
+- [ ] Payments: either still closed, with the buttons saying "Opening soon" and no Razorpay variables set, or opened with 4.1 and 4.2 below.
+- [ ] The cron Worker runs (section 2.6).
 - [ ] A first backup is saved (section 5).
+
+### 4.1 Open payments
+
+Only when all of these are true: Razorpay has activated the account for live payments, the client has approved it in writing, the refund wording in the Terms is approved, and the whole flow passed on staging with test keys (README, "Test payments on staging").
+
+1. Every mentor has fees of ₹1 or more for both lengths, and both research fees are ₹1 or more (Admin, Settings). A length without a fee cannot be booked.
+2. Razorpay, **Live mode**, Account & Settings, Payment Capture: automatic capture. Only the Razorpay account owner can change it. Without it Razorpay takes the money, the site never confirms the booking, and Razorpay sends the money back days later.
+3. Razorpay, Live mode, API keys: make a live key. Razorpay first checks the website you named; its docs say up to 3 working days, so add `https://academia.legiloom.org` early. Save both values in the password manager.
+4. Razorpay, Live mode, Webhooks, add one. Test and live webhooks are separate, so the staging one does not count.
+
+| Field | Value |
+| --- | --- |
+| Webhook URL | `https://academia.legiloom.org/api/payments/webhook` |
+| Secret | The `RAZORPAY_WEBHOOK_SECRET` value |
+| Alert email | An inbox someone reads: Razorpay writes there when the webhook keeps failing, and then turns it off |
+| Active events | `payment.captured`, `payment.failed`, `refund.processed`, `refund.failed` |
+
+5. Cloudflare, `legiloom`, Production: add `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET`, all three with **Encrypt**. Deploy again (section 2.3).
+6. `/api/health` shows `"payments": "live"`. The site now takes real money.
+
+### 4.2 One real payment, then refund it
+
+- [ ] Admin, Mentors: register "Test Mentor" again with your second email and fees `1` and `1`.
+- [ ] Book it with your own details and pay ₹1. The page says "Paid!", and the email with your link arrives.
+- [ ] Admin, Transactions: the booking is **Paid** with a Razorpay payment ID, the same one as in the Razorpay dashboard.
+- [ ] Razorpay, Webhooks: the deliveries show status 200.
+- [ ] Pay ₹1 again, and close the tab as soon as Razorpay says it worked. Within a few minutes the second booking is also **Paid** in Transactions.
+- [ ] Transactions: refund both. They show **Refund started**, then **Refunded**, and you get the emails.
+- [ ] Revoke access for Test Mentor.
 
 ## 5. Rollback and recovery
 
@@ -270,6 +324,23 @@ This can happen only when `DEMO_MODE` is `true` **and** `SITE_URL` is a local ad
 2. Restore the database to a time before that deploy.
 3. Run the query in section 4. Both numbers must be `0`.
 
+### Stop payments quickly
+
+Delete `RAZORPAY_KEY_ID` in Cloudflare and deploy again. The buttons go back to "Opening soon" and the server refuses new bookings and papers. Existing bookings keep working.
+
+While the variable is gone, the site refuses Razorpay's webhooks and cannot refund. Razorpay repeats a webhook for 24 hours and then turns the webhook off. Put the key back within that time, check that the webhook is still **Enabled**, then compare Transactions with the Razorpay dashboard. Refund from the dashboard if you cannot wait.
+
+If the key secret leaked: make a new key in Razorpay and choose to deactivate the old one immediately, replace both values and deploy. If the webhook secret leaked: change it in Razorpay and Cloudflare, then deploy.
+
+### Payments that need a person
+
+| What you see in Transactions | What to do |
+| --- | --- |
+| **Paid, needs new time** | The student paid after the time was gone. They got new times by email. If they do not pick one, call them, or refund |
+| A note about a different amount or currency | The booking is not confirmed. Look the payment up in the Razorpay dashboard and refund it there |
+| A note "Marked paid by hand, then Razorpay received a payment too" | The student may have paid twice. Check, then refund the Razorpay payment if so |
+| **Refund started** with a problem | Read the text. One possible cause is too little money in the Razorpay balance. Press Refund again when that is fixed; the money cannot go back twice |
+
 ### Stop email quickly
 
 1. **Fastest:** delete the production API key in Brevo. No deploy needed. Emails then show as **Failed** in the Emails tab. Health still says `brevo`, and people who ask for a login code are told it was sent.
@@ -296,7 +367,7 @@ Do not change `SESSION_PEPPER` to log people out. It ends no session, and it bre
 ## 6. Never do
 
 - Never set `DEMO_MODE` or `DEMO_SHOW_OTP` on `legiloom`, not even for a minute or as `false`: the site closes. Never give `legiloom` a `SITE_URL` with "staging" in its host: together with `DEMO_MODE` set to `true`, the first request deletes every real booking, mentor and paper.
-- Never reuse the staging `SESSION_PEPPER`, owner password or API keys.
+- Never reuse the staging `SESSION_PEPPER`, `CRON_SECRET`, owner password or API keys. Never put a Razorpay live key on staging or a test key on `legiloom`.
 - Never paste a secret into chat, an issue, a pull request, a screenshot or a file in this repository. If it happens, replace the secret.
 - Never run tests, seeds or resets against `legiloom`.
 - Never write to `legiloom-prod` with `--remote`.

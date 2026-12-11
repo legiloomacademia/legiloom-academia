@@ -6,6 +6,8 @@
 // Real email (ignored in demo mode): BREVO_API_KEY (a secret), MAIL_FROM_EMAIL and MAIL_REPLY_TO, plus MAIL_FROM_NAME for the sender's name.
 // Without those three, emails are only recorded; outside demo mode they are marked held and login codes answer 503.
 // CRON_SECRET (a secret): lets the cron Worker (workers/cron) start the due reminders at /api/cron/mail. Without it that address answers 404.
+// Razorpay: RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and RAZORPAY_WEBHOOK_SECRET. Live keys work only with a production SITE_URL, test keys only on staging or
+// localhost; anything else keeps payments closed (paymentsMode in lib/payments.mjs).
 // Required outside demo mode: SESSION_PEPPER (a secret; login codes are hashed with it). Without it, mentor and team logins answer 503.
 import { d1Store } from '../lib/store.mjs';
 import { createCore, DOWN, isHealth } from '../lib/core.mjs';
@@ -26,7 +28,11 @@ export async function onRequest({ request, env, waitUntil }) {
   }
   const store = d1Store(env.DB);
   if (!isHealth(url.pathname)) await store.init();
-  const core = createCore({ store, env: { ...env, SITE_URL: env.SITE_URL || url.origin }, waitUntil, ai: geminiClient(env.GEMINI_API_KEY, env.GEMINI_MODEL) });
+  const core = createCore({ store, env: env.SITE_URL ? env : { ...env, SITE_URL: url.origin, SITE_GUESSED: true }, waitUntil, ai: geminiClient(env.GEMINI_API_KEY, env.GEMINI_MODEL) });
+  if (url.pathname === '/api/payments/webhook' && request.method === 'POST') {
+    const r = await core.webhook(await request.arrayBuffer(), request.headers.get('x-razorpay-signature'), request.headers.get('x-razorpay-event-id'));
+    return new Response(JSON.stringify(r.data), { status: r.status, headers: HEADERS });
+  }
   let body = {};
   if (request.method === 'GET') url.searchParams.forEach((v, k) => { body[k] = v; });
   else { try { body = await request.json(); } catch (e) { body = {}; } }

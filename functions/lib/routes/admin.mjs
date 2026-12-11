@@ -3,17 +3,16 @@ import { PATHS, PERMS, PERM_IDS, BLOCKING, demoMode } from '../../../public/conf
 import { DAY, istParts, dateKey, slotMs, slotLabel, stamp, monthStart, weekKey, weekLabel } from '../../../public/time.mjs';
 import { clean, num, maskAcc } from '../util.mjs';
 import { validEmail, validName, normPhone, showPhone, txt } from '../../../public/validate.mjs';
-import { mentorFees } from '../bookings.mjs';
+import { CHANGED, mentorFees } from '../bookings.mjs';
 import { defaultAvail } from '../seed.mjs';
-import { withoutHash } from '../auth.mjs';
+import { paidFields, paymentStatus } from '../payments.mjs';
 
 const DEMAND_BASE = { corporate: { count: 15, price: '₹299' } };   // demo mode only
 
 export async function handle(ctx, req) {
-  const { store, env, now, DEMO, MAIL_OFF, ok, err, take, audit, reissueAccess, sendMail, bookingMails, newSession, endSession, actor, can, settings, settingsFor, mentors, bookings, pathsLive, adminView, altChoicesFor, holdSlot, offerSlots, mailCtx, compose, MAIL_LABEL, MAIL_CAP, seedOnce, loadFile, checkFile, saveFile, SHOW_OTP, ADMIN_EMAIL, ADMIN_PASSWORD, sessionCookie } = ctx;
+  const { store, env, now, DEMO, MAIL_OFF, ok, err, take, audit, reissueAccess, sendMail, bookingMails, newSession, endSession, actor, can, settings, settingsFor, mentors, bookings, pathsLive, payments, paidView, adminView, altChoicesFor, holdSlot, offerSlots, mailCtx, compose, MAIL_LABEL, MAIL_CAP, seedOnce, loadFile, checkFile, saveFile, SHOW_OTP, ADMIN_EMAIL, ADMIN_PASSWORD, sessionCookie } = ctx;
   const { method, seg, body, ip, cookies } = req;
   const p0 = seg[0], p1 = seg[1], p2 = seg[2], p3 = seg[3];
-  const MIN_FEE = DEMO ? 0 : 1;   // every session and paper is paid; the sample research mentors have 0
     if (p0 === 'admin' && p1 === 'login' && method === 'POST') {
       if (!ADMIN_EMAIL || !ADMIN_PASSWORD) return err(503, 'Admin login is not set up yet.');
       if (!(await take('alogin:' + (ip || 'x'), 8, 900000))) return err(429, 'Too many attempts. Wait 15 minutes.');
@@ -28,6 +27,8 @@ export async function handle(ctx, req) {
       const a = (await actor(cookies.admin)) || (await actor(cookies.mentor)); if (!a) return err(401, 'Please log in again.');
       if (!a.owner && a.perms.length === 0) return err(403, 'You do not have access to the admin console.');
       const deny = () => err(403, 'You do not have access to this. Ask the admin to grant it.');
+      const MIN_FEE = payments.mode === 'demo' ? 0 : 1;   // every session and paper is paid; the sample research mentors have 0
+      const OWNER_ONLY = 'Only the owner admin can do this.';
       const sets = await settings();
 
       if (p1 === 'data' && method === 'GET') {
@@ -37,10 +38,10 @@ export async function handle(ctx, req) {
         const out = { me: { kind: a.kind, name: a.name, owner: !!a.owner, perms: a.perms }, settings: settingsFor(a, sets), permList: PERMS, paths: (await pathsLive(ms)).filter(p => !p.other).map(p => ({ id: p.id, name: p.name })),
           mentors: ms.map(m => ({ id: m.id, name: m.name, cat: m.cat, active: m.active !== false })) };
         const fullContact = can(a, 'bookings') || can(a, 'transactions');
-        if (can(a, 'bookings') || can(a, 'transactions') || can(a, 'payouts')) out.bookings = all.map(b => adminView(b, mmap, fbmap, fullContact, can(a, 'bookings')));
+        if (can(a, 'bookings') || can(a, 'transactions') || can(a, 'payouts')) out.bookings = all.filter(b => fullContact || !paymentStatus(b).startsWith('refund')).map(b => adminView(b, mmap, fbmap, fullContact, can(a, 'bookings'), a.owner));   // payouts-only staff see no refunds
         if (can(a, 'research')) {
           const staff = await store.all('staff');
-          out.research = (await store.all('research')).filter(r => !r.reserved).sort((x, y) => y.createdAt - x.createdAt).map(r => { const v = Object.assign(withoutHash(r), { created: stamp(r.createdAt), due: stamp(r.dueAt), hoursLeft: Math.ceil((r.dueAt - now()) / 3600000), phoneShown: showPhone(r.phone),
+          out.research = (await store.all('research')).filter(r => !r.reserved).sort((x, y) => y.createdAt - x.createdAt).map(r => { const v = Object.assign(paidView(r, a.owner), { created: stamp(r.createdAt), due: stamp(r.dueAt), hoursLeft: Math.ceil((r.dueAt - now()) / 3600000), phoneShown: showPhone(r.phone),
             assigneeName: r.assignee ? (r.assignee.kind === 'staff' ? (staff.find(s => s.id === r.assignee.id) || {}).name : (mmap[r.assignee.id] || {}).name) || '' : '', resultAt: r.result ? stamp(r.result.at) : '' }); if (!can(a, 'bookings')) delete v.guardian; return v; });   // the guardian: owner and bookings only, as on bookings
           out.reviewers = staff.filter(s => s.active && (s.perms || []).includes('research')).map(s => ({ key: 'staff:' + s.id, name: s.name + ' (team)' })).concat(ms.filter(m => m.active !== false && (m.cat === 'research' || (m.perms || []).includes('research'))).map(m => ({ key: 'mentor:' + m.id, name: m.name + ' (mentor)' })));
         }
@@ -65,6 +66,9 @@ export async function handle(ctx, req) {
           out.alerts = ms.map(m => { const n = dl.filter(d => d.mentorId === m.id && d.at >= ((m.declineReset) || 0)).length; return { mentorId: m.id, mentor: m.name, count: n, limit: sets.declineLimit, level: n === 0 ? 'none' : n < sets.declineLimit ? 'warning' : n === sets.declineLimit ? 'final' : 'over', active: m.active !== false, pausedWhy: m.pausedWhy || '' }; }).filter(x => x.count > 0 || !x.active).sort((x, y) => y.count - x.count);
         }
         if (a.owner) {
+          const tx = (d, type, name, amount) => ({ id: d.id, type, name, amount, status: paymentStatus(d), received: d.amount_received_paise === undefined ? null : d.amount_received_paise / 100, paymentId: d.pid || '', manual: d.pay === 'manual', created: stamp(d.createdAt), receivedAt: d.payment_received_at ? stamp(d.payment_received_at) : '',
+            refund: d.refund ? { by: d.refund.started_by, started: stamp(d.refund.started_at), done: d.refund.done_at ? stamp(d.refund.done_at) : '', problem: d.refund.problem || '' } : null, canRefund: payments.canRefund(d), note: d.payment_problem || '', ts: d.createdAt });
+          out.transactions = all.filter(b => b.pay !== 'free').map(b => tx(b, 'Session', b.student, b.amount || 0)).concat((await store.all('research')).filter(r => !r.reserved).map(r => tx(r, 'Paper', r.name, r.fee || 0))).sort((x, y) => y.ts - x.ts);
           out.mentorsFull = ms.map(m => ({ id: m.id, fees: mentorFees(m), name: m.name, role: m.role, cat: m.cat, about: m.about, exp: m.exp, langs: m.langs, phone: m.phone, phoneShown: showPhone(m.phone), email: m.email || '', payout: m.payout || { method: '' }, active: m.active !== false, perms: m.perms || [], pausedWhy: m.pausedWhy || '', sessions: all.filter(b => b.mentorId === m.id && b.status === 'done').length }));
           out.staff = (await store.all('staff')).sort((x, y) => x.id.localeCompare(y.id)).map(s => Object.assign({}, s, { phoneShown: showPhone(s.phone) }));
         }
@@ -100,24 +104,27 @@ export async function handle(ctx, req) {
         const d = await store.get(tbl, p2); if (!d || d.reserved) return err(404, p1 === 'bookings' ? 'Booking not found' : 'Submission not found');
         const accessToken = await reissueAccess(tbl, d.id);
         await audit(a.name, d.id + ' access link replaced');
-        const secret = { token: accessToken };
-        const mail = p1 === 'bookings' ? await sendMail('student_newlink', { email: d.email, name: d.student, role: 'student' }, await mailCtx(d.id), { secret })
-          : await sendMail('research_newlink', { email: d.email, name: d.name, role: 'student' }, { r: d, wa: sets.waGroup }, { secret });
+        const opts = { secret: { token: accessToken }, unpaid: ['pending', 'failed', 'expired'].includes(paymentStatus(d)) };
+        const mail = p1 === 'bookings' ? await sendMail('student_newlink', { email: d.email, name: d.student, role: 'student' }, await mailCtx(d.id), opts)
+          : await sendMail('research_newlink', { email: d.email, name: d.name, role: 'student' }, { r: d, wa: sets.waGroup }, opts);
         return ok({ id: d.id, accessToken, mail });   // mail: 'sent', 'failed', 'skipped' or 'held'
       }
 
       // ----- bookings & payments -----
       if (p1 === 'bookings' && p3 === 'action' && method === 'POST') {
         const b = await store.get('booking', p2); if (!b || b.reserved) return err(404, 'Booking not found');
-        const act = body.action; let msg = '';
+        const act = body.action; let msg = ''; const prev = structuredClone(b);
+        if (act === 'refund') return a.owner ? payments.refund('booking', b.id, a.name) : err(403, OWNER_ONLY);
         // save: the booking takes its held time in one write with saveBooked; release: it gives up every time it holds
         let save = false, release = false;
-        const needs = { verify: 'transactions', refund: 'transactions' }[act] || 'bookings';
+        const needs = { verify: 'transactions' }[act] || 'bookings';
         if (!can(a, needs) && !(needs === 'transactions' && can(a, 'bookings'))) return deny();
+        const ps = paymentStatus(b);
+        if ((act === 'done' || act === 'held') && ps !== 'paid' || act === 'reassign' && !ps.startsWith('paid')) return err(400, 'This booking is not paid, or it was refunded.');
         if (act === 'reassign') { const m = await store.get('mentor', body.mentorId); if (!m || m.active === false) return err(400, 'Pick an active mentor'); if (m.id === b.mentorId) return err(400, 'Already with ' + m.name + '.');
           const next = b.status !== 'none' && b.status !== 'done' ? 'await' : b.status;
           if (BLOCKING.includes(next) && next !== 'done' && slotMs(b.slot) > now()) { if (!(await holdSlot(m.id, b.slot, b.id))) return err(409, m.name + ' already has a session at ' + slotLabel(b.slot) + '. Pick another mentor.'); save = true; } else release = true;
-          b.mentorId = m.id; b.status = next; msg = 'reassigned to ' + m.name; b._mail = b.status === 'await' ? 'booked' : ''; }
+          b.mentorId = m.id; b.status = next; if (next === 'await') { b.alts = []; b.payment_status = 'paid'; } msg = 'reassigned to ' + m.name; b._mail = b.status === 'await' ? 'booked' : ''; }
         else if (act === 'done') { b.status = 'done'; b.verify = b.verify || { mentor: false, student: false }; msg = 'marked completed'; }
         else if (act === 'held') {
           if (b.status !== 'done' && b.status !== 'confirmed') return err(400, 'Only confirmed or completed sessions can be verified.');
@@ -125,14 +132,13 @@ export async function handle(ctx, req) {
           b.verified = b.verify.mentor && b.verify.student;
           msg = b.verified ? 'verified as held (mentor and student confirmed on call): counts for payout' : 'verification saved (' + (b.verify.mentor ? 'mentor confirmed' : 'mentor not confirmed') + ', ' + (b.verify.student ? 'student confirmed' : 'student not confirmed') + ')';
         }
-        else if (act === 'refund') { if (b.pay !== 'paid' && b.pay !== 'manual') return err(400, 'Only paid bookings can be refunded.'); b.pay = 'refunded'; b.status = 'cancelled'; release = true; msg = 'refunded ₹' + (b.amount || 0); b._mail = 'refund'; }
         else if (act === 'resend') { msg = MAIL_OFF ? 'emails not sent: email is not set up on this site' : 'confirmation emails resent'; b._mail = b.status === 'confirmed' ? 'resend' : b.status === 'await' ? 'resendreq' : ''; }
-        else if (act === 'verify') { if (b.pay !== 'failed' && b.pay !== 'pending') return err(400, 'This payment is already settled.'); if (!clean(body.proof, 200)) return err(400, 'Note what proof you checked.'); b.pay = 'manual'; b.proof = clean(body.proof, 200); if (slotMs(b.slot) > now() + 3600000 && await holdSlot(b.mentorId, b.slot, b.id)) { b.status = 'await'; b.createdAt = now(); save = true; msg = 'manually booked after matching UPI ' + b.utr + ' (' + b.proof + ')'; b._mail = 'booked'; } else { b.alts = await offerSlots(b.mentorId, (await altChoicesFor(b.mentorId)).map(x => x.key), b.id, 4); b.status = 'repick'; msg = 'payment verified (UPI ' + b.utr + '); original slot was taken, so the student was sent ' + b.alts.length + ' new slots to pick from'; b._mail = 'newtimes'; } }
+        else if (act === 'verify') { if (b.pay !== 'failed' && b.pay !== 'pending') return err(400, 'This payment is already settled.'); if (!clean(body.proof, 200)) return err(400, 'Note what proof you checked.'); b.pay = 'manual'; b.proof = clean(body.proof, 200); Object.assign(b, paidFields('booking', b, now())); const upi = b.utr ? ' (UPI ' + b.utr + ')' : ''; if (slotMs(b.slot) > now() + 3600000 && await holdSlot(b.mentorId, b.slot, b.id)) { b.status = 'await'; b.createdAt = now(); save = true; msg = 'manually booked after checking the payment' + upi + ': ' + b.proof; b._mail = 'booked'; } else { b.alts = await offerSlots(b.mentorId, (await altChoicesFor(b.mentorId)).map(x => x.key), b.id, 4); b.status = 'repick'; b.payment_status = 'paid_needs_new_time'; msg = 'payment verified' + upi + '; original slot was taken, so the student was sent ' + b.alts.length + ' new slots to pick from'; b._mail = 'newtimes'; } }
         else return err(400, 'Unknown action');
         const mailEv = b._mail; delete b._mail;
         if (release) await store.slotRelease(b.id);
-        if (save) { if (!(await store.saveBooked(b))) return err(409, 'That time was just taken. Please try again.'); }
-        else await store.put('booking', b.id, b);
+        if (save) { if (!(await store.saveBooked(b, prev))) return err(409, 'That time was just taken. Please try again.'); }
+        else if (!(await store.swap('booking', b.id, prev, b))) return err(409, CHANGED);   // a payment or refund event arrived meanwhile
         await audit(a.name, b.id + ' ' + msg);
         if (mailEv === 'resend') { const c = await mailCtx(b.id); await sendMail('student_link', { email: b.email, name: b.student, role: 'student' }, c); await sendMail('mentor_confirmed', { email: c.m.email, name: c.m.name, role: 'mentor' }, c); }
         else if (mailEv === 'resendreq') { const c = await mailCtx(b.id); await sendMail('student_paid', { email: b.email, name: b.student, role: 'student' }, c); await sendMail('mentor_request', { email: c.m.email, name: c.m.name, role: 'mentor' }, c); }
@@ -144,23 +150,25 @@ export async function handle(ctx, req) {
       if (p1 === 'research' && p3 === 'action' && method === 'POST') {
         if (!can(a, 'research')) return deny();
         const r = await store.get('research', p2); if (!r || r.reserved) return err(404, 'Submission not found');
-        const act = body.action; let msg = '';
+        const act = body.action; let msg = ''; const prev = structuredClone(r);
+        if (act === 'refund') return a.owner ? payments.refund('research', r.id, a.name) : err(403, OWNER_ONLY);
         if (act === 'assign') {
           if (!body.to) { r.assignee = null; msg = 'unassigned'; }
           else { const [kind, id] = String(body.to).split(':'); const who = kind === 'staff' ? await store.get('staff', id) : kind === 'mentor' ? await store.get('mentor', id) : null; if (!who) return err(400, 'Pick a reviewer'); r.assignee = { kind, id }; if (r.status === 'received') r.status = 'review'; msg = 'assigned to ' + who.name; }
         } else if (act === 'start') { if (r.status !== 'received') return err(400, 'Already in review or done.'); r.status = 'review'; if (!r.assignee && a.kind !== 'owner') r.assignee = { kind: a.kind, id: a.id }; msg = 'review started'; }
         else if (act === 'result') {
-          if (r.pay !== 'paid' && r.pay !== 'manual') return err(400, 'Payment is not complete for this submission.');
+          if (paymentStatus(r) !== 'paid') return err(400, 'Payment is not complete for this submission.');
           const plag = num(body.plag, 0, 100), aiP = num(body.ai, 0, 100), summary = clean(body.summary, 2000);
           if (plag === null || aiP === null) return err(400, 'Enter similarity and AI-content percentages between 0 and 100.');
           if (summary.length < 10) return err(400, 'Write a short summary for the student.');
           let report = r.result && r.result.report || null;
           if (body.report && body.report.data) { const c = checkFile(body.report, 'report'); if (c.error) return err(400, c.error); report = await saveFile(c.file, { type: 'research', id: r.id }); }
           r.result = { plag, ai: aiP, summary, report, at: now(), by: a.name }; r.status = 'done'; msg = 'result uploaded (similarity ' + plag + '%, AI ' + aiP + '%)'; r._mail = 'research_result';
-        } else if (act === 'markpaid') { if (r.pay !== 'failed') return err(400, 'Payment is already settled.'); if (!clean(body.proof, 200)) return err(400, 'Note what proof you checked.'); r.pay = 'manual'; r.status = 'received'; r.dueAt = now() + 2 * DAY; msg = 'payment verified manually (' + clean(body.proof, 200) + ')'; r._mail = 'research_paid'; }
+        } else if (act === 'markpaid') { if (r.pay !== 'failed' && r.pay !== 'pending') return err(400, 'Payment is already settled.'); if (!clean(body.proof, 200)) return err(400, 'Note what proof you checked.'); r.pay = 'manual'; Object.assign(r, paidFields('research', r, now())); r.status = 'received'; r.dueAt = now() + 2 * DAY; msg = 'payment verified manually (' + clean(body.proof, 200) + ')'; r._mail = 'research_paid'; }
         else return err(400, 'Unknown action');
         const rm = r._mail; delete r._mail;
-        await store.put('research', r.id, r); await audit(a.name, r.id + ' ' + msg);
+        if (!(await store.swap('research', r.id, prev, r))) return err(409, CHANGED);
+        await audit(a.name, r.id + ' ' + msg);
         if (rm) await sendMail(rm, { email: r.email, name: r.name, role: 'student' }, { r, wa: sets.waGroup });
         return ok({ done: true, msg });
       }
@@ -186,7 +194,7 @@ export async function handle(ctx, req) {
       if (p1 === 'launch' && method === 'POST') { if (!can(a, 'requests')) return deny(); const live = (await store.get('meta', 'live')) || {}; live[body.id] = true; await store.put('meta', 'live', live); await audit(a.name, 'opened path ' + body.id); return ok({ done: true }); }
 
       // ----- owner-only: mentors, team, settings, fees, reset -----
-      if (['mentors', 'team', 'settings', 'fees', 'reset'].includes(p1) && !a.owner) return err(403, 'Only the owner admin can do this.');
+      if (['mentors', 'team', 'settings', 'fees', 'reset'].includes(p1) && !a.owner) return err(403, OWNER_ONLY);
       if (p1 === 'reset' && method === 'POST') { if (!demoMode(env)) return err(403, 'Reset is only available on the demo site.'); await seedOnce(); await endSession(cookies.admin); const tok = await newSession('owner', ADMIN_EMAIL, 12); await audit('admin', 'demo data reset'); return ok({ done: true }, [sessionCookie('admin', tok, 12)]); }
       if (p1 === 'settings' && method === 'PUT') {
         const v = { checkFee: num(body.checkFee, MIN_FEE, 100000), removeFee: num(body.removeFee, MIN_FEE, 100000), declineLimit: num(body.declineLimit, 1, 20) };
