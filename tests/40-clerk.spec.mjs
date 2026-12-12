@@ -148,6 +148,13 @@ test('the demo identity works only in demo mode; with sign-in off the answer is 
   expect((await demo.call('GET', '/api/me', {}, 'Bearer demo:not-an-email')).status).toBe(401);
   const real = await site();
   expect((await real.call('GET', '/api/me', {}, 'Bearer demo:asha.rao@gmail.com')).status).toBe(401);
+  // staging in demo mode WITH Clerk test keys: real sign-in is on, so the demo identity must not open anything (cso finding)
+  const both = await site({ ...CLERK_ENV, DEMO_MODE: 'true', SESSION_PEPPER: 'test-only' });
+  expect((await both.call('GET', '/api/session')).data.accounts).toBe('clerk');
+  expect((await both.call('GET', '/api/me', {}, 'Bearer demo:asha.rao@gmail.com')).status).toBe(401);
+  await both.store.put('mentor', 'm1', { id: 'm1', name: 'Asha Rao', email: 'asha.rao@gmail.com', phone: '9811100001', cat: 'litigation', active: true });
+  expect((await both.call('POST', '/api/mentor/clerk-login', {}, 'Bearer demo:asha.rao@gmail.com')).status).toBe(401);
+  expect((await both.call('GET', '/api/mentor/demo-accounts')).data).toEqual({ show: false, accounts: [] });
   const off = await site({ SITE_URL: 'https://academia.legiloom.org', CLERK_PUBLISHABLE_KEY: PK_TEST, CLERK_SECRET_KEY: 'sk_test_only' });
   expect((await off.call('GET', '/api/me', {}, 'Bearer ' + await off.k.sign())).status).toBe(503);
   expect((await off.call('GET', '/api/health')).data.accounts).toBe('not configured');

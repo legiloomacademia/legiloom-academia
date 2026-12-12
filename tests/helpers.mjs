@@ -21,10 +21,10 @@ const STUDENT_WRITES = /^\/api\/(bookings|research)(\/[^/]+\/retry|\/retry)?$/;
  * otherwise `Bearer test:<email>`, which testClerk() accepts (cores built with clerk: testClerk()). */
 export const studentAuth = (method, path, who = STUDENT, demo = true) => (method === 'POST' && STUDENT_WRITES.test(path) ? 'Bearer ' + (demo ? 'demo:' : 'test:') + who : '');
 /** A stand-in for Clerk in core-level specs outside demo mode: `Bearer test:<email>` is a signed-in user whose email is verified. */
-export function testClerk() {
+export function testClerk(mode = 'clerk') {   // 'demo': a demo site with no Clerk keys, where the demo identity works
   const sub = email => 'user_' + Buffer.from(email).toString('hex');
   return {
-    mode: 'clerk', key: 'pk_test_' + Buffer.from('test-app.clerk.accounts.dev$').toString('base64'),
+    mode, key: 'pk_test_' + Buffer.from('test-app.clerk.accounts.dev$').toString('base64'),
     async verify(b) { const m = /^Bearer test:(.+@.+)$/.exec(b || ''); return m ? { sub: sub(m[1]), sid: 'sess_test' } : { status: 401, error: 'Please log in again.' }; },
     async user(id) { const email = Buffer.from(String(id).slice(5), 'hex').toString(); return { id, primary: email, emails: [email], name: '' }; },
     async remove() { return true; }

@@ -29,8 +29,8 @@ test('reset is refused without demo mode', async () => {
 // ---- no default admin login, no visible codes ----
 const OWNER = { ADMIN_EMAIL: 'owner@example.com', ADMIN_PASSWORD: 'test-only' };
 // A signed-in student (testClerk) sends the student writes; signIn() makes the account first and returns its ID.
-const mk = env => {
-  const store = memoryStore(); const core = createCore({ store, env, clerk: testClerk() });
+const mk = (env, mode) => {
+  const store = memoryStore(); const core = createCore({ store, env, clerk: testClerk(mode) });
   const call = (m, path, body, t = '', bearer = studentAuth(m, path, STUDENT, false)) => core.handle(m, path, body || {}, '1.1.1.1', { admin: t, mentor: t }, undefined, bearer);
   const signIn = async () => { await core.handle('GET', '/api/me', {}, '1.1.1.1', {}, undefined, 'Bearer test:' + STUDENT); return (await store.get('acctmail', STUDENT)).id; };
   return { store, call, signIn };
@@ -65,7 +65,7 @@ test('without demo mode the owner logs in with ADMIN_EMAIL and ADMIN_PASSWORD on
   expect((await call('POST', '/api/admin/login', { email: 'admin@demo.in', password: 'Demo@2026' })).status).toBe(401);
 });
 test('demo mode keeps the default login, hint, demo accounts and the demo sign-in', async () => {
-  const { call } = mk(DEMO_ENV);
+  const { call } = mk(DEMO_ENV, 'demo');   // a demo site without Clerk keys
   expect((await call('POST', '/api/admin/login', { email: 'admin@demo.in', password: 'Demo@2026' })).status).toBe(200);
   expect((await call('GET', '/api/admin/hint')).data).toEqual({ show: true, email: 'admin@demo.in', password: 'Demo@2026' });
   const accounts = (await call('GET', '/api/mentor/demo-accounts')).data.accounts; expect(accounts.length).toBeGreaterThan(0);

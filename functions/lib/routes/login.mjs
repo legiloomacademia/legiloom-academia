@@ -23,8 +23,8 @@ export async function handle(ctx, req) {
     const kind = loginKinds[p0];
     const listOf = async k => (k === 'mentor' ? await mentors() : (await store.all('staff')).sort((a, b) => a.id.localeCompare(b.id)));
     if (p1 === 'demo-accounts' && method === 'GET') {
-      const list = await listOf(kind);
-      return ok({ show: SHOW_OTP, accounts: SHOW_OTP ? list.filter(x => x.active !== false).map(x => ({ name: x.name + (x.title ? ' · ' + x.title : ''), email: x.email || '', phone: showPhone(x.phone) })) : [] });
+      const list = await listOf(kind), show = SHOW_OTP && clerk.mode === 'demo';   // with Clerk keys the demo identity is refused, so no list
+      return ok({ show, accounts: show ? list.filter(x => x.active !== false).map(x => ({ name: x.name + (x.title ? ' · ' + x.title : ''), email: x.email || '', phone: showPhone(x.phone) })) : [] });
     }
     if (p1 === 'clerk-login' && method === 'POST') {
       if (!PEPPER) return err(503, 'Login is not set up yet.');

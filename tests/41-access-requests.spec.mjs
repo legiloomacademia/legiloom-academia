@@ -149,3 +149,18 @@ test('the owner removes a mentor with no bookings, or a team member, and their s
   expect((await s.call('GET', '/api/admin/data', {}, t)).status).toBe(401);
   expect((await s.data()).log.join('\n')).toMatch(/Admin · Kavya Iyer removed/);
 });
+
+// cso finding: the network limit and the form checks come before the Clerk Backend API call, so one session cannot drain Clerk's quota.
+test('with real sign-in, a bad form or a request over the limit costs no Clerk user lookup', async () => {
+  const { fakeClerk, CLERK_ENV } = await import('./fake-clerk.mjs');
+  const k = await fakeClerk(); const core = createCore({ store: memoryStore(), env: { ...CLERK_ENV, SESSION_PEPPER: 'test-only' }, clerkFetch: k.fetch });
+  k.addUser('user_n', [[NEW, true]]);
+  const bearer = 'Bearer ' + await k.sign({ sub: 'user_n', sid: 'sess_n' });
+  const ask = (b, ip = '2.2.2.2') => core.handle('POST', '/api/access-request', b, ip, {}, undefined, bearer);
+  expect((await ask({ role: 'mentor' })).status).toBe(400);
+  expect(k.calls.user, 'a form error asks Clerk nothing').toBe(0);
+  for (let i = 0; i < 5; i++) await ask({ ...TEAM_ASK, phone: '98111444' + (10 + i) }, '3.3.3.3');
+  const before = k.calls.user;
+  expect((await ask(TEAM_ASK, '3.3.3.3')).status).toBe(429);
+  expect(k.calls.user, 'over the limit asks Clerk nothing').toBe(before);
+});

@@ -67,12 +67,14 @@ export function createAccounts({ store, now, clerk, take, SHOW_OTP }) {
 
   // The signed-in student behind req.bearer: { account }, or { status, error }. Memoized on req.
   // Same Clerk session as last time: two reads. A new session: one Backend API call, limited per network.
+  // The demo identity stands in for Clerk only where Clerk is not set up; with keys, real sign-in is the only way in.
+  const DEMO_ID = SHOW_OTP && clerk.mode === 'demo';
   async function resolve(req) {
     const b = String(req.bearer || '');
     if (!b) return NO;
     if (b.startsWith('Bearer demo:')) {
       const email = b.slice(12).trim().toLowerCase();
-      return SHOW_OTP && validEmail(email) ? ensure({ clerk: 'demo|' + email, primary: email, name: '' }, 'demo') : NO;
+      return DEMO_ID && validEmail(email) ? ensure({ clerk: 'demo|' + email, primary: email, name: '' }, 'demo') : NO;
     }
     if (clerk.mode !== 'clerk') return OFF;
     const v = await clerk.verify(b); if (v.status) return v;
@@ -95,7 +97,7 @@ export function createAccounts({ store, now, clerk, take, SHOW_OTP }) {
   async function identityOf(req) {
     const b = String(req.bearer || '');
     if (!b) return NO;
-    if (b.startsWith('Bearer demo:')) { const email = b.slice(12).trim().toLowerCase(); return SHOW_OTP && validEmail(email) ? { clerk: 'demo|' + email, emails: [email], primary: email, name: '' } : NO; }
+    if (b.startsWith('Bearer demo:')) { const email = b.slice(12).trim().toLowerCase(); return DEMO_ID && validEmail(email) ? { clerk: 'demo|' + email, emails: [email], primary: email, name: '' } : NO; }
     if (clerk.mode !== 'clerk') return OFF;
     const v = await clerk.verify(b); if (v.status) return v;
     const u = await clerk.user(v.sub);

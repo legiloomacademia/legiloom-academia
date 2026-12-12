@@ -44,9 +44,11 @@ export async function handle(ctx, req) {
   }
   // The email is the one Clerk verified; the form gives only name, phone, role and, for mentors, area, bio and years.
   if (p0 === 'access-request' && !p1 && method === 'POST') {
-    const id = await identityOf(req); if (id.status) return err(id.status, id.error);
+    // The form and the network limit come first: the identity check calls Clerk's Backend API.
+    if (!req.bearer) return err(401, 'Please log in again.');
     const f = checkRequest(body); if (f.fields) return badFields(f.fields);
     if (!(await take('accreq-net:' + network(ip), 5, DAY))) return err(429, 'Too many requests from your network today. Please try again tomorrow.');
+    const id = await identityOf(req); if (id.status) return err(id.status, id.error);
     const known = [...(await mentors()), ...(await store.all('staff'))].some(x => id.emails.includes(String(x.email || '').toLowerCase()));
     if (known) return err(409, 'You already have access. Log in.');
     const email = id.primary, old = await store.get('accessreq', email), st = requestState(old, now());
