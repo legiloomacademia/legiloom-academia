@@ -106,7 +106,6 @@ test('mail.mjs', async () => {
   const store = memoryStore(); let t = Date.UTC(2026, 11, 5, 6); const now = () => t;
   const settings = async () => ({});
   const { compose, sendMail, processMail, mailCtx } = createMail({ store, now, env: {}, settings, MAIL_TICK: { at: 0 } });
-  expect(compose('login_code', { name: 'Asha' }).body).toContain('••••••');
   const b = { id: 'BK-1', mentorId: 'm1', student: 'Asha', email: 'a@x.in', slot: '2026-12-13@17', status: 'confirmed', createdAt: t };
   await store.put('mentor', 'm1', { id: 'm1', name: 'Mentor', email: 'm@x.in' });
   await store.put('booking', b.id, b);
@@ -188,6 +187,6 @@ test('the participant and mentor emails the client wrote carry the contact line 
   // the client's document puts the number in: payment received, confirmed (with the link), 1-hour reminder, and the mentor's new request
   for (const kind of ['student_paid', 'student_link', 'student_reminder', 'mentor_request'])
     expect(compose(kind, c).body, kind).toContain('\n\nContact: +91 93419 00487\n\nLegiloom Academia\n');
-  // the document has no contact slot in the mentor's same-day reminder, or in login codes
-  for (const kind of ['mentor_today', 'login_code']) expect(compose(kind, c).body, kind).not.toContain('Contact:');
+  // the document has no contact slot in the mentor's same-day reminder
+  for (const kind of ['mentor_today']) expect(compose(kind, c).body, kind).not.toContain('Contact:');
 });

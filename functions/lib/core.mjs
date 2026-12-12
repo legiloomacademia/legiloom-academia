@@ -13,7 +13,6 @@ import { createPayments } from './payments.mjs';
 import { razorpayClient } from './razorpay.mjs';
 import { createClerk } from './clerk.mjs';
 import { createAccounts } from './accounts.mjs';
-import { SUGG, classify } from './ai.mjs';
 import * as publicRoutes from './routes/public.mjs';
 import * as studentRoutes from './routes/student.mjs';
 import * as researchRoutes from './routes/research.mjs';
@@ -37,46 +36,39 @@ export function createCore(opts) {
   const waitUntil = opts.waitUntil || null;   // keeps work running after the reply is sent
   const now = () => Date.now();
   const DEMO = demoMode(env), BLOCKED = demoBlocked(env);
-  // Outside demo mode there is no default owner login and no visible code.
+  // Outside demo mode there is no default owner login, and no demo sign-in.
   const ADMIN_EMAIL = (env.ADMIN_EMAIL || (DEMO ? 'admin@demo.in' : '')).toLowerCase();
   const ADMIN_PASSWORD = env.ADMIN_PASSWORD || (DEMO ? 'Demo@2026' : '');
   const SHOW_OTP = DEMO && String(env.DEMO_SHOW_OTP || 'true') !== 'false';
-  // Login codes are hashed with this secret. Without it, outside demo mode, mentor and team logins answer 503.
+  // Student access tokens are hashed with this secret. Without it, outside demo mode, bookings and mentor and team logins answer 503.
   const PEPPER = env.SESSION_PEPPER || (DEMO ? 'demo-pepper' : '');
   const NO_PAY = 'Payments are not open yet. Please check back soon.';
 
   const { fileRows, checkFile, saveFile, dropFile, loadFile } = createFiles({ store, now, env });
-  const { limit, take, issueCode, mayEmailCode, checkCode, openWithToken, reissueAccess, mailAccess, grantAccess, newSession, endSession, actor, can, audit, checkChallenge } = createAuth({ store, now, pepper: PEPPER });
+  const clerk = opts.clerk || createClerk({ env, fetch: opts.clerkFetch });   // Clerk sign-in; specs pass a stand-in or answers for Clerk's servers
+  const { limit, take, openWithToken, reissueAccess, mailAccess, grantAccess, newSession, endSession, endSessionsOf, actor, can, audit, checkChallenge } = createAuth({ store, now, pepper: PEPPER, clerkUser: id => clerk.user(id) });
   const { settings, settingsFor, mentors, bookings, pathsLive, newId, declinesThisMonth, msgsFor, paidView, adminView, mentorView, studentView, researchStudentView, cleanLink } = createBookings({ store, now, can });
   const { mailCtx, compose, sendMail, bookingMails, processMail, MAIL_CAP, MAIL_LABEL, MAIL_LIVE, MAIL_OFF } = createMail({ store, now, env, settings, MAIL_TICK });
   const { ensureSeed, seedOnce } = createSeed({ store, now, env, fileRows, compose, grantAccess });
   const { slotsFor, claimSlot, holdSlot, offerSlots, takenSet, altChoicesFor, isOpen } = createSlots({ store, now, bookings });
-
-  // Clerk sign-in for students, mentors and team. Specs pass opts.clerk (a stand-in) or opts.clerkFetch (answers for Clerk's servers).
-  const clerk = opts.clerk || createClerk({ env, fetch: opts.clerkFetch });
-  const ACCOUNTS = { clerk: 'clerk', demo: 'demo' }[clerk.mode] || 'not configured';
-  const { studentOf, writerOf, identityOf } = createAccounts({ store, now, clerk, take, SHOW_OTP });
-  // The signed-in student, when a valid token came with the request; otherwise null, and the access token decides.
-  const signedIn = async req => (req.bearer ? (await studentOf(req)).account || null : null);
-
+  const { ACCOUNTS, studentOf, writerOf, identityOf, signedIn } = createAccounts({ store, now, clerk, take, SHOW_OTP });
   const payments = createPayments({ store, now, env, rz: opts.razorpay || razorpayClient(env), waitUntil, audit, mailAccess, settings, sendMail, bookingMails, claimSlot, offerSlots, altChoicesFor, checkFile, saveFile, dropFile });
 
   const ok = (data, cookies) => (cookies ? { status: 200, data, cookies } : { status: 200, data });   // cookies: Set-Cookie values
   const err = (status, error) => ({ status, data: { error } });
   const badFields = fe => ({ status: 400, data: { error: Object.values(fe)[0], fields: fe } });
 
-  const ctx = { store, ai, now, DEMO, NO_PAY, payments, ok, err, badFields, limit, take, issueCode, mayEmailCode, checkCode, openWithToken, reissueAccess, grantAccess, PEPPER, audit, checkChallenge, checkFile, saveFile, dropFile, loadFile, sendMail, bookingMails,
+  const ctx = { store, ai, now, DEMO, NO_PAY, payments, ok, err, badFields, limit, take, openWithToken, reissueAccess, grantAccess, PEPPER, audit, checkChallenge, checkFile, saveFile, dropFile, loadFile, sendMail, bookingMails,
     settings, mentors, pathsLive, newId, msgsFor, studentView, researchStudentView, slotsFor, claimSlot, holdSlot, offerSlots, takenSet, isOpen,
-    env, newSession, endSession, sessionCookie, actor, can, bookings, settingsFor, declinesThisMonth, mentorView, paidView, adminView, altChoicesFor, cleanLink, mailCtx, compose, MAIL_LABEL, MAIL_CAP, MAIL_LIVE, MAIL_OFF, waitUntil, seedOnce, SHOW_OTP, ADMIN_EMAIL, ADMIN_PASSWORD, clerk, ACCOUNTS, studentOf, writerOf, identityOf, signedIn };
+    env, newSession, endSession, endSessionsOf, sessionCookie, actor, can, bookings, settingsFor, declinesThisMonth, mentorView, paidView, adminView, altChoicesFor, cleanLink, mailCtx, compose, MAIL_LABEL, MAIL_CAP, MAIL_LIVE, MAIL_OFF, waitUntil, seedOnce, SHOW_OTP, ADMIN_EMAIL, ADMIN_PASSWORD, clerk, ACCOUNTS, studentOf, writerOf, identityOf, signedIn };
 
   async function route(method, path, body, ip, cookies, bearer) {
     body = body || {};
     const seg = path.replace(/^\/api\/?/, '').split('/').filter(Boolean);
     const p0 = seg[0], p1 = seg[1], p2 = seg[2], p3 = seg[3];
 
-    // Moved route files return null for paths that are not theirs.
     const req = { method, seg, body, ip, cookies: cookies || {}, bearer: bearer || '' };   // cookies: { admin, mentor } session tokens; bearer: a student's Clerk token
-    for (const r of [publicRoutes, studentRoutes, researchRoutes, loginRoutes, mentorRoutes, adminRoutes, accountRoutes]) { const out = await r.handle(ctx, req); if (out) return out; }
+    for (const r of [publicRoutes, studentRoutes, researchRoutes, loginRoutes, mentorRoutes, adminRoutes, accountRoutes]) { const out = await r.handle(ctx, req); if (out) return out; }   // each returns null for paths not its own
 
     return err(404, 'Not found');
   }

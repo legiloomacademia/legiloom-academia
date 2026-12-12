@@ -10,7 +10,7 @@ import { paidFields, paymentStatus } from '../payments.mjs';
 const DEMAND_BASE = { corporate: { count: 15, price: '₹299' } };   // demo mode only
 
 export async function handle(ctx, req) {
-  const { store, env, now, DEMO, MAIL_OFF, ok, err, take, audit, reissueAccess, sendMail, bookingMails, newSession, endSession, actor, can, settings, settingsFor, mentors, bookings, pathsLive, payments, paidView, adminView, altChoicesFor, holdSlot, offerSlots, mailCtx, compose, MAIL_LABEL, MAIL_CAP, seedOnce, loadFile, checkFile, saveFile, SHOW_OTP, ADMIN_EMAIL, ADMIN_PASSWORD, sessionCookie } = ctx;
+  const { store, env, now, DEMO, MAIL_OFF, ok, err, take, audit, endSessionsOf, reissueAccess, sendMail, bookingMails, newSession, endSession, actor, can, settings, settingsFor, mentors, bookings, pathsLive, payments, paidView, adminView, altChoicesFor, holdSlot, offerSlots, mailCtx, compose, MAIL_LABEL, MAIL_CAP, seedOnce, loadFile, checkFile, saveFile, SHOW_OTP, ADMIN_EMAIL, ADMIN_PASSWORD, sessionCookie } = ctx;
   const { method, seg, body, ip, cookies } = req;
   const p0 = seg[0], p1 = seg[1], p2 = seg[2], p3 = seg[3];
     if (p0 === 'admin' && p1 === 'login' && method === 'POST') {
@@ -72,9 +72,9 @@ export async function handle(ctx, req) {
           out.mentorsFull = ms.map(m => ({ id: m.id, fees: mentorFees(m), name: m.name, role: m.role, cat: m.cat, about: m.about, exp: m.exp, langs: m.langs, phone: m.phone, phoneShown: showPhone(m.phone), email: m.email || '', payout: m.payout || { method: '' }, active: m.active !== false, perms: m.perms || [], pausedWhy: m.pausedWhy || '', sessions: all.filter(b => b.mentorId === m.id && b.status === 'done').length }));
           out.staff = (await store.all('staff')).sort((x, y) => x.id.localeCompare(y.id)).map(s => Object.assign({}, s, { phoneShown: showPhone(s.phone) }));
         }
-        // Email outbox: what each student and mentor was sent (and what is scheduled). Login codes are never shown.
-        // Research mails need 'research', login mails only the owner, every other mail 'bookings'.
-        const mailFor = x => a.owner || (String(x.kind).startsWith('research_') ? can(a, 'research') : x.kind !== 'login_code' && can(a, 'bookings'));
+        // Email outbox: what each student and mentor was sent (and what is scheduled). Access tokens are never shown.
+        // Research mails need 'research', access-request mails only the owner, every other mail 'bookings'.
+        const mailFor = x => a.owner || (String(x.kind).startsWith('research_') ? can(a, 'research') : !String(x.kind).startsWith('access_') && can(a, 'bookings'));
         if (a.owner || can(a, 'bookings') || can(a, 'research')) {
           const mails = (await store.all('mail')).filter(mailFor).sort((x, y) => y.at - x.at).slice(0, 300);
           out.mail = []; const cache = {};
@@ -250,7 +250,7 @@ export async function handle(ctx, req) {
         else if (body.action === 'perms') { m.perms = (body.perms || []).filter(p => PERM_IDS.includes(p)); msg = 'extra access set to: ' + (m.perms.join(', ') || 'none'); }
         else if (body.action === 'cleardeclines') { m.declineReset = now(); msg = 'decline warnings cleared'; }
         else return err(400, 'Unknown action');
-        await store.put('mentor', m.id, m); await audit('admin', m.name + ' ' + msg);
+        await store.put('mentor', m.id, m); if (m.active === false) await endSessionsOf('mentor', m.id); await audit(a.name, m.name + ' ' + msg);
         return ok({ done: true, msg: m.name + ': ' + msg });
       }
       if (p1 === 'team' && !p2 && method === 'POST') {
@@ -276,7 +276,7 @@ export async function handle(ctx, req) {
         else if (body.action === 'restore') { s.active = true; msg = 'access restored'; }
         else if (body.action === 'perms') { s.perms = (body.perms || []).filter(p => PERM_IDS.includes(p)); msg = 'access set to: ' + (s.perms.join(', ') || 'none'); }
         else return err(400, 'Unknown action');
-        await store.put('staff', s.id, s); await audit('admin', s.name + ' ' + msg);
+        await store.put('staff', s.id, s); if (!s.active) await endSessionsOf('staff', s.id); await audit(a.name, s.name + ' ' + msg);
         return ok({ done: true, msg: s.name + ': ' + msg });
       }
       return err(404, 'Not found');

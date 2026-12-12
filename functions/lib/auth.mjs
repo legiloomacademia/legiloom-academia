@@ -1,7 +1,7 @@
-// Sessions, who is calling, what they may do, the audit log, rate limits, login codes and the bot challenge.
+// Sessions, who is calling, what they may do, the audit log, rate limits, student access tokens and the bot challenge.
 import { PERM_IDS } from '../../public/config.mjs';
-import { DAY, IST } from '../../public/time.mjs';
-import { rnd, digits, clean } from './util.mjs';
+import { IST } from '../../public/time.mjs';
+import { rnd, clean } from './util.mjs';
 
 const enc = new TextEncoder();
 const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -18,7 +18,8 @@ export const withoutHash = ({ tokHash, tokHashMail, tokHashMailAt, ...doc }) => 
 // name: 'admin' (owner and team) or 'mentor'. An empty token with hours 0 clears the cookie.
 export const sessionCookie = (name, tok, hours) => `__Host-lg_${name}=${tok}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${hours * 3600}`;
 
-export function createAuth({ store, now, pepper }) {
+// clerkUser(id): the Clerk user ({ emails }), null when it is gone, { status } when Clerk did not answer. Mentor and team sessions re-check it.
+export function createAuth({ store, now, pepper, clerkUser }) {
   async function audit(who, text) { const t = now(); await store.put('audit', 'a' + t + rnd(3), { at: t, who, text }); }
   async function limit(key, max, windowMs) {
     const t = now(); const id = key + ':' + Math.floor(t / windowMs);
@@ -27,36 +28,9 @@ export function createAuth({ store, now, pepper }) {
   // Reads the count limit() keeps, without adding to it: true once max calls were counted in this window.
   async function overLimit(key, max, windowMs) { const r = await store.get('rate', key + ':' + Math.floor(now() / windowMs)); return !!r && r.n >= max; }
   // Like limit(), but parallel calls cannot share a count. A day ends at midnight in India, as the daily email quota does.
-  // shortcut: rate, otptry and otpused rows are never deleted; clean them up with the rate table (Task 17 audit #6).
+  // shortcut: rate rows are never deleted; clean them up with the rate table (Task 17 audit #6).
   const take = (key, max, windowMs) => store.bump('rate', key + ':' + Math.floor((now() + IST) / windowMs), max);
   const hmacKey = () => crypto.subtle.importKey('raw', enc.encode(pepper), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
-  const codeMsg = (okey, nonce, code) => enc.encode(okey + ':' + nonce + ':' + code);
-  // The stored row holds only an HMAC of the code; the code itself exists only in the email (and the demo reply).
-  async function issueCode(okey) {
-    const code = digits(6), nonce = rnd(24);
-    const hash = hex(await crypto.subtle.sign('HMAC', await hmacKey(), codeMsg(okey, nonce, code)));
-    await store.put('otp', okey, { nonce, hash, exp: now() + 600000 });
-    return code;
-  }
-  // Whether a login code may be emailed now. Callers answer a refusal exactly like a sent code and ask for unknown accounts too.
-  // Each network has its own share of an account's 20 a day, so one attacker cannot lock the owner out; a code from the last minute still works.
-  // shortcut: parallel requests can all pass the one-minute check; the hourly limit still holds.
-  async function mayEmailCode(okey, net) {
-    const o = await store.get('otp', okey);
-    if (o && o.exp - now() > 540000) return false;   // a code lives 10 minutes
-    return (await take('otp-hour:' + okey + ':' + net, 5, 3600000)) && (await take('otp-day:' + okey + ':' + net, 8, DAY)) && take('otp-all:' + okey, 20, DAY);
-  }
-  async function checkCode(okey, code) {
-    const o = await store.get('otp', okey);
-    if (!o || !o.hash || o.exp < now()) return 'expired';   // !o.hash: a row from before hashing
-    let n = 1; while (n <= 5 && !(await store.add('otptry', o.nonce + ':' + n, { at: now() }))) n++;   // every guess, right or wrong, uses one of 5
-    if (n > 5) return 'locked';
-    const sig = Uint8Array.from(o.hash.match(/../g), h => parseInt(h, 16));
-    if (!(await crypto.subtle.verify('HMAC', await hmacKey(), sig, codeMsg(okey, o.nonce, code)))) return 'wrong';
-    if (!(await store.add('otpused', o.nonce, { at: now() }))) return 'expired';   // the same right code sent twice at once: one wins
-    await store.del('otp', okey);
-    return 'ok';
-  }
   // Student access: 128 random bits, sent once. The record keeps only HMAC(pepper, 'access:' + token).
   const accessMsg = token => enc.encode('access:' + token);
   async function newAccessToken() {
@@ -101,9 +75,10 @@ export function createAuth({ store, now, pepper }) {
   // The row is keyed by the token's SHA-256 and never holds the token, so a database copy opens no session.
   // An owner login keeps two devices: the oldest unexpired owner rows beyond that are closed. Team and mentor sessions are not capped.
   // shortcut: two owner logins at the same moment can both skip the trim and leave three rows; the next login trims them (owner logins are 8 per 15 minutes).
-  async function newSession(role, sub, hours) {
+  // extra: { clerk, email, chk } for a mentor or team login through Clerk: the user and the registered email it matched.
+  async function newSession(role, sub, hours, extra) {
     const tok = rnd(32), id = await sha(tok), t = now();
-    await store.put('sess', id, { id, role, sub, at: t, exp: t + hours * 3600000 });
+    await store.put('sess', id, { id, role, sub, at: t, exp: t + hours * 3600000, ...extra });
     if (role === 'owner') {
       // the new row always stays; rows from before "at" count as oldest
       const others = (await store.all('sess')).filter(s => s.id && s.id !== id && s.role === 'owner' && s.exp > t).sort((a, b) => (a.at || 0) - (b.at || 0));
@@ -112,13 +87,28 @@ export function createAuth({ store, now, pepper }) {
     return tok;
   }
   async function endSession(token) { if (token) await store.del('sess', await sha(token)); }
+  // Ends every session of one mentor or team member at once (a pause, a revoke or a removal).
+  async function endSessionsOf(role, sub) { for (const s of await store.all('sess')) if (s.id && s.role === role && s.sub === sub) await store.del('sess', s.id); }
+  // A Clerk login's session stays only while the registered email is unchanged and, checked every 5 minutes, still verified in Clerk.
+  // Clerk not answering keeps the session (the next request checks again); our own pause or revoke still ends it at once.
+  async function stillValid(s, row) {
+    if (!s.email) return true;   // owner sessions, and those from before Clerk login
+    if (String(row.email || '').toLowerCase() !== s.email) return false;
+    if (!clerkUser || !s.clerk || s.clerk.startsWith('demo|') || now() - (s.chk || 0) < 300000) return true;
+    const u = await clerkUser(s.clerk);
+    if (u && u.status) return true;
+    if (!u || !u.emails.includes(s.email)) return false;
+    await store.put('sess', s.id, { ...s, chk: now() });
+    return true;
+  }
   // Who is calling? owner (full access), staff (granted features), or mentor (+ any granted features)
   async function actor(token) {
     if (!token) return null; const s = await store.get('sess', await sha(token));
     if (!s || s.exp < now()) return null;
     if (s.role === 'admin' || s.role === 'owner') return { kind: 'owner', id: 'owner', name: 'Admin', owner: true, perms: PERM_IDS.slice() };
-    if (s.role === 'staff') { const st = await store.get('staff', s.sub); if (!st || !st.active) return null; return { kind: 'staff', id: st.id, name: st.name, perms: (st.perms || []).filter(p => PERM_IDS.includes(p)) }; }
-    if (s.role === 'mentor') { const m = await store.get('mentor', s.sub); if (!m || m.active === false) return null; return { kind: 'mentor', id: m.id, name: m.name, perms: (m.perms || []).filter(p => PERM_IDS.includes(p)), mentor: m }; }
+    const drop = async () => { await store.del('sess', s.id); return null; };
+    if (s.role === 'staff') { const st = await store.get('staff', s.sub); if (!st || !st.active) return null; if (!(await stillValid(s, st))) return drop(); return { kind: 'staff', id: st.id, name: st.name, perms: (st.perms || []).filter(p => PERM_IDS.includes(p)) }; }
+    if (s.role === 'mentor') { const m = await store.get('mentor', s.sub); if (!m || m.active === false) return null; if (!(await stillValid(s, m))) return drop(); return { kind: 'mentor', id: m.id, name: m.name, perms: (m.perms || []).filter(p => PERM_IDS.includes(p)), mentor: m }; }
     return null;
   }
   const can = (a, p) => !!a && (a.owner || a.perms.includes(p));
@@ -130,5 +120,5 @@ export function createAuth({ store, now, pepper }) {
     if (String(body.chalAns || '').trim() !== String(c.a)) return 'The verification answer is wrong. Please try the new question.';
     return null;
   }
-  return { limit, overLimit, take, issueCode, mayEmailCode, checkCode, newAccessToken, checkAccessToken, openWithToken, reissueAccess, mailAccess, grantAccess, newSession, endSession, actor, can, audit, checkChallenge };
+  return { limit, overLimit, take, newAccessToken, checkAccessToken, openWithToken, reissueAccess, mailAccess, grantAccess, newSession, endSession, endSessionsOf, actor, can, audit, checkChallenge };
 }

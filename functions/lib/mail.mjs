@@ -4,18 +4,18 @@ import { IST, dateKey, istParts, slotMs, slotLabel, hourLabel } from '../../publ
 import { validEmail } from '../../public/validate.mjs';
 import { oneLine, rnd } from './util.mjs';
 
-export const MASK = '••••••';   // what the outbox shows in place of a login code or an access token
+export const MASK = '••••••';   // what the outbox shows in place of an access token
 const OVER = 'daily email limit reached', OVER_UNPAID = 'daily limit for emails about unpaid records reached', WAITING = 'waiting: the daily email limit for reminders is reached';
 
 export function createMail({ store, now, env, settings, MAIL_TICK }) {
-  // ----- email: every notification, confirmation and login code goes by email -----
+  // ----- email: every notification and confirmation goes by email (sign-in emails are Clerk's) -----
   // Each email is recorded in an outbox the admin can read. With MAIL_LIVE, Brevo also delivers it. In demo mode
   // nothing leaves the site. With MAIL_OFF (a mail setting is missing) emails are marked held: not sent, and not sent later either. Reminders are scheduled and checked when they fall due; if the booking
   // changed in the meantime (accepted, moved, cancelled) the reminder is dropped, so no stale mail goes out.
   const SITE = String(env.SITE_URL || '').replace(/\/+$/, '');
   const MAIL_CAP = Number(env.MAIL_DAILY_CAP) || 280;   // stay under a free provider's daily limit (e.g. 300/day)
-  const CODE_RESERVE = Math.min(60, Math.floor(MAIL_CAP / 4));   // the last part of the limit, which only login codes may use
-  const UNPAID_CAP = Math.min(20, Math.ceil((MAIL_CAP - CODE_RESERVE) / 10));   // a day's emails to addresses no payment has proved, so the rest stays free for paying students
+  const ACCESS_RESERVE = Math.min(60, Math.floor(MAIL_CAP / 4));   // the last part of the limit, which only access-request emails may use
+  const UNPAID_CAP = Math.min(20, Math.ceil((MAIL_CAP - ACCESS_RESERVE) / 10));   // a day's emails to addresses no payment has proved, so the rest stays free for paying students
   const MAIL_LIVE = !demoMode(env) && !!(env.BREVO_API_KEY && env.MAIL_FROM_EMAIL && env.MAIL_REPLY_TO);
   const MAIL_OFF = !MAIL_LIVE && !demoMode(env);
   const SIGN = '\n\nLegiloom Academia\nEvery aspiration deserves a direction';
@@ -68,7 +68,6 @@ export function createMail({ store, now, env, settings, MAIL_TICK }) {
         'Hi ' + first(m.name) + ',\n\nYou have confirmed a ' + c.dur + ' session with ' + b.student + ' on ' + c.when + ' (booking ' + b.id + ').\n\n' + (b.link ? 'Your meeting link is saved and the student has it.' : 'Next step: create a new Zoom meeting for this session and paste the link on the booking in your portal. The student gets it by email straight away.') + '\n\n' + SITE + '/#/mentor'],
       mentor_today: ['Today: session with ' + b.student + ' at ' + timeOnly(b.slot),
         'Hi ' + first(m.name) + ',\n\nYou have a ' + c.dur + ' session today with ' + b.student + ' at ' + c.when + '.\n\n' + (b.link ? 'Meeting link: ' + b.link.url : 'You have not added the meeting link yet. Please add it on your portal now so the student can join.') + '\n\n' + SITE + '/#/mentor'],
-      login_code: ['Your Legiloom Academia login code', 'Hi ' + first(c.name) + ',\n\nYour one-time login code is: ' + (c.code || MASK) + '\n\nIt works for 10 minutes. If you did not ask for it, you can ignore this email.'],
       research_paid: ['We have received your paper: ' + c.r?.id, 'Hi ' + first(c.r?.name) + ',\n\nWe have received your payment of ₹' + c.r?.fee + (c.r?.fileRemoved ? ' for' : ' and') + ' your paper "' + title + '".' + again(c.r) + '\n\nYour plagiarism and AI-content report will be ready within 48 hours' + (c.r?.fileRemoved ? ' of that' : '') + '. ' + (c.token ? 'Track it any time: ' + link(c.r?.id) : 'To track it, ' + firstEmail('paper')) + help],
       research_refund_started: ['Refund started for ' + c.r?.id, 'Hi ' + first(c.r?.name) + ',\n\nWe have started a full refund of ₹' + c.r?.fee + ' for your paper "' + title + '" (' + c.r?.id + '). The submission is cancelled.\n\nWe will email you again when the refund is complete. ' + refundTime + help],
       research_refund: ['Refund processed for ' + c.r?.id, 'Hi ' + first(c.r?.name) + ',\n\nWe have refunded ₹' + c.r?.fee + ' for your paper "' + title + '" (' + c.r?.id + '). ' + refundTime + help],
@@ -78,7 +77,7 @@ export function createMail({ store, now, env, settings, MAIL_TICK }) {
     const t = T[kind] || [kind, ''];
     return { subject: t[0], body: t[1] + (WITH_CONTACT.includes(kind) ? CONTACT : '') + SIGN };
   }
-  const MAIL_LABEL = { student_paid: 'Payment received', student_link: 'Meeting link', student_reminder: '1-hour reminder', student_newtimes: 'New times offered', student_newlink: 'New access link', student_refund_started: 'Refund started', student_refund: 'Refund done', research_refund_started: 'Refund started', research_refund: 'Refund done', mentor_request: 'New request', mentor_pending: 'Reply reminder', mentor_confirmed: 'Booking confirmed', mentor_today: 'Session today', login_code: 'Login code', research_paid: 'Paper received', research_newlink: 'New access link', research_result: 'Report ready' };
+  const MAIL_LABEL = { student_paid: 'Payment received', student_link: 'Meeting link', student_reminder: '1-hour reminder', student_newtimes: 'New times offered', student_newlink: 'New access link', student_refund_started: 'Refund started', student_refund: 'Refund done', research_refund_started: 'Refund started', research_refund: 'Refund done', mentor_request: 'New request', mentor_pending: 'Reply reminder', mentor_confirmed: 'Booking confirmed', mentor_today: 'Session today', research_paid: 'Paper received', research_newlink: 'New access link', research_result: 'Report ready' };
   // Hands one email to Brevo. Returns '' when it was accepted, else a short reason for the outbox.
   // The reason never quotes Brevo's reply or the thrown error: either can repeat the key or the text.
   async function deliver(to, { subject, body }) {
@@ -99,7 +98,7 @@ export function createMail({ store, now, env, settings, MAIL_TICK }) {
     if (why) { rec.status = 'failed'; rec.why = why; }
   }
   // Sends (records) an email now, or schedules it for `opts.at`. `opts.cond` = what the booking must still look like when it falls due.
-  // `opts.secret` = a login code or access token: the delivered email has it, the outbox shows MASK. A scheduled email cannot carry one.
+  // `opts.secret` = an access token: the delivered email has it, the outbox shows MASK. A scheduled email cannot carry one.
   // `opts.unpaid` = the record is not paid, so the email also counts toward UNPAID_CAP.
   // Returns the status it was recorded with.
   async function sendMail(kind, to, ctx, opts) {
@@ -116,11 +115,11 @@ export function createMail({ store, now, env, settings, MAIL_TICK }) {
     await store.put('mail', rec.id, rec);
     return rec.status;
   }
-  // Counts today's emails. Close to the daily limit reminders give way first, then everything except login codes.
+  // Counts today's emails. Close to the daily limit reminders give way first, then everything except access-request emails.
   function mailQuota(kind) {
     if (MAIL_OFF) return true;   // nothing is sent, so nothing counts
-    const rest = MAIL_CAP - CODE_RESERVE, reminder = /pending|reminder|today/.test(kind);
-    return store.bump('mailcount', dateKey(istParts(now())), kind === 'login_code' ? MAIL_CAP : reminder ? rest * 0.9 : rest);
+    const rest = MAIL_CAP - ACCESS_RESERVE, reminder = /pending|reminder|today/.test(kind);
+    return store.bump('mailcount', dateKey(istParts(now())), kind.startsWith('access_') ? MAIL_CAP : reminder ? rest * 0.9 : rest);
   }
   // Booking emails in one place: who gets what at each step. `token`: the student's access token, when this request holds it.
   async function bookingMails(event, bookingId, token) {

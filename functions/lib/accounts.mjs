@@ -4,6 +4,12 @@
 import { rnd, network } from './util.mjs';
 import { validEmail } from '../../public/validate.mjs';
 
+// Where an access request stands for the login page. A rejected email may ask again after 7 days.
+export const REQUEST_COOLDOWN = 7 * 86400000;
+export function requestState(row, t) {
+  if (!row || (row.status === 'rejected' && t >= row.decidedAt + REQUEST_COOLDOWN)) return { status: 'none' };
+  return { status: row.status, retryAt: row.status === 'rejected' ? row.decidedAt + REQUEST_COOLDOWN : null };
+}
 export const maskEmail = e => String(e || '').replace(/^(.)[^@]*(@.*)$/, '$1•••$2');
 const nameOf = email => String(email).split('@')[0].split(/[._-]+/).filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join(' ').slice(0, 80);
 
@@ -69,5 +75,8 @@ export function createAccounts({ store, now, clerk, take, SHOW_OTP }) {
     if (!u) return NO; if (u.status) return u;
     return { clerk: v.sub, emails: u.emails, primary: u.primary, name: u.name };
   }
-  return { studentOf, writerOf, identityOf, ensure };
+  // The signed-in student, when a valid token came with the request; otherwise null, and the access token decides.
+  const signedIn = async req => (req.bearer ? (await studentOf(req)).account || null : null);
+  const ACCOUNTS = { clerk: 'clerk', demo: 'demo' }[clerk.mode] || 'not configured';   // health and /api/session report it
+  return { studentOf, writerOf, identityOf, signedIn, ensure, ACCOUNTS };
 }

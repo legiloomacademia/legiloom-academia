@@ -79,9 +79,9 @@ test('backend rules: paths, research desk, team access, mentors, declines, chat,
     r = await h('POST', '/api/admin/team', { name: 'QA Team', phone: '9000000199', email: 'qa.team@example.com', title: 'Publications', perms: ['research'] }, own);
     T('owner adds team member', r.status === 200, r.data);
     const sid = r.data.id;
-    r = await h('POST', '/api/team/otp', { email: 'qa.team@example.com' });
-    T('team login code request gets the uniform reply, no address', r.status === 200 && r.data.message === "If this email is registered, we've sent a code." && !('to' in r.data), r.status);
-    const tt = (await h('POST', '/api/team/login', { email: 'qa.team@example.com', code: r.data.demoCode })).token;
+    r = await h('POST', '/api/team/clerk-login', {}, '', 'qa.team@example.com');
+    T('team member logs in with their verified email', r.status === 200 && r.data.name === 'QA Team' && !!r.token, r.data);
+    const tt = r.token;
     d = (await h('GET', '/api/admin/data', null, tt)).data;
     T('team member sees only research', d.research && !d.bookings && !d.payouts && !d.mentorsFull && !d.staff && d.me.perms.join() === 'research', Object.keys(d));
     T('team member sees only research fees, not payout rate or decline rules', d.settings.checkFee > 0 && d.settings.removeFee > 0 && !('basePrice' in d.settings) && !('sessionFee' in d.settings) && !('declineLimit' in d.settings), d.settings);
@@ -97,8 +97,8 @@ test('backend rules: paths, research desk, team access, mentors, declines, chat,
     await h('POST', '/api/admin/team/' + sid + '/action', { action: 'revoke' }, own);
     r = await h('GET', '/api/admin/data', null, tt);
     T('revoked team member logged out', r.status === 401, r.status);
-    r = await h('POST', '/api/team/otp', { email: 'qa.team@example.com' });
-    T('revoked member gets the uniform reply but no code', r.status === 200 && r.data.sent && !('demoCode' in r.data), r.status);
+    r = await h('POST', '/api/team/clerk-login', {}, '', 'qa.team@example.com');
+    T('revoked member cannot log in again', r.status === 403 && !r.token, r.data);
   });
 
   await test.step('mentor registry', async () => {
@@ -125,8 +125,8 @@ test('backend rules: paths, research desk, team access, mentors, declines, chat,
     T('paused mentor is logged out', r.status === 401, r.status);
     r = await h('GET', '/api/mentors');
     T('paused mentor hidden from site', !r.data.mentors.some(m => m.id === newM));
-    r = await h('POST', '/api/mentor/otp', { phone: '9811122233' });
-    T('paused mentor gets the uniform reply but no code', r.status === 200 && r.data.sent && !('demoCode' in r.data), r.status);
+    r = await h('POST', '/api/mentor/clerk-login', {}, '', 'test.mentor@example.com');
+    T('paused mentor cannot log in again', r.status === 403 && !r.token, r.data);
     r = await h('POST', '/api/admin/mentors/' + newM + '/action', { action: 'restore' }, own);
     T('restore mentor', r.status === 200, r.data);
     await h('POST', '/api/admin/mentors/m7/action', { action: 'perms', perms: ['research'] }, own);

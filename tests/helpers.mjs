@@ -75,9 +75,15 @@ export async function resetData() {
   return adminToken();
 }
 
-export async function mentorToken(phone) {
-  const o = await api('POST', '/api/mentor/otp', { phone });
-  return (await api('POST', '/api/mentor/login', { phone, code: o.data.demoCode })).token;
+/** Logs a mentor or team member in through Clerk's demo identity: `who` is their email, or a mentor's mobile number. Returns the session token. */
+export async function mentorToken(who, kind = 'mentor') {
+  let email = who;
+  if (!String(who).includes('@')) email = (await api('GET', `/api/${kind}/demo-accounts`)).data.accounts.find(a => a.phone.replace(/\D/g, '').endsWith(String(who))).email;
+  return (await api('POST', `/api/${kind}/clerk-login`, {}, '', email)).token;
+}
+/** The same for a core-level spec: logs in on `core` directly and returns the cookie token ('' when refused). */
+export async function coreLogin(core, kind, email, ip = '1.1.1.1') {
+  return cookieToken(await core.handle('POST', `/api/${kind}/clerk-login`, {}, ip, {}, undefined, 'Bearer demo:' + email));
 }
 
 /** A complete, valid booking for the API. Pass fields to override, e.g. student({ mentorId: 'm4', phone: '9811150000' }). */

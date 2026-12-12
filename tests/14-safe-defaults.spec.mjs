@@ -31,7 +31,7 @@ const OWNER = { ADMIN_EMAIL: 'owner@example.com', ADMIN_PASSWORD: 'test-only' };
 // A signed-in student (testClerk) sends the student writes; signIn() makes the account first and returns its ID.
 const mk = env => {
   const store = memoryStore(); const core = createCore({ store, env, clerk: testClerk() });
-  const call = (m, path, body, t = '') => core.handle(m, path, body || {}, '1.1.1.1', { admin: t, mentor: t }, undefined, studentAuth(m, path, STUDENT, false));
+  const call = (m, path, body, t = '', bearer = studentAuth(m, path, STUDENT, false)) => core.handle(m, path, body || {}, '1.1.1.1', { admin: t, mentor: t }, undefined, bearer);
   const signIn = async () => { await core.handle('GET', '/api/me', {}, '1.1.1.1', {}, undefined, 'Bearer test:' + STUDENT); return (await store.get('acctmail', STUDENT)).id; };
   return { store, call, signIn };
 };
@@ -52,28 +52,30 @@ test('without demo mode the admin hint and demo accounts show nothing', async ()
   expect((await call('GET', '/api/mentor/demo-accounts')).data).toEqual({ show: false, accounts: [] });
   expect((await call('GET', '/api/team/demo-accounts')).data).toEqual({ show: false, accounts: [] });
 });
-test('without demo mode a mentor code is never returned', async () => {
+// The demo identity ("Bearer demo:<email>") stands in for Clerk only in demo mode on a local or staging address.
+const demoLogin = (call, email) => call('POST', '/api/mentor/clerk-login', {}, '', 'Bearer demo:' + email);
+test('without demo mode the demo sign-in opens nothing', async () => {
   const { store, call } = mk({ SESSION_PEPPER: 'test-only', ...MAIL_ENV }); await store.put('mentor', 'm1', asha);
-  const r = await withMailApi(() => call('POST', '/api/mentor/otp', { email: 'asha@example.com' }));
-  expect(r.status).toBe(200); expect(r.data.demoCode).toBeUndefined();
+  const r = await demoLogin(call, 'asha@example.com');
+  expect(r.status).not.toBe(200); expect(r.cookies).toBeUndefined(); expect(store.count('sess')).toBe(0);
 });
 test('without demo mode the owner logs in with ADMIN_EMAIL and ADMIN_PASSWORD only', async () => {
   const { call } = mk({ ...OWNER });
   expect((await call('POST', '/api/admin/login', { email: 'owner@example.com', password: 'test-only' })).status).toBe(200);
   expect((await call('POST', '/api/admin/login', { email: 'admin@demo.in', password: 'Demo@2026' })).status).toBe(401);
 });
-test('demo mode keeps the default login, hint, demo accounts and codes', async () => {
+test('demo mode keeps the default login, hint, demo accounts and the demo sign-in', async () => {
   const { call } = mk(DEMO_ENV);
   expect((await call('POST', '/api/admin/login', { email: 'admin@demo.in', password: 'Demo@2026' })).status).toBe(200);
   expect((await call('GET', '/api/admin/hint')).data).toEqual({ show: true, email: 'admin@demo.in', password: 'Demo@2026' });
   const accounts = (await call('GET', '/api/mentor/demo-accounts')).data.accounts; expect(accounts.length).toBeGreaterThan(0);
-  expect((await call('POST', '/api/mentor/otp', { email: accounts[0].email })).data.demoCode).toBeTruthy();
+  expect((await demoLogin(call, accounts[0].email)).status).toBe(200);
 });
-test('demo mode: an owner password hides the hint and DEMO_SHOW_OTP=false hides codes', async () => {
+test('demo mode: an owner password hides the hint and DEMO_SHOW_OTP=false turns the demo sign-in off', async () => {
   const { store, call } = mk({ ...DEMO_ENV, DEMO_SHOW_OTP: 'false', ...OWNER }); await store.put('mentor', 'm1', asha);
   expect((await call('POST', '/api/admin/login', { email: 'owner@example.com', password: 'test-only' })).status).toBe(200);
   expect((await call('GET', '/api/admin/hint')).data.show).toBe(false);
-  expect((await call('POST', '/api/mentor/otp', { email: 'asha@example.com' })).data.demoCode).toBeUndefined();
+  expect((await demoLogin(call, 'asha@example.com')).status).not.toBe(200);
 });
 test('health reports whether demo mode is on', async () => {
   expect((await mk({}).call('GET', '/api/health')).data.demo).toBe(false);
@@ -85,15 +87,15 @@ for (const v of [undefined, '', 'false', 'TRUE', 'True', '1', 'yes', 'on', ' tru
   test(`no demo behaviour: DEMO_MODE=${JSON.stringify(v)}`, async () => {
     const env = { ...DEMO_ENV, DEMO_MODE: v, DEMO_SHOW_OTP: 'true', ADMIN_EMAIL: 'owner@example.com', ADMIN_PASSWORD: 'test-only', SESSION_PEPPER: 'test-only', ...MAIL_ENV };
     const store = memoryStore(); const core = createCore({ store, env, clerk: testClerk() });
-    const call = (m, path, body, t = '') => core.handle(m, path, body || {}, '1.1.1.1', { admin: t, mentor: t }, undefined, studentAuth(m, path, STUDENT, false));
+    const call = (m, path, body, t = '', bearer = studentAuth(m, path, STUDENT, false)) => core.handle(m, path, body || {}, '1.1.1.1', { admin: t, mentor: t }, undefined, bearer);
     expect((await call('GET', '/api/mentors')).data.mentors).toEqual([]);          // no sample data
     expect(store.count('mentor') + store.count('booking')).toBe(0);
     await store.put('mentor', 'm1', asha);
     const t = cookieToken(await call('POST', '/api/admin/login', { email: env.ADMIN_EMAIL, password: env.ADMIN_PASSWORD }));
     expect((await call('POST', '/api/admin/reset', {}, t)).status).toBe(403);       // no reset, even for the owner
     expect(store.count('mentor')).toBe(1);
-    const otp = await withMailApi(() => call('POST', '/api/mentor/otp', { email: 'asha@example.com' }));
-    expect(otp.status).toBe(200); expect(otp.data.demoCode).toBeUndefined();         // no visible code
+    const demo = await demoLogin(call, 'asha@example.com');
+    expect(demo.status).not.toBe(200); expect(demo.cookies).toBeUndefined();         // no demo sign-in, even with Clerk on
     expect((await call('GET', '/api/admin/hint')).data).toEqual({ show: false });
     expect((await call('GET', '/api/mentor/demo-accounts')).data.accounts).toEqual([]);
   });

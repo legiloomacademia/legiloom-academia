@@ -48,7 +48,7 @@ for (const [name, env] of [
     const { store, call } = await site({ SESSION_PEPPER: 'test-only', ...env }); const before = store.dump();
     await withMailApi(async calls => {
       for (const [m, p, body] of [['GET', '/api/mentors'], ['GET', '/api/session'], ['GET', '/api/admin/hint'], ['GET', '/api/admin/data'], ['POST', '/api/admin/reset'],
-        ['POST', '/api/admin/login', { email: 'admin@demo.in', password: 'Demo@2026' }], ['GET', '/api/mentor/demo-accounts'], ['POST', '/api/mentor/otp', { email: asha.email }],
+        ['POST', '/api/admin/login', { email: 'admin@demo.in', password: 'Demo@2026' }], ['GET', '/api/mentor/demo-accounts'], ['POST', '/api/mentor/clerk-login'],
         ['POST', '/api/bookings', student({ mentorId: 'm1' })], ['GET', '/api/nothing']]) expect(await call(m, p, body), p).toEqual(CLOSED);
       expect(calls).toHaveLength(0);
     });
