@@ -8,6 +8,8 @@
 // CRON_SECRET (a secret): lets the cron Worker (workers/cron) start the due reminders at /api/cron/mail. Without it that address answers 404.
 // Razorpay: RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and RAZORPAY_WEBHOOK_SECRET. Live keys work only with a production SITE_URL, test keys only on staging or
 // localhost; anything else keeps payments closed (paymentsMode in lib/payments.mjs).
+// Clerk sign-in: CLERK_PUBLISHABLE_KEY (text) and CLERK_SECRET_KEY (a secret). Test keys work only on staging or localhost, live keys only with a
+// production SITE_URL; any other mix turns sign-in off (clerkMode in lib/clerk.mjs).
 // Required outside demo mode: SESSION_PEPPER (a secret; login codes are hashed with it). Without it, mentor and team logins answer 503.
 import { d1Store } from '../lib/store.mjs';
 import { createCore, DOWN, isHealth } from '../lib/core.mjs';
@@ -39,8 +41,8 @@ export async function onRequest({ request, env, waitUntil }) {
   const ip = request.headers.get('cf-connecting-ip') || '';
   const jar = Object.fromEntries((request.headers.get('cookie') || '').split(';').map(c => c.trim().split('=')));
   const cookies = { admin: jar['__Host-lg_admin'] || '', mentor: jar['__Host-lg_mentor'] || '' };
-  // Sessions travel only in these HttpOnly cookies; an Authorization header is ignored.
-  const r = await core.handle(request.method, url.pathname, body, ip, cookies, request.headers.get('x-cron-secret'));
+  // Owner, mentor and team sessions travel only in these HttpOnly cookies. The Authorization header is read only as a student's Clerk token.
+  const r = await core.handle(request.method, url.pathname, body, ip, cookies, request.headers.get('x-cron-secret'), request.headers.get('authorization') || '');
   const headers = new Headers(HEADERS);
   for (const c of r.cookies || []) headers.append('set-cookie', c);   // one header per cookie
   return new Response(JSON.stringify(r.data), { status: r.status, headers });

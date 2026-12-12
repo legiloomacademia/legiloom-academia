@@ -5,12 +5,12 @@ import { network } from '../util.mjs';
 import { validEmail, normPhone, showPhone, txt } from '../../../public/validate.mjs';
 
 export async function handle(ctx, req) {
-  const { store, env, ok, err, badFields, take, issueCode, mayEmailCode, checkCode, PEPPER, audit, sendMail, newSession, endSession, sessionCookie, actor, mentors, SHOW_OTP, DEMO, MAIL_LIVE, waitUntil } = ctx;
+  const { ACCOUNTS, clerk, store, env, ok, err, badFields, take, issueCode, mayEmailCode, checkCode, PEPPER, audit, sendMail, newSession, endSession, sessionCookie, actor, mentors, SHOW_OTP, DEMO, MAIL_LIVE, waitUntil } = ctx;
   const { method, seg, body, ip, cookies } = req;
   const p0 = seg[0], p1 = seg[1], p2 = seg[2], p3 = seg[3];
     if (p0 === 'session' && !p1 && method === 'GET') {
       const a = await actor(cookies.admin), m = await actor(cookies.mentor);
-      return ok({ admin: a ? { name: a.name, owner: !!a.owner } : null, mentor: m ? { name: m.name } : null });
+      return ok({ admin: a ? { name: a.name, owner: !!a.owner } : null, mentor: m ? { name: m.name } : null, accounts: ACCOUNTS, clerkKey: clerk.key });
     }
     // Ends only the named console's session: a mentor whose team console runs on the mentor cookie keeps it when leaving the team console.
     if (p0 === 'logout' && !p1 && method === 'POST') {

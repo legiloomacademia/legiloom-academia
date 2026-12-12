@@ -13,8 +13,10 @@ export const CLERK_ENV = { SITE_URL: STAGING, CLERK_PUBLISHABLE_KEY: PK_TEST, CL
 const ISS = 'https://test-app.clerk.accounts.dev';
 
 // A fake Clerk: its own RSA key, a JWKS address and a Backend API with users you add.
+// One key pair for the whole file, as one Clerk instance has: the server caches an instance's keys per worker.
+let PAIR;
 export async function fakeClerk() {
-  const pair = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+  const pair = PAIR || (PAIR = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']));
   const jwk = { ...(await crypto.subtle.exportKey('jwk', pair.publicKey)), kid: 'k1', alg: 'RS256', use: 'sig' };
   const users = {}; const calls = { jwks: 0, user: 0, del: 0 }; let down = false;
   const t = () => Math.floor(Date.now() / 1000);
@@ -115,4 +117,80 @@ test('user: only verified addresses count; the primary only when verified; a Goo
   expect(await c.user('../users')).toBeNull();   // never builds another API address
   expect(await c.remove('user_2')).toBe(true); expect(k.users.user_2).toBeUndefined();
   k.setDown(true); expect((await c.user('user_1')).status).toBe(503);
+});
+
+// ---- the D1 mirror, through the core ----
+import { createCore } from '../functions/lib/core.mjs';
+import { memoryStore } from './memory-store.mjs';
+import { DEMO_ENV } from './helpers.mjs';
+
+async function site(env = CLERK_ENV, { lag = false } = {}) {
+  const k = await fakeClerk(); const store = memoryStore({ lag });
+  const core = createCore({ store, env, clerkFetch: k.fetch });
+  const call = (m, path, body, bearer, ip = '1.1.1.1', cookies = {}) => core.handle(m, path, body || {}, ip, cookies, undefined, bearer);
+  const me = async (claims, ip) => call('GET', '/api/me', {}, 'Bearer ' + await k.sign(claims), ip);
+  return { k, store, core, call, me };
+}
+
+test('first sign-in mirrors the verified email into one account; the same session makes no more Clerk calls', async () => {
+  const { k, store, me } = await site();
+  k.addUser('user_1', [['Priya@Gmail.com', true]]);
+  const r = await me();
+  expect(r.status).toBe(200);
+  expect(r.data.account).toMatchObject({ name: 'Priya Nair', email: 'priya@gmail.com', phone: '', blocked: false });
+  expect(store.count('account')).toBe(1); expect(store.count('acctclerk')).toBe(1); expect(store.count('acctmail')).toBe(1);
+  const calls = k.calls.user; await me(); await me();
+  expect(k.calls.user, 'same sid: no Backend API call').toBe(calls);
+  await me({ sid: 'sess_2' });
+  expect(k.calls.user, 'a new session syncs once').toBe(calls + 1);
+});
+
+test('two first sign-ins at the same moment make one account', async () => {
+  const { k, store, me } = await site(CLERK_ENV, { lag: true });
+  k.addUser('user_1', [['priya@gmail.com', true]]);
+  const rs = await Promise.all([me({ sid: 'a' }), me({ sid: 'b' }), me({ sid: 'c' })]);
+  expect(rs.map(r => r.status)).toEqual([200, 200, 200]);
+  expect(store.count('account')).toBe(1);
+  expect(new Set(rs.map(r => r.data.account.email)).size).toBe(1);
+});
+
+test('an unverified primary email gets 403 and no rows; a re-created Clerk user with the same email keeps the account', async () => {
+  const { k, store, me, call } = await site();
+  k.addUser('user_1', [['new@gmail.com', false, 'from_oauth_google'], ['other@gmail.com', true]]);
+  const r = await me();
+  expect(r.status).toBe(403); expect(r.data.error).toBe('Verify your email in Manage account first.');
+  expect(store.count('account') + store.count('acctmail') + store.count('acctclerk')).toBe(0);
+  k.addUser('user_2', [['asha@gmail.com', true]]); await me({ sub: 'user_2' });
+  const first = (await store.all('account'))[0];
+  k.addUser('user_3', [['asha@gmail.com', true]]);                    // the old Clerk user was deleted, a new one signed up
+  expect((await me({ sub: 'user_3', sid: 's3' })).status).toBe(200);
+  expect(store.count('account')).toBe(1);
+  expect((await store.get('acctclerk', 'user_3')).id).toBe(first.id);
+  expect((await call('GET', '/api/me', {}, '')).status).toBe(401);
+});
+
+test('an email change in Clerk moves the email lock at the next session', async () => {
+  const { k, store, me } = await site();
+  k.addUser('user_1', [['old@gmail.com', true]]); await me();
+  const id = (await store.get('acctmail', 'old@gmail.com')).id;
+  k.addUser('user_1', [['new@gmail.com', true]]);
+  expect((await me()).data.account.email, 'same session: not yet').toBe('old@gmail.com');
+  expect((await me({ sid: 'sess_9' })).data.account.email).toBe('new@gmail.com');
+  expect(await store.get('acctmail', 'old@gmail.com')).toBeNull();
+  expect((await store.get('acctmail', 'new@gmail.com')).id).toBe(id);
+});
+
+test('the demo identity works only in demo mode; with sign-in off the answer is 503', async () => {
+  const demo = await site(DEMO_ENV);
+  const r = await demo.call('GET', '/api/me', {}, 'Bearer demo:asha.rao@gmail.com');
+  expect(r.status).toBe(200); expect(r.data.account.email).toBe('asha.rao@gmail.com');
+  expect((await demo.call('GET', '/api/me', {}, 'Bearer demo:not-an-email')).status).toBe(401);
+  const real = await site();
+  expect((await real.call('GET', '/api/me', {}, 'Bearer demo:asha.rao@gmail.com')).status).toBe(401);
+  const off = await site({ SITE_URL: 'https://academia.legiloom.org', CLERK_PUBLISHABLE_KEY: PK_TEST, CLERK_SECRET_KEY: 'sk_test_only' });
+  expect((await off.call('GET', '/api/me', {}, 'Bearer ' + await off.k.sign())).status).toBe(503);
+  expect((await off.call('GET', '/api/health')).data.accounts).toBe('not configured');
+  expect((await real.call('GET', '/api/health')).data.accounts).toBe('clerk');
+  expect((await demo.call('GET', '/api/session')).data).toMatchObject({ accounts: 'demo', clerkKey: '' });
+  expect((await real.call('GET', '/api/session')).data).toMatchObject({ accounts: 'clerk', clerkKey: PK_TEST });
 });

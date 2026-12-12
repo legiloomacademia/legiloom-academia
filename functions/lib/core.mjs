@@ -11,6 +11,8 @@ import { createSlots } from './slots.mjs';
 import { createBookings, mentorFees } from './bookings.mjs';
 import { createPayments } from './payments.mjs';
 import { razorpayClient } from './razorpay.mjs';
+import { createClerk } from './clerk.mjs';
+import { createAccounts } from './accounts.mjs';
 import { SUGG, classify } from './ai.mjs';
 import * as publicRoutes from './routes/public.mjs';
 import * as studentRoutes from './routes/student.mjs';
@@ -18,6 +20,7 @@ import * as researchRoutes from './routes/research.mjs';
 import * as loginRoutes from './routes/login.mjs';
 import * as mentorRoutes from './routes/mentor.mjs';
 import * as adminRoutes from './routes/admin.mjs';
+import * as accountRoutes from './routes/accounts.mjs';
 import { validateForm, validEmail, validName, normPhone, showPhone, txt } from '../../public/validate.mjs';
 export { validateForm, validEmail, validName, normPhone, showPhone, txt, PATHS, PERMS, DURATIONS, REPLY_HOURS, DEGREES, SEMS, LANGS, PTYPES, HOURS, demoMode, slotKey, slotMs, hourLabel, slotLabel, maskContact, mentorFees };
 
@@ -49,6 +52,11 @@ export function createCore(opts) {
   const { ensureSeed, seedOnce } = createSeed({ store, now, env, fileRows, compose, grantAccess });
   const { slotsFor, claimSlot, holdSlot, offerSlots, takenSet, altChoicesFor, isOpen } = createSlots({ store, now, bookings });
 
+  // Clerk sign-in for students, mentors and team. opts.clerkFetch: tests answer for Clerk; nothing here calls Clerk at start-up.
+  const clerk = createClerk({ env, fetch: opts.clerkFetch });
+  const ACCOUNTS = { clerk: 'clerk', demo: 'demo' }[clerk.mode] || 'not configured';
+  const { studentOf, writerOf, identityOf } = createAccounts({ store, now, clerk, take, SHOW_OTP });
+
   const payments = createPayments({ store, now, env, rz: opts.razorpay || razorpayClient(env), waitUntil, audit, mailAccess, settings, sendMail, bookingMails, claimSlot, offerSlots, altChoicesFor, checkFile, saveFile, dropFile });
 
   const ok = (data, cookies) => (cookies ? { status: 200, data, cookies } : { status: 200, data });   // cookies: Set-Cookie values
@@ -57,16 +65,16 @@ export function createCore(opts) {
 
   const ctx = { store, ai, now, DEMO, NO_PAY, payments, ok, err, badFields, limit, take, issueCode, mayEmailCode, checkCode, openWithToken, reissueAccess, grantAccess, PEPPER, audit, checkChallenge, checkFile, saveFile, dropFile, loadFile, sendMail, bookingMails,
     settings, mentors, pathsLive, newId, msgsFor, studentView, researchStudentView, slotsFor, claimSlot, holdSlot, offerSlots, takenSet, isOpen,
-    env, newSession, endSession, sessionCookie, actor, can, bookings, settingsFor, declinesThisMonth, mentorView, paidView, adminView, altChoicesFor, cleanLink, mailCtx, compose, MAIL_LABEL, MAIL_CAP, MAIL_LIVE, MAIL_OFF, waitUntil, seedOnce, SHOW_OTP, ADMIN_EMAIL, ADMIN_PASSWORD };
+    env, newSession, endSession, sessionCookie, actor, can, bookings, settingsFor, declinesThisMonth, mentorView, paidView, adminView, altChoicesFor, cleanLink, mailCtx, compose, MAIL_LABEL, MAIL_CAP, MAIL_LIVE, MAIL_OFF, waitUntil, seedOnce, SHOW_OTP, ADMIN_EMAIL, ADMIN_PASSWORD, clerk, ACCOUNTS, studentOf, writerOf, identityOf };
 
-  async function route(method, path, body, ip, cookies) {
+  async function route(method, path, body, ip, cookies, bearer) {
     body = body || {};
     const seg = path.replace(/^\/api\/?/, '').split('/').filter(Boolean);
     const p0 = seg[0], p1 = seg[1], p2 = seg[2], p3 = seg[3];
 
     // Moved route files return null for paths that are not theirs.
-    const req = { method, seg, body, ip, cookies: cookies || {} };   // cookies: { admin, mentor } session tokens
-    for (const r of [publicRoutes, studentRoutes, researchRoutes, loginRoutes, mentorRoutes, adminRoutes]) { const out = await r.handle(ctx, req); if (out) return out; }
+    const req = { method, seg, body, ip, cookies: cookies || {}, bearer: bearer || '' };   // cookies: { admin, mentor } session tokens; bearer: a student's Clerk token
+    for (const r of [publicRoutes, studentRoutes, researchRoutes, loginRoutes, mentorRoutes, adminRoutes, accountRoutes]) { const out = await r.handle(ctx, req); if (out) return out; }
 
     return err(404, 'Not found');
   }
@@ -79,7 +87,7 @@ export function createCore(opts) {
       console.error('Health check failed:', e);
       return { status: 503, data: DOWN };
     } finally { clearTimeout(timer); }
-    const data = { ok: true, db: true, ai: !!ai, calls: 'zoom', mail: MAIL_LIVE ? 'brevo' : MAIL_OFF ? 'not configured' : 'outbox', payments: payments.mode === 'off' ? 'not configured' : payments.mode, demo: DEMO };
+    const data = { ok: true, db: true, ai: !!ai, calls: 'zoom', mail: MAIL_LIVE ? 'brevo' : MAIL_OFF ? 'not configured' : 'outbox', payments: payments.mode === 'off' ? 'not configured' : payments.mode, accounts: ACCOUNTS, demo: DEMO };
     if (BLOCKED) return { status: 503, data: { ...data, ok: false, error: 'DEMO_MODE or DEMO_SHOW_OTP is set, but SITE_URL is not a local or staging address. The site is closed until both are deleted and it is deployed again.' } };
     return ok(data);
   }
@@ -100,8 +108,8 @@ export function createCore(opts) {
       try { return await payments.webhook(raw, sig, eventId); }
       catch (e) { console.error('Webhook failed, Razorpay will send it again:', e.message); return err(500, 'Please send it again.'); }
     },
-    // cronKey: the x-cron-secret header, used only by the cron Worker's call.
-    async handle(method, path, body, ip, cookies, cronKey) {
+    // cronKey: the x-cron-secret header, used only by the cron Worker's call. bearer: the Authorization header, read only as a student's Clerk token.
+    async handle(method, path, body, ip, cookies, cronKey, bearer) {
       // Ahead of seeding and mail: both use the database, so either can throw or hang when it is down.
       if (isHealth(path)) return health();
       if (BLOCKED) return err(503, DOWN.error);   // before anything reads, seeds, resets or emails
@@ -109,7 +117,7 @@ export function createCore(opts) {
       await ensureSeed();
       try { await processMail(); } catch (e) { /* never block a request on email */ }
       await payments.tick();
-      try { return await route(method, path, body, ip, cookies); }
+      try { return await route(method, path, body, ip, cookies, bearer); }
       catch (e) { if (env.DEBUG_ERRORS) console.error(e); return { status: 500, data: { error: 'Something went wrong. Please try again.' } }; }
     }
   };
