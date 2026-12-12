@@ -28,6 +28,15 @@ export function checkRequest(f) {
   }
   return Object.keys(e).length ? { fields: e } : out;
 }
+// A deleted account's booking or paper: payment, refund and consent fields stay (accounting and disputes need them);
+// everything the student gave us goes, and so do the access-link hashes, so old links stop opening. Files are dropped by the caller.
+export const GONE = 'Deleted account';
+export function anonymize(tbl, d, t) {
+  const { tokHash, tokHashMail, tokHashMailAt, ...keep } = d;
+  const common = { phone: '', email: '', college: '', guardian: null, notes: '', fileRemoved: '', account: null, deletedAt: t };
+  if (tbl === 'booking') return { ...keep, ...common, student: GONE, degree: '', sem: '', lang: '', doubt: '', challenge: '', link: null, paper: null };
+  return { ...keep, ...common, name: GONE, title: '', file: null, result: d.result ? { ...d.result, summary: '', report: null } : null };
+}
 export const maskEmail = e => String(e || '').replace(/^(.)[^@]*(@.*)$/, '$1•••$2');
 const nameOf = email => String(email).split('@')[0].split(/[._-]+/).filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join(' ').slice(0, 80);
 

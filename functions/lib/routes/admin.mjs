@@ -200,7 +200,7 @@ export async function handle(ctx, req) {
       if (p1 === 'launch' && method === 'POST') { if (!can(a, 'requests')) return deny(); const live = (await store.get('meta', 'live')) || {}; live[body.id] = true; await store.put('meta', 'live', live); await audit(a.name, 'opened path ' + body.id); return ok({ done: true }); }
 
       // ----- owner-only: mentors, team, settings, fees, reset -----
-      if (['mentors', 'team', 'settings', 'fees', 'reset', 'access-requests'].includes(p1) && !a.owner) return err(403, OWNER_ONLY);
+      if (['mentors', 'team', 'settings', 'fees', 'reset', 'access-requests', 'accounts'].includes(p1) && !a.owner) return err(403, OWNER_ONLY);
       const emailTaken = async em => [...(await mentors()), ...(await store.all('staff'))].some(x => String(x.email || '').toLowerCase() === em);
       if (p1 === 'reset' && method === 'POST') { if (!demoMode(env)) return err(403, 'Reset is only available on the demo site.'); await seedOnce(); await endSession(cookies.admin); const tok = await newSession('owner', ADMIN_EMAIL, 12); await audit('admin', 'demo data reset'); return ok({ done: true }, [sessionCookie('admin', tok, 12)]); }
       if (p1 === 'settings' && method === 'PUT') {
@@ -295,6 +295,20 @@ export async function handle(ctx, req) {
         } else return err(400, 'Unknown action');
         await store.put('staff', s.id, s); if (!s.active) await endSessionsOf('staff', s.id); await audit(a.name, s.name + ' ' + msg);
         return ok({ done: true, msg: s.name + ': ' + msg });
+      }
+      // Student accounts: search by email (up to 50, newest first) and block or unblock. A blocked student can read but not book or send papers.
+      if (p1 === 'accounts' && !p2 && method === 'GET') {
+        const q = clean(body.q, 120).toLowerCase(), bks = await bookings(), papers = await store.all('research');
+        const list = (await store.all('account')).filter(x => x.email.includes(q)).sort((x, y) => y.createdAt - x.createdAt).slice(0, 50);
+        return ok({ accounts: list.map(x => ({ id: x.id, email: x.email, name: x.name, phone: x.phone || '', phoneShown: x.phone ? showPhone(x.phone) : '', blocked: !!x.blocked, blockedAt: x.blocked ? stamp(x.blocked.at) + ' by ' + x.blocked.by : '',
+          created: stamp(x.createdAt), seen: stamp(x.seenAt || x.createdAt), bookings: bks.filter(b => b.account === x.id).length, papers: papers.filter(r => r.account === x.id).length })) });
+      }
+      if (p1 === 'accounts' && p2 && p3 === 'action' && method === 'POST') {
+        const x = await store.get('account', p2); if (!x) return err(404, 'Account not found');
+        if (body.action !== 'block' && body.action !== 'unblock') return err(400, 'Unknown action');
+        x.blocked = body.action === 'block' ? { at: now(), by: a.name } : null;
+        await store.put('account', x.id, x); await audit(a.name, body.action + 'ed student ' + maskEmail(x.email) + ' (' + x.id + ')');
+        return ok({ done: true, msg: maskEmail(x.email) + (x.blocked ? ' is blocked.' : ' is unblocked.') });
       }
       // An access request: approve makes the mentor (hidden until activated) or team member (no sections); reject starts the 7-day wait.
       if (p1 === 'access-requests' && p2 && p3 === 'action' && method === 'POST') {
