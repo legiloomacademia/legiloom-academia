@@ -2,7 +2,7 @@
 // Runs in both projects (desktop and phone).
 import { test } from '@playwright/test';
 import fs from 'node:fs';
-import { check as T, resetData, mentorLoginUI, toastHas, solveChallenge, watchErrors, ADMIN } from './helpers.mjs';
+import { check as T, resetData, mentorLoginUI, toastHas, solveChallenge, watchErrors, ADMIN, signInAs } from './helpers.mjs';
 
 test('full walkthrough: research desk, free booking, chat, Zoom link, feedback, admin, team, warnings', async ({ page }, info) => {
   const W = page.viewportSize().width;
@@ -18,6 +18,7 @@ test('full walkthrough: research desk, free booking, chat, Zoom link, feedback, 
   const sleep = ms => p.waitForTimeout(ms);
 
   await resetData();
+  await signInAs(p, 'kriti@college.edu');   // booking and sending papers need a signed-in student
   await p.goto('/'); await sleep(1500);
 
   let rsId, bkId, bkLink;
@@ -37,7 +38,7 @@ test('full walkthrough: research desk, free booking, chat, Zoom link, feedback, 
   await test.step('research submission, spam check, failed payment and retry', async () => {
     await p.click('#research button:has-text("Submit my paper")'); await p.waitForSelector('#rs-form');
     await p.fill('[data-t="rs-name"]', 'Meera Joshi'); await p.fill('[data-t="rs-mobile"]', '9822011111'); await p.fill('[data-t="rs-title"]', 'Data protection and consent under the DPDP Act');
-    await p.fill('[data-t="rs-email"]', 'meera.joshi@gmail.com'); await p.fill('[data-t="rs-college"]', 'ILS Law College, Pune');
+    await p.fill('[data-t="rs-college"]', 'ILS Law College, Pune');
     await p.check('input[value="remove"]');
     await p.setInputFiles('[data-t="rs-file"]', PDF); await sleep(300);
     T('pay button disabled until agreement', await p.isDisabled('[data-t="rs-pay"]'));
@@ -56,9 +57,9 @@ test('full walkthrough: research desk, free booking, chat, Zoom link, feedback, 
     await p.check('.demo-bar input[type=checkbox]');
     await p.click('#rs-form button:has-text("Close")').catch(() => {});
     await p.click('#research button:has-text("Submit my paper")'); await p.waitForSelector('[data-t="rs-name"]');
-    T('form is blank after the previous submission', (await p.inputValue('[data-t="rs-name"]')) === '' && (await p.inputValue('[data-t="rs-mobile"]')) === '');
+    T('the paper fields are blank after the previous submission; the account fills its own email and phone', (await p.inputValue('[data-t="rs-title"]')) === '' && (await p.inputValue('[data-t="rs-email"]')) === 'kriti@college.edu');
     await p.fill('[data-t="rs-name"]', 'Arjun Rao'); await p.fill('[data-t="rs-mobile"]', '9822022222'); await p.fill('[data-t="rs-title"]', 'Arbitrability of IP disputes in India');
-    await p.fill('[data-t="rs-email"]', 'arjun.rao@gmail.com'); await p.fill('[data-t="rs-college"]', 'Symbiosis Law School');
+    await p.fill('[data-t="rs-college"]', 'Symbiosis Law School');
     await p.setInputFiles('[data-t="rs-file"]', PDF); await p.check('[data-t="rs-adult-yes"]'); await p.check('[data-t="rs-agree"]');
     await solveChallenge(p, '[data-t="rs-chal"]'); await p.click('[data-t="rs-pay"]');
     await p.waitForSelector('#rs-form :text("Payment didn\'t go through")', { timeout: 8000 });
@@ -76,7 +77,7 @@ test('full walkthrough: research desk, free booking, chat, Zoom link, feedback, 
     await p.waitForSelector('#book button.chip[aria-label]:not([disabled])');
     const slots = p.locator('#book button.chip[aria-label]:not([disabled])'); const n = await slots.count(); await slots.nth(Math.min(n - 1, 4)).click();
     await p.click('[data-t="dur-20"]');
-    await p.fill('[data-t="name"]', 'Kriti Nair'); await p.fill('[data-t="phone"]', '9822033333'); await p.fill('[data-t="email"]', 'kriti@college.edu');
+    await p.fill('[data-t="name"]', 'Kriti Nair'); await p.fill('[data-t="phone"]', '9822033333');
     await p.fill('[data-t="college"]', 'NMIMS School of Law'); await p.selectOption('[data-t="degree"]', 'BA LLB'); await p.selectOption('[data-t="sem"]', '8');
     await p.fill('[data-t="doubt"]', 'Please review my draft paper and suggest suitable journals for it.');
     await p.setInputFiles('[data-t="paper-file"]', PDF); await p.check('[data-t="f-adult-yes"]'); await p.check('[data-t="agree"]');
@@ -188,14 +189,13 @@ test('full walkthrough: research desk, free booking, chat, Zoom link, feedback, 
     await p.click('[data-tab="mail"]'); await sleep(300);
     const mails = await p.textContent('.a-main');
     T('Emails tab lists the walkthrough\'s emails', /kriti@college\.edu/.test(mails) && /Meeting link/.test(mails) && /Payment received|Request received/.test(mails) && /Report ready/.test(mails), mails.slice(0, 300));
-    T('login codes are never shown in the outbox', !/login code is: \d{6}/.test(mails));
     await p.click('.a-head button:has-text("Log out")'); await sleep(500);
   });
 
   await test.step('team member sees only the granted section', async () => {
     await p.click('[data-t="team-tab"]'); await sleep(500);
-    await p.fill('[data-t="t-email"]', 'priya.pub@example.com'); await p.click('main button:has-text("Email me a code")'); await p.waitForSelector('.hint b');
-    await p.fill('input[autocomplete="one-time-code"]', (await p.textContent('.hint b')).trim()); await p.click('main button:has-text("Verify")');
+    await p.waitForSelector('[data-t="t-demo"] option[value="priya.pub@example.com"]', { state: 'attached' });
+    await p.selectOption('[data-t="t-demo"]', 'priya.pub@example.com');   // the demo sign-in as this team member
     await p.waitForSelector('[data-tab]');
     const ttabs = await p.$$eval('[data-tab]', e => e.map(x => x.dataset.tab));
     // Task 24 (F27): research staff also get the research mails in the Emails tab

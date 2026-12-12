@@ -136,7 +136,7 @@ const oldKeys = page => page.evaluate(() => ['mb_atoken', 'mb_mtoken'].filter(k 
 test('after a UI login localStorage holds no token, the reply has none, and a reload stays signed in', async ({ page }) => {
   const errs = watchErrors(page);
   // mentor
-  const mReply = page.waitForResponse(r => r.url().endsWith('/api/mentor/login'));
+  const mReply = page.waitForResponse(r => r.url().endsWith('/api/mentor/clerk-login'));
   await mentorLoginUI(page, 'Vikram');
   expect.soft('token' in await (await mReply).json(), 'mentor login JSON carries no token').toBe(false);
   expect.soft(await oldKeys(page), 'mentor: no token in localStorage').toEqual([]);

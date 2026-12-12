@@ -2,7 +2,7 @@
 // email login codes, form validation, WhatsApp help group, About, Terms/Privacy, real student reviews,
 // two admin devices at once.
 import { test } from '@playwright/test';
-import { api, check, resetData, adminToken, mentorToken, firstOpenSlot, watchErrors, student, signIn } from './helpers.mjs';
+import { api, check, resetData, adminToken, mentorToken, firstOpenSlot, watchErrors, student, signIn, signInAs } from './helpers.mjs';
 
 const mails = async (tok, bookingId) => ((await api('GET', '/api/admin/data', null, tok)).data.mail || []).filter(m => !bookingId || m.bookingId === bookingId);
 
@@ -77,6 +77,7 @@ test.describe('desktop', () => {
   });
 
   test('student site: hero, pricing, validation, help group, about, reviews, legal pages', async ({ page }) => {
+    await signInAs(page, 'riya.sharma@gmail.com');   // booking needs a signed-in student
     const errs = watchErrors(page);
     await resetData();
     await page.goto('/'); await page.waitForTimeout(900);
@@ -95,13 +96,13 @@ test.describe('desktop', () => {
 
     // validation in the browser
     await page.locator('#book button.chip[aria-label]:not([disabled])').first().click();
-    await page.fill('[data-t="name"]', '12'); await page.fill('[data-t="email"]', 'abc'); await page.fill('[data-t="doubt"]', 'jsjksjsyj .');
+    await page.fill('[data-t="name"]', '12'); await page.fill('[data-t="doubt"]', 'jsjksjsyj .');
     await page.check('[data-t="f-adult-yes"]'); await page.check('[data-t="agree"]'); await page.click('[data-t="pay"]'); await page.waitForTimeout(400);
     const errTexts = await page.locator('#book .ferr').allInnerTexts();
-    check('inline errors for name, mobile, email, college, degree, semester, doubt and length', errTexts.length === 8, errTexts);
+    check('inline errors for name, mobile, college, degree, semester, doubt and length (the email is the account\'s)', errTexts.length === 7, errTexts);
     check('focus moves to the first problem', await page.evaluate(() => !!document.activeElement.closest('.fld.bad, .dur.bad')));
     await page.click('[data-t="dur-20"]');
-    await page.fill('[data-t="name"]', 'Riya Sharma'); await page.fill('[data-t="phone"]', '9811190011'); await page.fill('[data-t="email"]', 'riya.sharma@gmail.com');
+    await page.fill('[data-t="name"]', 'Riya Sharma'); await page.fill('[data-t="phone"]', '9811190011');
     await page.fill('[data-t="college"]', 'ILS Law College, Pune'); await page.selectOption('[data-t="degree"]', 'BA LLB'); await page.selectOption('[data-t="sem"]', '7');
     await page.fill('[data-t="doubt"]', 'How should I plan judiciary preparation with my final year exams?');
     await page.waitForTimeout(300);
@@ -116,7 +117,7 @@ test.describe('desktop', () => {
     await page.click('#book button:has-text("Book another session")');
     await page.locator('#book article', { hasText: 'Meera Kulkarni' }).locator('button:text-is("Book")').click(); await page.waitForSelector('[data-t="dur-10"]');
     await page.click('[data-t="dur-10"]'); await page.locator('#book button.chip[aria-label]:not([disabled])').first().click();
-    await page.fill('[data-t="name"]', 'Riya Sharma'); await page.fill('[data-t="phone"]', '9811190012'); await page.fill('[data-t="email"]', 'riya.sharma@gmail.com');
+    await page.fill('[data-t="name"]', 'Riya Sharma'); await page.fill('[data-t="phone"]', '9811190012');
     await page.fill('[data-t="college"]', 'ILS Law College, Pune'); await page.selectOption('[data-t="degree"]', 'BA LLB'); await page.selectOption('[data-t="sem"]', '7');
     await page.fill('[data-t="doubt"]', 'How should I plan judiciary preparation with my final year exams?');
     await page.check('[data-t="f-adult-yes"]'); await page.check('[data-t="agree"]'); await page.click('[data-t="pay"]'); await page.waitForSelector('#book :text("Payment didn\'t go through")', { timeout: 8000 });

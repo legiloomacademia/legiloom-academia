@@ -111,17 +111,18 @@ export async function firstOpenSlot(mentorId) {
   return r.data.days.flatMap(d => d.slots).find(s => s.state === 'open').key;
 }
 
-/** Logs in to the mentor portal through the UI with the demo code the page shows. */
+/** Logs in to the mentor portal through the UI: picking a demo account signs in as it (demo sign-in) and opens the portal. */
 export async function mentorLoginUI(page, nameContains) {
   await page.goto('/#/mentor');
-  await page.waitForSelector('main select');
+  await page.waitForSelector('main select option:nth-child(2)', { state: 'attached' });
   const v = await page.$$eval('main select option', (o, w) => (o.find(x => x.textContent.includes(w)) || {}).value, nameContains);
   await page.selectOption('main select', v);
-  await page.click('button:has-text("Email me a code")');
-  await page.waitForSelector('.hint b');
-  await page.fill('input[autocomplete="one-time-code"]', (await page.textContent('.hint b')).trim());
-  await page.click('button:has-text("Verify")');
   await page.waitForSelector('.row');
+}
+
+/** Signs the page in as a student with the demo identity, before it loads (and again on every reload). Call before page.goto. */
+export async function signInAs(page, email = STUDENT) {
+  await page.addInitScript(e => { try { sessionStorage.setItem('lg_demo', e); localStorage.setItem('lg_auth', '1'); } catch (x) {} }, email);
 }
 
 /** True when the toast shows text matching `re` within 5 s. */
