@@ -79,7 +79,7 @@ export async function handle(ctx, req) {
         if (!['pending', 'failed', 'expired'].includes(paymentStatus(b))) return err(400, 'This booking is already paid.');
         const m = await store.get('mentor', b.mentorId);
         if (!(await take('repay:' + b.id, 10, DAY))) return err(429, 'Too many tries for this booking today. Please make a new booking.');
-        if (!m || m.active === false || slotMs(b.slot) < now() + DAY - 3600000 || !(await holdSlot(b.mentorId, b.slot, b.id, PAY_HOLD_MS))) return err(409, 'That time is no longer free, so nothing was charged. Please make a new booking.');
+        if (!m || m.active === false || m.hidden || slotMs(b.slot) < now() + DAY - 3600000 || !(await holdSlot(b.mentorId, b.slot, b.id, PAY_HOLD_MS))) return err(409, 'That time is no longer free, so nothing was charged. Please make a new booking.');
         const next = { ...b }, order = await payments.open('booking', next);
         if (!order) return err(502, NO_ORDER);
         // the first try was confirmed in the meantime: the hold above must not stay a hold

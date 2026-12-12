@@ -6,7 +6,7 @@ const NAME_RE = /^\p{L}[\p{L}\p{M} .'-]{1,59}$/u;
 export const txt = v => String(v == null ? '' : v).trim();
 const wordCount = s => (txt(s).match(/\p{L}{2,}/gu) || []).length;
 // "Real" text: long enough, enough real words, not one key held down (stops entries like "jsjksjsyj .")
-function sensible(s, minChars, minWords) { const t = txt(s); return t.length >= minChars && wordCount(t) >= minWords && !/(.)\1{4,}/.test(t) && /[aeiouy]/i.test(t); }
+export function sensible(s, minChars, minWords) { const t = txt(s); return t.length >= minChars && wordCount(t) >= minWords && !/(.)\1{4,}/.test(t) && /[aeiouy]/i.test(t); }
 export function validEmail(s) { const t = txt(s); return t.length <= 120 && EMAIL_RE.test(t) && !/\.\./.test(t); }
 export function validName(s) { const t = txt(s).replace(/\s+/g, ' '); return NAME_RE.test(t) && (t.match(/\p{L}/gu) || []).length >= 2; }
 function validPhone(s) { const d = String(s || '').replace(/\D/g, ''); return /^[6-9]\d{9}$/.test(d.length === 12 && d.startsWith('91') ? d.slice(2) : d.length === 11 && d.startsWith('0') ? d.slice(1) : d); }

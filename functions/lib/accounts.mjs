@@ -2,13 +2,31 @@
 // Rows: account (A + 12 random) { id, clerk, email, name, phone, sid, blocked, createdAt, seenAt },
 // acctclerk (Clerk user ID) { id } and acctmail (verified email) { id }: the lock that keeps one account per email.
 import { rnd, network } from './util.mjs';
-import { validEmail } from '../../public/validate.mjs';
+import { validEmail, validName, normPhone, sensible, txt } from '../../public/validate.mjs';
+import { PATHS } from '../../public/config.mjs';
 
 // Where an access request stands for the login page. A rejected email may ask again after 7 days.
 export const REQUEST_COOLDOWN = 7 * 86400000;
 export function requestState(row, t) {
   if (!row || (row.status === 'rejected' && t >= row.decidedAt + REQUEST_COOLDOWN)) return { status: 'none' };
   return { status: row.status, retryAt: row.status === 'rejected' ? row.decidedAt + REQUEST_COOLDOWN : null };
+}
+// Checks an access request's own fields: { fields } on a problem, else the clean values. The email never comes from here.
+export function checkRequest(f) {
+  f = f || {}; const e = {}, role = f.role;
+  if (role !== 'mentor' && role !== 'team') return { fields: { role: 'Choose mentor or team.' } };
+  const name = txt(f.name).replace(/\s+/g, ' '), phone = normPhone(f.phone);
+  if (!validName(name) || name.length > 80) e.name = 'Enter your full name using letters only (up to 80 characters).';
+  if (!phone) e.phone = 'Enter a valid 10-digit Indian mobile number starting with 6, 7, 8 or 9.';
+  const out = { role, name, phone };
+  if (role === 'mentor') {
+    const bio = txt(f.bio).replace(/\s+/g, ' '), years = Number(f.years), words = new Set(bio.toLowerCase().split(/\W+/).filter(Boolean));
+    if (!PATHS.some(p => p.id === f.area && !p.other)) e.area = 'Choose your area of practice.';
+    if (!sensible(bio, 20, 4) || words.size < 4 || bio.length > 600) e.bio = 'Describe your work or qualification in a few real sentences (20 to 600 characters).';
+    if (f.years === '' || f.years === null || !Number.isInteger(years) || years < 0 || years > 60) e.years = 'Enter your years of experience as a whole number from 0 to 60.';
+    Object.assign(out, { area: f.area, bio, years });
+  }
+  return Object.keys(e).length ? { fields: e } : out;
 }
 export const maskEmail = e => String(e || '').replace(/^(.)[^@]*(@.*)$/, '$1•••$2');
 const nameOf = email => String(email).split('@')[0].split(/[._-]+/).filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join(' ').slice(0, 80);

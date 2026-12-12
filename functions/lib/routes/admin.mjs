@@ -6,8 +6,11 @@ import { validEmail, validName, normPhone, showPhone, txt } from '../../../publi
 import { CHANGED, mentorFees } from '../bookings.mjs';
 import { defaultAvail } from '../seed.mjs';
 import { paidFields, paymentStatus } from '../payments.mjs';
+import { maskEmail } from '../accounts.mjs';
 
 const DEMAND_BASE = { corporate: { count: 15, price: '₹299' } };   // demo mode only
+// The next free ID for a new mentor (m) or team member (s).
+const nextId = (rows, prefix) => prefix + (rows.reduce((mx, x) => Math.max(mx, parseInt(x.id.slice(1)) || 0), 0) + 1);
 
 export async function handle(ctx, req) {
   const { store, env, now, DEMO, MAIL_OFF, ok, err, take, audit, endSessionsOf, reissueAccess, sendMail, bookingMails, newSession, endSession, actor, can, settings, settingsFor, mentors, bookings, pathsLive, payments, paidView, adminView, altChoicesFor, holdSlot, offerSlots, mailCtx, compose, MAIL_LABEL, MAIL_CAP, seedOnce, loadFile, checkFile, saveFile, SHOW_OTP, ADMIN_EMAIL, ADMIN_PASSWORD, sessionCookie } = ctx;
@@ -71,6 +74,9 @@ export async function handle(ctx, req) {
           out.transactions = all.filter(b => b.pay !== 'free').map(b => tx(b, 'Session', b.student, b.amount || 0)).concat((await store.all('research')).filter(r => !r.reserved).map(r => tx(r, 'Paper', r.name, r.fee || 0))).sort((x, y) => y.ts - x.ts);
           out.mentorsFull = ms.map(m => ({ id: m.id, fees: mentorFees(m), name: m.name, role: m.role, cat: m.cat, about: m.about, exp: m.exp, langs: m.langs, phone: m.phone, phoneShown: showPhone(m.phone), email: m.email || '', payout: m.payout || { method: '' }, active: m.active !== false, perms: m.perms || [], pausedWhy: m.pausedWhy || '', sessions: all.filter(b => b.mentorId === m.id && b.status === 'done').length }));
           out.staff = (await store.all('staff')).sort((x, y) => x.id.localeCompare(y.id)).map(s => Object.assign({}, s, { phoneShown: showPhone(s.phone) }));
+          // Pending first, then newest.
+          out.accessRequests = (await store.all('accessreq')).sort((x, y) => (x.status === 'pending' ? 0 : 1) - (y.status === 'pending' ? 0 : 1) || y.at - x.at)
+            .map(r => ({ email: r.email, role: r.role, name: r.name, phone: r.phone, phoneShown: showPhone(r.phone), area: r.area || '', areaName: (PATHS.find(p => p.id === r.area) || {}).name || '', bio: r.bio || '', years: r.years ?? null, status: r.status, at: stamp(r.at), ts: r.at, decided: r.decidedAt ? stamp(r.decidedAt) + ' by ' + r.decidedBy : '', why: r.why || '' }));
         }
         // Email outbox: what each student and mentor was sent (and what is scheduled). Access tokens are never shown.
         // Research mails need 'research', access-request mails only the owner, every other mail 'bookings'.
@@ -121,7 +127,7 @@ export async function handle(ctx, req) {
         if (!can(a, needs) && !(needs === 'transactions' && can(a, 'bookings'))) return deny();
         const ps = paymentStatus(b);
         if ((act === 'done' || act === 'held') && ps !== 'paid' || act === 'reassign' && !ps.startsWith('paid')) return err(400, 'This booking is not paid, or it was refunded.');
-        if (act === 'reassign') { const m = await store.get('mentor', body.mentorId); if (!m || m.active === false) return err(400, 'Pick an active mentor'); if (m.id === b.mentorId) return err(400, 'Already with ' + m.name + '.');
+        if (act === 'reassign') { const m = await store.get('mentor', body.mentorId); if (!m || m.active === false || m.hidden) return err(400, 'Pick an active mentor'); if (m.id === b.mentorId) return err(400, 'Already with ' + m.name + '.');
           const next = b.status !== 'none' && b.status !== 'done' ? 'await' : b.status;
           if (BLOCKING.includes(next) && next !== 'done' && slotMs(b.slot) > now()) { if (!(await holdSlot(m.id, b.slot, b.id))) return err(409, m.name + ' already has a session at ' + slotLabel(b.slot) + '. Pick another mentor.'); save = true; } else release = true;
           b.mentorId = m.id; b.status = next; if (next === 'await') { b.alts = []; b.payment_status = 'paid'; } msg = 'reassigned to ' + m.name; b._mail = b.status === 'await' ? 'booked' : ''; }
@@ -194,7 +200,8 @@ export async function handle(ctx, req) {
       if (p1 === 'launch' && method === 'POST') { if (!can(a, 'requests')) return deny(); const live = (await store.get('meta', 'live')) || {}; live[body.id] = true; await store.put('meta', 'live', live); await audit(a.name, 'opened path ' + body.id); return ok({ done: true }); }
 
       // ----- owner-only: mentors, team, settings, fees, reset -----
-      if (['mentors', 'team', 'settings', 'fees', 'reset'].includes(p1) && !a.owner) return err(403, OWNER_ONLY);
+      if (['mentors', 'team', 'settings', 'fees', 'reset', 'access-requests'].includes(p1) && !a.owner) return err(403, OWNER_ONLY);
+      const emailTaken = async em => [...(await mentors()), ...(await store.all('staff'))].some(x => String(x.email || '').toLowerCase() === em);
       if (p1 === 'reset' && method === 'POST') { if (!demoMode(env)) return err(403, 'Reset is only available on the demo site.'); await seedOnce(); await endSession(cookies.admin); const tok = await newSession('owner', ADMIN_EMAIL, 12); await audit('admin', 'demo data reset'); return ok({ done: true }, [sessionCookie('admin', tok, 12)]); }
       if (p1 === 'settings' && method === 'PUT') {
         const v = { checkFee: num(body.checkFee, MIN_FEE, 100000), removeFee: num(body.removeFee, MIN_FEE, 100000), declineLimit: num(body.declineLimit, 1, 20) };
@@ -236,8 +243,7 @@ export async function handle(ctx, req) {
         let m;
         if (body.id) { m = await store.get('mentor', body.id); if (!m) return err(404, 'Mentor not found'); Object.assign(m, { name, role: role || m.role, cat: catId, about: clean(body.about, 400) || m.about, exp: clean(body.exp, 40) || m.exp, langs: clean(body.langs, 80) || m.langs, phone, email: em, fees: { p10: f10, p20: f20 }, payout: payout.method ? payout : m.payout }); }
         else {
-          const n = ms.reduce((mx, x) => Math.max(mx, parseInt(x.id.slice(1)) || 0), 0) + 1;
-          m = { id: 'm' + n, cat: catId, name, role: role || (PATHS.find(p => p.id === catId).name + ' mentor'), about: clean(body.about, 400) || 'New mentor on Legiloom Academia.', exp: clean(body.exp, 40) || 'Experienced mentor', langs: clean(body.langs, 80) || 'English', phone, email: em, fees: { p10: f10, p20: f20 }, payout, avail: defaultAvail(), active: true, perms: [], joined: now() };
+          m = { id: nextId(ms, 'm'), cat: catId, name, role: role || (PATHS.find(p => p.id === catId).name + ' mentor'), about: clean(body.about, 400) || 'New mentor on Legiloom Academia.', exp: clean(body.exp, 40) || 'Experienced mentor', langs: clean(body.langs, 80) || 'English', phone, email: em, fees: { p10: f10, p20: f20 }, payout, avail: defaultAvail(), active: true, perms: [], joined: now() };
         }
         await store.put('mentor', m.id, m); await audit('admin', (body.id ? 'updated mentor ' : 'registered mentor ') + m.name + ' (' + catId + ')');
         return ok({ done: true, id: m.id, msg: (body.id ? 'Saved ' : 'Registered ') + m.name + '. They log in with ' + em + '.' });
@@ -249,7 +255,15 @@ export async function handle(ctx, req) {
         else if (body.action === 'restore') { m.active = true; m.pausedWhy = ''; m.declineReset = now(); msg = 'access restored (decline warnings reset)'; }
         else if (body.action === 'perms') { m.perms = (body.perms || []).filter(p => PERM_IDS.includes(p)); msg = 'extra access set to: ' + (m.perms.join(', ') || 'none'); }
         else if (body.action === 'cleardeclines') { m.declineReset = now(); msg = 'decline warnings cleared'; }
-        else return err(400, 'Unknown action');
+        else if (body.action === 'activate') {   // an approved request's mentor goes public only with fees and payout
+          const f = mentorFees(m);
+          if (!(f.p10 >= MIN_FEE && f.p20 >= MIN_FEE && (m.payout || {}).method)) return err(400, 'Add the fees and payout details first.');
+          m.hidden = false; msg = 'activated: now on the public page';
+        } else if (body.action === 'remove') {
+          if ((await bookings()).some(b => b.mentorId === m.id)) return err(409, 'This mentor has bookings. Pause them instead.');
+          await store.del('mentor', m.id); await endSessionsOf('mentor', m.id); await audit(a.name, m.name + ' removed');
+          return ok({ done: true, msg: m.name + ' removed.' });
+        } else return err(400, 'Unknown action');
         await store.put('mentor', m.id, m); if (m.active === false) await endSessionsOf('mentor', m.id); await audit(a.name, m.name + ' ' + msg);
         return ok({ done: true, msg: m.name + ': ' + msg });
       }
@@ -265,7 +279,7 @@ export async function handle(ctx, req) {
         const perms = (body.perms || []).filter(p => PERM_IDS.includes(p));
         let s;
         if (body.id) { s = await store.get('staff', body.id); if (!s) return err(404, 'Team member not found'); Object.assign(s, { name, phone, email: em, title: clean(body.title, 60), perms }); }
-        else { const n = staff.reduce((mx, x) => Math.max(mx, parseInt(x.id.slice(1)) || 0), 0) + 1; s = { id: 's' + n, name, phone, email: em, title: clean(body.title, 60) || 'Team member', perms, active: true, joined: now() }; }
+        else { s = { id: nextId(staff, 's'), name, phone, email: em, title: clean(body.title, 60) || 'Team member', perms, active: true, joined: now() }; }
         await store.put('staff', s.id, s); await audit('admin', (body.id ? 'updated team member ' : 'added team member ') + s.name + ' (access: ' + (perms.join(', ') || 'none') + ')');
         return ok({ done: true, id: s.id, msg: (body.id ? 'Saved ' : 'Added ') + s.name + '. They log in from Admin → Team member with ' + em + '.' });
       }
@@ -275,9 +289,39 @@ export async function handle(ctx, req) {
         if (body.action === 'revoke') { s.active = false; msg = 'access revoked'; }
         else if (body.action === 'restore') { s.active = true; msg = 'access restored'; }
         else if (body.action === 'perms') { s.perms = (body.perms || []).filter(p => PERM_IDS.includes(p)); msg = 'access set to: ' + (s.perms.join(', ') || 'none'); }
-        else return err(400, 'Unknown action');
+        else if (body.action === 'remove') {
+          await store.del('staff', s.id); await endSessionsOf('staff', s.id); await audit(a.name, s.name + ' removed');
+          return ok({ done: true, msg: s.name + ' removed.' });
+        } else return err(400, 'Unknown action');
         await store.put('staff', s.id, s); if (!s.active) await endSessionsOf('staff', s.id); await audit(a.name, s.name + ' ' + msg);
         return ok({ done: true, msg: s.name + ': ' + msg });
+      }
+      // An access request: approve makes the mentor (hidden until activated) or team member (no sections); reject starts the 7-day wait.
+      if (p1 === 'access-requests' && p2 && p3 === 'action' && method === 'POST') {
+        let em; try { em = decodeURIComponent(p2).toLowerCase(); } catch { return err(404, 'Request not found'); }
+        const r = await store.get('accessreq', em); if (!r) return err(404, 'Request not found');
+        if (r.status !== 'pending') return err(409, 'This request was already decided.');
+        const what = (r.role === 'mentor' ? 'mentor' : 'team') + ' access for ' + maskEmail(em);
+        if (body.action === 'approve') {
+          if (await emailTaken(em)) return err(409, 'This email is already registered.');
+          if (r.role === 'mentor') {
+            const path = PATHS.find(p => p.id === r.area) || {}, id = nextId(await mentors(), 'm');
+            await store.put('mentor', id, { id, cat: r.area, name: r.name, role: (path.name || 'Legal') + ' mentor', about: r.bio, exp: r.years + ' yrs experience', langs: 'English', phone: r.phone, email: em, fees: { p10: 0, p20: 0 }, payout: { method: '' }, avail: defaultAvail(), active: true, hidden: true, joined: now() });
+          } else {
+            const id = nextId(await store.all('staff'), 's');
+            await store.put('staff', id, { id, name: r.name, phone: r.phone, email: em, title: 'Team member', perms: [], active: true, joined: now() });
+          }
+          await store.del('accessreq', em); await audit(a.name, 'approved ' + what);
+          await sendMail('access_approved', { email: em, name: r.name, role: r.role }, { q: r });
+          return ok({ done: true, msg: r.name + ' approved.' + (r.role === 'mentor' ? ' Add their fees and payout details, then activate them.' : ' Give them the sections they need in Team.') });
+        }
+        if (body.action === 'reject') {
+          await store.put('accessreq', em, { ...r, status: 'rejected', decidedAt: now(), decidedBy: a.name, why: clean(body.reason, 200) });
+          await audit(a.name, 'rejected ' + what);
+          await sendMail('access_rejected', { email: em, name: r.name, role: r.role }, { q: r });
+          return ok({ done: true, msg: r.name + ' rejected. They can ask again after 7 days.' });
+        }
+        return err(400, 'Unknown action');
       }
       return err(404, 'Not found');
     }

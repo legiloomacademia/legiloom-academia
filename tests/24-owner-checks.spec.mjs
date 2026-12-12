@@ -179,13 +179,13 @@ test.describe('core', () => {
   // F27
   test('outbox: bookings staff get no research or access-request mails; research staff get only research mails', async () => {
     const { store, call, owner, staff } = await mk();
-    await store.put('mail', 'M-access', { id: 'M-access', kind: 'access_received', to: 'new.person@gmail.com', subject: 'Request received', body: 'Waiting for approval', at: Date.now(), status: 'sent' });   // TODO(Task 5): a real request
+    expect((await call('POST', '/api/access-request', { role: 'team', name: 'New Person', phone: '9811144466' }, '', '1.1.1.1', 'Bearer demo:new.person@gmail.com')).status, 'access_received and access_owner rows').toBe(200);
     const c = (await call('GET', '/api/challenge')).data; const [x, y] = c.q.match(/\d+/g).map(Number);
     expect((await call('POST', '/api/research', { name: 'QA Student', phone: '9811100001', email: 'qa.student@gmail.com', college: 'ILS Law College, Pune', title: 'A test paper on arbitration', ptype: 'Journal article', service: 'check', agree: true, adult: true,
       file: { name: 'p.pdf', data: Buffer.from('%PDF-1.4 ' + 'x'.repeat(4000)).toString('base64') }, chalId: c.id, chalAns: String(x + y) })).status, 'a research_paid row').toBe(200);
     const kinds = r => [...new Set(r.data.mail.map(m => m.kind))];
     const all = kinds(await call('GET', '/api/admin/data', {}, await owner()));
-    expect(all, 'the outbox has every kind').toEqual(expect.arrayContaining(['access_received', 'research_paid', 'student_paid']));
+    expect(all, 'the outbox has every kind').toEqual(expect.arrayContaining(['access_received', 'access_owner', 'research_paid', 'student_paid']));
     const bk = kinds(await call('GET', '/api/admin/data', {}, await staff(['bookings'])));
     expect(bk.length).toBeGreaterThan(0);
     expect(bk.filter(k => k.startsWith('research_') || k.startsWith('access_')), 'bookings-only staff').toEqual([]);
