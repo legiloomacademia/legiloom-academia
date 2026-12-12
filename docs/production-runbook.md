@@ -1,6 +1,6 @@
 # Production runbook: first deploy of `legiloom`
 
-For the owner. Agents never run these steps. Written on 10 Dec 2026 against `main` at `46dbce7`; updated on 11 Dec for Task 26E (demo guard, unsent email, no free sessions) and Task 29 (Razorpay, cron Worker).
+For the owner. Agents never run these steps. Written on 10 Dec 2026 against `main` at `46dbce7`; updated on 11 Dec for Task 26E (demo guard, unsent email, no free sessions) and Task 29 (Razorpay, cron Worker); updated on 13 Dec for Task 31 (Clerk accounts, section 1.1).
 
 | Thing | Value |
 | --- | --- |
@@ -18,11 +18,13 @@ Do not deploy until each box is ticked.
 
 - [ ] **`release` holds the current code.** On 10 Dec it was still the old demo (`3f7fc11`, 113 commits behind `main`). That build ignores `DEMO_MODE`: it always loads sample mentors and bookings, replaces any real data when it does, and accepts a default owner password that is written in the code. Open a pull request from `main` to `release`, wait for the `test` check, and merge it with a merge commit. Never push to `release` directly.
 - [ ] **The client accepts that nothing can be booked until Razorpay is live.** Every session and every paper check is paid. Until the three live Razorpay variables are set (section 4), the site shows mentors and fees, the booking and paper buttons say "Opening soon", and the server refuses both. Visitors can still use the AI guide and send the request forms. You can deploy without Razorpay and add it later.
+- [ ] **Clerk production is ready before the Task 31 code reaches `release`.** From Task 31 on, students need an account to book or send a paper, and mentors and team members log in only through Clerk. Do not merge a `main` that contains Task 31 into `release` until section 1.1 is done: the production Clerk instance, its GoDaddy DNS records and the Google OAuth client.
+- [ ] **The client has approved the account wording** in Terms section 18 and Privacy section 15 (versions dated 13 Dec 2026).
 - [ ] **The client has seen the About section.** It shows the text about Legiloom Academia and no people. Founder and team cards return when the client sends each person's name, role, short description and photo.
 
 ## 1. Prerequisites
 
-- [ ] Access to the client's Cloudflare account, the GoDaddy DNS for `legiloom.org`, and the client's Brevo account.
+- [ ] Access to the client's Cloudflare account, the GoDaddy DNS for `legiloom.org`, the client's Brevo account, the Clerk application "Legiloom Academia", and a Google Cloud project owned by the client (for the Google sign-in client).
 - [ ] A password manager entry for the production values. Cloudflare does not show an encrypted value again after you save it.
 - [ ] Node 22 and Git on your computer.
 - [ ] Brevo: the domain `legiloom.org` is authenticated and the sender address is verified.
@@ -49,11 +51,13 @@ Set these on `legiloom`, **Production** environment only. Examples show the form
 | `RAZORPAY_KEY_ID` | Treat as one | For payments | `rzp_live_…` | Razorpay, **Live mode**, Account & Settings, API keys. Add all three Razorpay variables together, in section 4, not on the first deploy |
 | `RAZORPAY_KEY_SECRET` | **Yes** | For payments | `<shown once with the key ID>` | The same place. Save it in the password manager |
 | `RAZORPAY_WEBHOOK_SECRET` | **Yes** | For payments | 64 hex characters | Make a new one with `openssl rand -hex 32` and type it into the Razorpay webhook too. Not the key secret, not the staging value |
+| `CLERK_PUBLISHABLE_KEY` | No | Yes | `pk_live_…` | Clerk, the **production** instance, API keys (section 1.1). Never a `pk_test_` key |
+| `CLERK_SECRET_KEY` | **Yes** | Yes | `sk_live_…` | The same page. Save it in the password manager. Never the staging key |
 | `GEMINI_API_KEY` | **Yes** | Optional | `<Google AI Studio key>` | The client's Google AI Studio account. Without it the AI guide gives built-in answers |
 | `GEMINI_MODEL` | No | Optional | `<model name>` | Leave out to use the default in `functions/lib/ai.mjs` |
 | `MAIL_DAILY_CAP` | No | Optional | `280` | Leave out on Brevo's free plan (300 a day). `0` does not stop email; it means 280 |
 | `MAX_FILE_MB` | No | Optional | `4` | Leave out |
-| `OTP_IP_LIMIT` | No | Optional | `20` | Leave out. Only the tests raise it |
+| `OTP_IP_LIMIT` | No | Optional | `20` | Mentor and team logins from one network in 15 minutes. Leave out. Only the tests raise it |
 | `DEBUG_ERRORS` | No | Optional | `1` | Any value writes unexpected errors to the Cloudflare log. Leave out unless you are looking for a fault |
 
 Do **not** create these on `legiloom`:
@@ -63,6 +67,7 @@ Do **not** create these on `legiloom`:
 | `DEMO_MODE` | Any value, `false` included, closes the whole site (see "The site is closed by a demo setting" in section 5) |
 | `DEMO_SHOW_OTP` | The same |
 | A Razorpay **test** key (`rzp_test_…`) | Test keys are for staging. On this project they keep payments closed |
+| A Clerk **test** key (`pk_test_…`, `sk_test_…`) | Test keys are for staging. On this project they turn sign-in off |
 
 What happens when a needed variable is missing:
 
@@ -70,12 +75,34 @@ What happens when a needed variable is missing:
 | --- | --- |
 | `DB` binding | Every page shows "We'll be right back"; `/api/health` answers 503 with `"db": false` |
 | `SESSION_PEPPER` | Bookings answer "Booking is not set up yet."; mentor and team logins answer "Login is not set up yet." |
+| `CLERK_PUBLISHABLE_KEY` or `CLERK_SECRET_KEY`, or a mix of test and live | Sign-in is off: health says `"accounts": "not configured"`, students see "Sign-in is not set up yet, so booking is paused.", and mentors and team members cannot log in. Browsing and the owner login keep working |
 | `ADMIN_EMAIL` or `ADMIN_PASSWORD` | Owner login answers "Admin login is not set up yet." There is no default login |
-| `BREVO_API_KEY`, `MAIL_FROM_EMAIL` or `MAIL_REPLY_TO` | No email leaves the site, mentor and team logins stop, health says `"mail": "not configured"`, and the Emails tab marks every email **Not sent**. Those emails are never sent later |
+| `BREVO_API_KEY`, `MAIL_FROM_EMAIL` or `MAIL_REPLY_TO` | No email leaves the site, health says `"mail": "not configured"`, and the Emails tab marks every email **Not sent**. Those emails are never sent later |
 | `MAIL_FROM_NAME` | Email is sent without a sender name |
 | `CRON_SECRET` | The cron Worker's calls answer 404. Reminders go out, and unpaid bookings end and their files are deleted, only when someone uses the site |
 | Any of the three Razorpay variables | Payments stay closed: "Opening soon", and health says `"payments": "not configured"` |
 | `SITE_URL` | Links in emails use whatever address the visitor was on, for example `legiloom.pages.dev`. The demo guard then checks that address too, so set this one always |
+
+### 1.1 Clerk production
+
+Students, mentors and team members sign in through Clerk. Staging uses the development instance and its test keys. Production needs its own instance, on the free plan. Do this before the deploy that brings Task 31 to `release`.
+
+1. **Create the production instance.** Clerk dashboard, the application "Legiloom Academia", the instance switcher at the top, **Create production instance**. Clone the development settings. As the domain, give the one Clerk asks for (`legiloom.org`, with the site at `academia.legiloom.org`).
+2. **GoDaddy DNS.** Clerk, Domains, lists the records it needs (CNAMEs for its frontend API, the account pages and email). Add each one at GoDaddy exactly as shown. Change nothing else: the Brevo and `academia` records are in the same list. Wait until every record shows as verified and Clerk says the certificates are issued. This can take a few hours.
+3. **Sign-in methods.** User & authentication: **Email address** on, with **Password** on and a minimum length of 8. **Google** on. Everything else off: phone, username, passkeys, multi-factor, Web3, and every other social login. Email verification stays on: the site trusts verified emails only.
+4. **Google sign-in client.** A production instance cannot use Clerk's shared Google keys.
+   - Google Cloud console, in the client's project: APIs & Services, OAuth consent screen. App name "Legiloom Academia", the support email, the home page `https://academia.legiloom.org`, the links to `/#/privacy` and `/#/terms`. Scopes: email, profile, openid only. Publish it (status **In production**), so sign-in is not limited to test users.
+   - Credentials, Create credentials, OAuth client ID, **Web application**. Paste the **Authorized redirect URI** that Clerk shows on its Google connection page.
+   - Back in Clerk, SSO connections, Google: turn on **Use custom credentials** and paste the client ID and client secret. Keep the secret in the password manager.
+5. **Account deletion.** User & authentication, or the account settings page: turn **off** "Allow users to delete their accounts". Students delete through the site's own **Delete account**, which also removes their details from the site's database. A deletion inside Clerk's window would leave those details behind.
+6. **Keys.** API keys: copy the publishable key (`pk_live_…`) and the secret key (`sk_live_…`). Section 2.2 puts them on `legiloom`. They go nowhere else.
+7. **Do not** add webhooks, satellite domains, SMS or custom sign-up fields. The site needs none of them, and some are not on the free plan.
+
+The site checks each session token itself: the signature against the instance's public keys, the issuer, the expiry, and that it was made on `SITE_URL`. A token from staging is refused on production.
+
+The site sets no Content-Security-Policy, so nothing blocks Clerk's script, its sign-in window or Google's redirect. If anyone adds one later, it must allow the Clerk frontend host in `script-src`, `connect-src`, `frame-src` and `img-src`, or sign-in stops.
+
+**Order for the deploy that brings Task 31:** section 1.1, then the two Clerk variables in 2.2, then the pull request from `main` to `release` and its merge, then 2.3, then the checks in section 3. Back up the database first (section 5).
 
 ## 2. First deploy
 
@@ -180,10 +207,11 @@ Do all of these on `https://academia.legiloom.org`.
 | `demo` | `false` | **Stop.** `SITE_URL` is a staging or local address. Follow "Demo mode was on" in section 5 |
 | `mail` | `"brevo"` | `"not configured"` means `BREVO_API_KEY`, `MAIL_FROM_EMAIL` or `MAIL_REPLY_TO` is missing. `"outbox"` appears only in demo mode |
 | `payments` | `"not configured"` on the first deploy, `"live"` after section 4 | `"test"` or `"demo"`: **Stop.** `SITE_URL` is a staging or local address. `"not configured"` after section 4: a Razorpay variable is missing, the key ID does not start with `rzp_live_`, or `SITE_URL` is missing or does not start with `https://` |
+| `accounts` | `"clerk"` | `"not configured"`: a Clerk variable is missing, a key is a test key, the two keys are from different kinds, or `SITE_URL` is missing or not `https://`. Sign-in and booking stay off until fixed |
 | `ai` | `true` | `false` means there is no `GEMINI_API_KEY`. Fine if that was the choice |
 | `calls` | `"zoom"` | Fixed text |
 
-Health only shows that the settings exist. It does not test the Brevo key, the Razorpay keys, the Gemini key, the tables or which database is connected. The next checks do.
+Health only shows that the settings exist. It does not test the Clerk keys, the Brevo key, the Razorpay keys, the Gemini key, the tables or which database is connected. The next checks do.
 
 ### 3.2 Owner login
 
@@ -199,15 +227,17 @@ Health only shows that the settings exist. It does not test the Brevo key, the R
 - [ ] Admin, Settings: paste the real group invite link and choose **Save settings**. Until you save, the site and the emails use a made-up demo link. To show no link, empty the box and save.
 - [ ] Reload the home page and open the link in the footer.
 
-### 3.4 One real login code
+### 3.4 Real sign-in (Clerk)
 
-The owner login sends no code, so this needs a team member.
+- [ ] A first visit to the home page loads nothing from Clerk (browser developer tools, Network: no request to the Clerk host until you press **Log in**).
+- [ ] **Sign up** with an email and a password of 7 characters: refused. With 8: Clerk sends a code to verify the email, then you are signed in and the header shows your name.
+- [ ] Log out, then **Log in** with Google, using a different address. The Google screen names "Legiloom Academia", not "Clerk".
+- [ ] Choose a mentor, a length and a time while logged out, press **Log in** in the booking form, and sign in. The same mentor, length and time are still chosen, and the email is filled.
+- [ ] Admin, Team & access, **+ Add team member**: your own name, email and mobile, with access to Bookings. In a private window: `/#/admin`, **Team member**, **Log in with email or Google**, with that email. The Bookings tab opens.
+- [ ] In another private window, log in at `/#/mentor` with an email nobody registered. The request form appears. Send it as a mentor. "Request sent. Waiting for admin approval." appears, and both emails arrive (to you and to the owner). Admin, **Access requests**: reject it. The rejection email arrives.
+- [ ] Admin, **Accounts**: your student account is listed. **Block**, then try to book: refused. **Unblock**.
 
-- [ ] Admin, Team & access, **+ Add team member**: your own name, email and mobile, with access to Bookings.
-- [ ] In a private window: `/#/admin`, **Team member**, enter that email, **Email me a code**. No code appears on the screen.
-- [ ] The email arrives from the right sender, and the code logs you in.
-
-If it does not arrive, open Admin, Emails. **Failed** with `email provider answered 401` means a wrong key or a blocked IP address. **Not sent** means a mail variable is missing.
+If an email does not arrive, open Admin, Emails. **Failed** with `email provider answered 401` means a wrong key or a blocked IP address. **Not sent** means a mail variable is missing.
 
 ### 3.5 Add a mentor and check that booking is closed
 
@@ -216,13 +246,13 @@ For a deploy without the Razorpay variables. With them, use section 4.2 instead.
 - [ ] Admin, Mentors, **+ Register a mentor**: name "Test Mentor", your second email and mobile, any category, both fees `0`. It is refused: every fee must be ₹1 or more. Enter `1` and `1`. The mentor is public at once.
 - [ ] On the site, Test Mentor shows both fees and the button says **Opening soon** and cannot be pressed. A line above says "Booking opens soon."
 - [ ] Under Research & Publication, the paper button also says **Opening soon**.
-- [ ] Log in at `/#/mentor` with the emailed code. The portal opens with no bookings.
+- [ ] Log in at `/#/mentor` through Clerk with the second email. The portal opens with no bookings.
 - [ ] Admin, Requests: "Corporate Law" shows `0` requests.
 - [ ] Admin, Mentors, Test Mentor, **Revoke access**. The mentor leaves the public site.
 
 A full booking, with its emails and meeting link, cannot be tested on production until payments are open (section 4.2). Until then, test it on staging.
 
-Real mentors are added the same way. They need no password: they log in at `/#/mentor` with an emailed code. Team members see only the sections you tick.
+Real mentors are added the same way, or by approving their request in **Access requests**. An approved mentor stays off the public site until you add fees and payout details and press **Activate**. They log in at `/#/mentor` through Clerk with the exact email you registered; another address, even their own, gets the request form instead. Team members see only the sections you tick.
 
 ### 3.6 Public text
 
@@ -237,6 +267,7 @@ Announce the site only when every box is ticked.
 
 - [ ] All of section 3 is done.
 - [ ] `DEMO_MODE` and `DEMO_SHOW_OTP` are absent from `legiloom`, and health shows `"demo": false`.
+- [ ] Health shows `"accounts": "clerk"`, and section 3.4 passed.
 - [ ] No demo data. In the D1 console for `legiloom-prod`, both numbers must be `0`:
 
 ```sql
@@ -285,6 +316,8 @@ Dashboard: `legiloom`, Deployments, the three-dot menu on the last good **Produc
 The first deploy has nothing to roll back to. If it is bad, remove the custom domain in Cloudflare and the `academia` record at GoDaddy, then fix and deploy again. `legiloom.pages.dev` stays reachable.
 
 Never roll back to `3f7fc11` or the tag `v0.9-demo` (the same commit): that build replaces the database with sample data.
+
+There is no setting that turns the sign-in requirement off. If Clerk sign-in has to go, roll back to the last deployment before Task 31. That build logs mentors and team in with emailed codes again (it needs Brevo), and takes bookings without an account. Student accounts stay in the database unused, and come back into use when Task 31 is deployed again.
 
 ### Back up the database
 
@@ -343,16 +376,17 @@ If the key secret leaked: make a new key in Razorpay and choose to deactivate th
 
 ### Stop email quickly
 
-1. **Fastest:** delete the production API key in Brevo. No deploy needed. Emails then show as **Failed** in the Emails tab. Health still says `brevo`, and people who ask for a login code are told it was sent.
-2. **Then:** delete `BREVO_API_KEY` in Cloudflare and deploy again. Health says `not configured`, and mentor and team logins say codes cannot be emailed.
+1. **Fastest:** delete the production API key in Brevo. No deploy needed. Emails then show as **Failed** in the Emails tab. Health still says `brevo`.
+2. **Then:** delete `BREVO_API_KEY` in Cloudflare and deploy again. Health says `not configured`.
 
-In both cases the owner can still log in. Emails from that time are never sent later: the Emails tab marks them **Failed** after step 1 and **Not sent** after step 2. Use those two filters to find the people to contact yourself.
+In both cases everyone can still log in: logins go through Clerk, not email. Emails from that time are never sent later: the Emails tab marks them **Failed** after step 1 and **Not sent** after step 2. Use those two filters to find the people to contact yourself.
 
 ### Log people out
 
 | Goal | Do this |
 | --- | --- |
-| One mentor or team member | Admin, Mentors or Team & access, **Revoke access** |
+| One mentor or team member | Admin, Mentors or Team & access, **Revoke access**. Their session ends at once |
+| One student | Admin, **Accounts**, **Block**. They stay signed in to Clerk but cannot book or send papers. To end their Clerk session too: Clerk dashboard, Users, the user, revoke sessions |
 | Everyone | D1 console for `legiloom-prod`, the statement below |
 | Owner password leaked | Change `ADMIN_PASSWORD`, deploy again, **then** run the statement below. A new password alone does not end old sessions |
 
@@ -360,14 +394,14 @@ In both cases the owner can still log in. Emails from that time are never sent l
 DELETE FROM docs WHERE tbl = 'sess';
 ```
 
-**Destructive, but limited to logins:** it ends every owner, team and mentor session. Bookings and student links are not touched. Check the whole line, including `WHERE`, before you choose Execute.
+**Destructive, but limited to logins:** it ends every owner, team and mentor session. Students' Clerk sign-ins are not affected. Bookings and student links are not touched. Check the whole line, including `WHERE`, before you choose Execute.
 
 Do not change `SESSION_PEPPER` to log people out. It ends no session, and it breaks every student link already sent. Change it only if it has leaked. Then send each student with an open booking or paper a new link with **Replace student link**.
 
 ## 6. Never do
 
 - Never set `DEMO_MODE` or `DEMO_SHOW_OTP` on `legiloom`, not even for a minute or as `false`: the site closes. Never give `legiloom` a `SITE_URL` with "staging" in its host: together with `DEMO_MODE` set to `true`, the first request deletes every real booking, mentor and paper.
-- Never reuse the staging `SESSION_PEPPER`, `CRON_SECRET`, owner password or API keys. Never put a Razorpay live key on staging or a test key on `legiloom`.
+- Never reuse the staging `SESSION_PEPPER`, `CRON_SECRET`, owner password or API keys. Never put a Razorpay or Clerk live key on staging, or a test key on `legiloom`.
 - Never paste a secret into chat, an issue, a pull request, a screenshot or a file in this repository. If it happens, replace the secret.
 - Never run tests, seeds or resets against `legiloom`.
 - Never write to `legiloom-prod` with `--remote`.
