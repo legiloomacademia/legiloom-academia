@@ -4,7 +4,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { createCore } from '../functions/lib/core.mjs';
 import { TERMS_VERSION, PRIVACY_VERSION } from '../public/config.mjs';
 import { memoryStore } from './memory-store.mjs';
-import { DEMO_ENV, cookieToken, student, paperBody, check, resetData, mentorLoginUI, watchErrors, RECORDING_WORDS } from './helpers.mjs';
+import { DEMO_ENV, cookieToken, student, paperBody, check, resetData, mentorLoginUI, watchErrors, RECORDING_WORDS, studentAuth } from './helpers.mjs';
 
 const pdf = Buffer.from('%PDF-1.4\n% test paper content ' + 'x'.repeat(500)).toString('base64');
 const ADULT_MSG = 'Tell us whether you are 18 or older.';
@@ -14,7 +14,7 @@ const GUARDIAN = { name: 'Sunita Verma', email: 'sunita.verma@gmail.com', agree:
 // A demo core on a memory store, with helpers that make valid bookings and research submissions.
 async function mk() {
   const store = memoryStore(); const core = createCore({ store, env: { ...DEMO_ENV, OTP_IP_LIMIT: '1000' } });
-  const call = (m, p, b, t = '', ip = '1.1.1.1') => core.handle(m, p, b || {}, ip, { admin: t, mentor: t });
+  const call = (m, p, b, t = '', ip = '1.1.1.1') => core.handle(m, p, b || {}, ip, { admin: t, mentor: t }, undefined, studentAuth(m, p));
   await call('GET', '/api/mentors');   // seeds
   const login = async (kind, email) => { const o = await call('POST', `/api/${kind}/otp`, { email }); return cookieToken(await call('POST', `/api/${kind}/login`, { email, code: o.data.demoCode })); };
   const owner = () => call('POST', '/api/admin/login', { email: 'admin@demo.in', password: 'Demo@2026' }).then(cookieToken);
@@ -68,7 +68,7 @@ test.describe('core', () => {
   test("a guardian email equal to the student's → 400", async () => {
     const { store, book, paper } = await mk();
     const n0 = counts(store);
-    for (const [make, mail] of [[book, 'test.student@gmail.com'], [paper, 'qa.student@gmail.com']]) {
+    for (const [make, mail] of [[book, 'test.student@gmail.com'], [paper, 'test.student@gmail.com']]) {   // the account's verified email, whatever was typed
       for (const g of [mail, mail.toUpperCase(), ' ' + mail + ' ']) {
         const r = await make({ adult: false, guardian: { ...GUARDIAN, email: g } });
         expect(r.status, g).toBe(400);

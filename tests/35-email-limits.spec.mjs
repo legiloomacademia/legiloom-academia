@@ -7,7 +7,7 @@ import { network } from '../functions/lib/util.mjs';
 import { HOURS } from '../public/config.mjs';
 import { dateKey, istParts } from '../public/time.mjs';
 import { memoryStore } from './memory-store.mjs';
-import { onlyDesktop, MAIL_ENV, DEMO_ENV, SEEDED, withMailApi, student, paperBody } from './helpers.mjs';
+import { onlyDesktop, MAIL_ENV, DEMO_ENV, SEEDED, withMailApi, student, paperBody, studentAuth, testClerk, STUDENT } from './helpers.mjs';
 
 onlyDesktop(test);
 
@@ -20,9 +20,9 @@ const codeIn = call => call.body.textContent.match(/login code is: (\d{6})/)[1];
 
 // A site on a clock the test moves. ask(): one login-code request. fn gets every email that reached the stubbed Brevo.
 async function site(fn, env = MAIL_ENV, opts) {
-  const store = memoryStore(opts), core = createCore({ store, env: { SESSION_PEPPER: 'test-only', ...env } });
+  const store = memoryStore(opts), core = createCore({ store, env: { SESSION_PEPPER: 'test-only', ...env }, clerk: testClerk() });
   const clock = { t: T0 }, realNow = Date.now; Date.now = () => clock.t;
-  const call = (path, body, ip = '1.1.1.1', method = 'POST') => core.handle(method, path, body || {}, ip);
+  const call = (path, body, ip = '1.1.1.1', method = 'POST') => core.handle(method, path, body || {}, ip, {}, undefined, studentAuth(method, path, STUDENT, false));
   const ask = (email, ip, kind = 'mentor') => call(`/api/${kind}/otp`, { email }, ip);
   try {
     if (!env.DEMO_MODE) {

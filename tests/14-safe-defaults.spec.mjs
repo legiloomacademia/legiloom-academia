@@ -2,7 +2,7 @@
 import { test, expect } from '@playwright/test';
 import { createCore, HOURS, DEGREES, SEMS, LANGS, PTYPES } from '../functions/lib/core.mjs';
 import { createAuth } from '../functions/lib/auth.mjs';
-import { onlyDesktop, BASE, api, resetData, firstOpenSlot, student as apiStudent, sessKey, cookieToken, MAIL_ENV, DEMO_ENV, withMailApi } from './helpers.mjs';
+import { onlyDesktop, BASE, api, resetData, firstOpenSlot, student as apiStudent, sessKey, cookieToken, MAIL_ENV, DEMO_ENV, withMailApi, studentAuth, testClerk, STUDENT } from './helpers.mjs';
 import { memoryStore } from './memory-store.mjs';
 
 onlyDesktop(test);
@@ -28,7 +28,13 @@ test('reset is refused without demo mode', async () => {
 
 // ---- no default admin login, no visible codes ----
 const OWNER = { ADMIN_EMAIL: 'owner@example.com', ADMIN_PASSWORD: 'test-only' };
-const mk = env => { const store = memoryStore(); const core = createCore({ store, env }); return { store, call: (m, path, body, t = '') => core.handle(m, path, body || {}, '1.1.1.1', { admin: t, mentor: t }) }; };
+// A signed-in student (testClerk) sends the student writes; signIn() makes the account first and returns its ID.
+const mk = env => {
+  const store = memoryStore(); const core = createCore({ store, env, clerk: testClerk() });
+  const call = (m, path, body, t = '') => core.handle(m, path, body || {}, '1.1.1.1', { admin: t, mentor: t }, undefined, studentAuth(m, path, STUDENT, false));
+  const signIn = async () => { await core.handle('GET', '/api/me', {}, '1.1.1.1', {}, undefined, 'Bearer test:' + STUDENT); return (await store.get('acctmail', STUDENT)).id; };
+  return { store, call, signIn };
+};
 const asha = { id: 'm1', name: 'Asha Rao', email: 'asha@example.com', phone: '9811100001', cat: 'litigation', active: true };
 
 test('without demo mode there is no default admin login', async () => {
@@ -78,8 +84,8 @@ for (const v of [undefined, '', 'false', 'TRUE', 'True', '1', 'yes', 'on', ' tru
   // Staging address: there only the value counts. On a production address any demo setting closes the site (36-production-safety).
   test(`no demo behaviour: DEMO_MODE=${JSON.stringify(v)}`, async () => {
     const env = { ...DEMO_ENV, DEMO_MODE: v, DEMO_SHOW_OTP: 'true', ADMIN_EMAIL: 'owner@example.com', ADMIN_PASSWORD: 'test-only', SESSION_PEPPER: 'test-only', ...MAIL_ENV };
-    const store = memoryStore(); const core = createCore({ store, env });
-    const call = (m, path, body, t = '') => core.handle(m, path, body || {}, '1.1.1.1', { admin: t, mentor: t });
+    const store = memoryStore(); const core = createCore({ store, env, clerk: testClerk() });
+    const call = (m, path, body, t = '') => core.handle(m, path, body || {}, '1.1.1.1', { admin: t, mentor: t }, undefined, studentAuth(m, path, STUDENT, false));
     expect((await call('GET', '/api/mentors')).data.mentors).toEqual([]);          // no sample data
     expect(store.count('mentor') + store.count('booking')).toBe(0);
     await store.put('mentor', 'm1', asha);
@@ -107,7 +113,8 @@ for (const simulateFail of [false, true]) {
   test(`without demo mode a paid booking is refused and nothing is stored: simulateFail=${simulateFail}`, async () => {
     const { store, call } = mk({}); await store.put('mentor', 'm1', { ...asha, avail });
     expect(await call('POST', '/api/bookings', { ...(await booking(call, 'm1')), simulateFail })).toEqual(NO_PAY);
-    for (const t of ['booking', 'meta', 'rate']) expect(store.count(t), t).toBe(0);
+    for (const t of ['booking', 'meta']) expect(store.count(t), t).toBe(0);
+    expect(store.count('rate'), 'only the sign-in sync').toBe(1);
     expect(await store.slotsTaken('m1', 0)).toEqual([]);
   });
 }
@@ -118,17 +125,18 @@ test('without demo mode a research submission is refused and nothing is stored',
   for (const simulateFail of [false, true]) expect(await call('POST', '/api/research', { ...body, simulateFail })).toEqual(NO_PAY);
   for (const t of ['research', 'file', 'chunk', 'meta']) expect(store.count(t), t).toBe(0);
   expect(store.count('chal')).toBe(1);   // refused before the challenge is used up
-  expect(store.count('rate')).toBe(1);   // the one row is the challenge request: refusals must not use the daily limit
+  expect(store.count('rate')).toBe(2);   // the challenge request and the sign-in sync: refusals must not use the daily limit
 });
 test('without demo mode a failed research payment cannot be retried', async () => {
   const pepper = 'test-only-pepper';
-  const { store, call } = mk({ SESSION_PEPPER: pepper });
-  const rec = { id: 'RS-1001', name: student.name, phone: student.phone, email: student.email, title: 'Consent notices', pay: 'failed', status: 'unpaid', createdAt: 1, dueAt: 2 };
+  const { store, call, signIn } = mk({ SESSION_PEPPER: pepper });
+  const rec = { id: 'RS-1001', name: student.name, phone: student.phone, email: student.email, title: 'Consent notices', pay: 'failed', status: 'unpaid', createdAt: 1, dueAt: 2, account: await signIn() };
   const token = await createAuth({ store, now: Date.now, pepper }).grantAccess(rec);
   await store.put('research', rec.id, rec);
   for (const simulateFail of [false, true]) expect(await call('POST', '/api/research/retry', { id: rec.id, token, simulateFail })).toEqual(NO_PAY);
   expect(await store.get('research', rec.id)).toEqual(rec);
-  expect((await call('POST', '/api/research/retry', { id: rec.id, phone: rec.phone })).status).toBe(404);
+  expect(await call('POST', '/api/research/retry', { id: rec.id, phone: rec.phone }), 'the owner needs no token, and payments are still closed').toEqual(NO_PAY);
+  expect(await store.get('research', rec.id)).toEqual(rec);
 });
 
 // ---- email links point at the right site ----

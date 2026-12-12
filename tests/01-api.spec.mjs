@@ -47,7 +47,7 @@ test('backend rules: paths, research desk, team access, mentors, declines, chat,
     r = await h('POST', '/api/research/retry', { id: rsFail, token: rsFailTok });
     T('payment retry moves it to the queue', r.data.submission.pay === 'paid' && r.data.submission.status === 'received', r.data);
     r = await h('POST', '/api/research', Object.assign(paperBody({ email: '', college: 'x', title: 'Spam', file: { name: 'paper.pdf', data: pdf } }), await chal()));
-    T('research form: email, college and a real title are required', r.status === 400 && r.data.fields && r.data.fields.email && r.data.fields.college && r.data.fields.title, r.data);
+    T('research form: college and a real title are required (the email is the account\'s)', r.status === 400 && r.data.fields && !r.data.fields.email && r.data.fields.college && r.data.fields.title, r.data);
   });
 
   await test.step('owner view and research desk', async () => {

@@ -52,10 +52,12 @@ export function createCore(opts) {
   const { ensureSeed, seedOnce } = createSeed({ store, now, env, fileRows, compose, grantAccess });
   const { slotsFor, claimSlot, holdSlot, offerSlots, takenSet, altChoicesFor, isOpen } = createSlots({ store, now, bookings });
 
-  // Clerk sign-in for students, mentors and team. opts.clerkFetch: tests answer for Clerk; nothing here calls Clerk at start-up.
-  const clerk = createClerk({ env, fetch: opts.clerkFetch });
+  // Clerk sign-in for students, mentors and team. Specs pass opts.clerk (a stand-in) or opts.clerkFetch (answers for Clerk's servers).
+  const clerk = opts.clerk || createClerk({ env, fetch: opts.clerkFetch });
   const ACCOUNTS = { clerk: 'clerk', demo: 'demo' }[clerk.mode] || 'not configured';
   const { studentOf, writerOf, identityOf } = createAccounts({ store, now, clerk, take, SHOW_OTP });
+  // The signed-in student, when a valid token came with the request; otherwise null, and the access token decides.
+  const signedIn = async req => (req.bearer ? (await studentOf(req)).account || null : null);
 
   const payments = createPayments({ store, now, env, rz: opts.razorpay || razorpayClient(env), waitUntil, audit, mailAccess, settings, sendMail, bookingMails, claimSlot, offerSlots, altChoicesFor, checkFile, saveFile, dropFile });
 
@@ -65,7 +67,7 @@ export function createCore(opts) {
 
   const ctx = { store, ai, now, DEMO, NO_PAY, payments, ok, err, badFields, limit, take, issueCode, mayEmailCode, checkCode, openWithToken, reissueAccess, grantAccess, PEPPER, audit, checkChallenge, checkFile, saveFile, dropFile, loadFile, sendMail, bookingMails,
     settings, mentors, pathsLive, newId, msgsFor, studentView, researchStudentView, slotsFor, claimSlot, holdSlot, offerSlots, takenSet, isOpen,
-    env, newSession, endSession, sessionCookie, actor, can, bookings, settingsFor, declinesThisMonth, mentorView, paidView, adminView, altChoicesFor, cleanLink, mailCtx, compose, MAIL_LABEL, MAIL_CAP, MAIL_LIVE, MAIL_OFF, waitUntil, seedOnce, SHOW_OTP, ADMIN_EMAIL, ADMIN_PASSWORD, clerk, ACCOUNTS, studentOf, writerOf, identityOf };
+    env, newSession, endSession, sessionCookie, actor, can, bookings, settingsFor, declinesThisMonth, mentorView, paidView, adminView, altChoicesFor, cleanLink, mailCtx, compose, MAIL_LABEL, MAIL_CAP, MAIL_LIVE, MAIL_OFF, waitUntil, seedOnce, SHOW_OTP, ADMIN_EMAIL, ADMIN_PASSWORD, clerk, ACCOUNTS, studentOf, writerOf, identityOf, signedIn };
 
   async function route(method, path, body, ip, cookies, bearer) {
     body = body || {};

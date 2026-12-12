@@ -5,12 +5,12 @@ import { createCore } from '../functions/lib/core.mjs';
 import { demoToken } from '../functions/lib/seed.mjs';
 import { PERM_IDS } from '../public/config.mjs';
 import { memoryStore } from './memory-store.mjs';
-import { DEMO_ENV, api, challenge, resetData, signIn, cookieToken, trackLink } from './helpers.mjs';
+import { DEMO_ENV, api, challenge, resetData, signIn, cookieToken, trackLink, studentAuth } from './helpers.mjs';
 
 // A demo core on a memory store; OTP_IP_LIMIT is raised because this spec logs many people in from one address.
 async function mk() {
   const store = memoryStore(); const core = createCore({ store, env: { ...DEMO_ENV, OTP_IP_LIMIT: '1000' } });
-  const call = (m, p, b, t = '', ip = '1.1.1.1') => core.handle(m, p, b || {}, ip, { admin: t, mentor: t });
+  const call = (m, p, b, t = '', ip = '1.1.1.1') => core.handle(m, p, b || {}, ip, { admin: t, mentor: t }, undefined, studentAuth(m, p));
   await call('GET', '/api/mentors');   // seeds
   let n = 100;
   const login = async (kind, email) => { const o = await call('POST', `/api/${kind}/otp`, { email }); return cookieToken(await call('POST', `/api/${kind}/login`, { email, code: o.data.demoCode })); };

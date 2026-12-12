@@ -65,8 +65,8 @@ test('the cookie alone opens the console, and /api/session names who is in', asy
   expect((await call('GET', '/api/mentor/me')).status, 'no cookie, no token').toBe(401);
   const s = await call('GET', '/api/session', null, { cookies: { admin: a, mentor: m } });
   expect(s.status).toBe(200);
-  expect(s.data).toEqual({ admin: { name: 'Admin', owner: true }, mentor: { name: 'Adv. Meera Kulkarni' } });
-  expect((await call('GET', '/api/session')).data).toEqual({ admin: null, mentor: null });
+  expect(s.data).toEqual({ admin: { name: 'Admin', owner: true }, mentor: { name: 'Adv. Meera Kulkarni' }, accounts: 'demo', clerkKey: '' });
+  expect((await call('GET', '/api/session')).data).toEqual({ admin: null, mentor: null, accounts: 'demo', clerkKey: '' });
 });
 
 test('a mentor cookie without extra access gets 403 on /api/admin/data', async () => {

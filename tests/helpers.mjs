@@ -14,12 +14,33 @@ export function check(name, ok, info) {
   expect.soft(!!ok, name + detail).toBe(true);
 }
 
+/** The demo student every booking and paper is made as, unless a test says otherwise. */
+export const STUDENT = 'test.student@gmail.com';
+const STUDENT_WRITES = /^\/api\/(bookings|research)(\/[^/]+\/retry|\/retry)?$/;
+/** For core-level specs: the Authorization a student write carries. demo: the demo identity (demo-mode cores);
+ * otherwise `Bearer test:<email>`, which testClerk() accepts (cores built with clerk: testClerk()). */
+export const studentAuth = (method, path, who = STUDENT, demo = true) => (method === 'POST' && STUDENT_WRITES.test(path) ? 'Bearer ' + (demo ? 'demo:' : 'test:') + who : '');
+/** A stand-in for Clerk in core-level specs outside demo mode: `Bearer test:<email>` is a signed-in user whose email is verified. */
+export function testClerk() {
+  const sub = email => 'user_' + Buffer.from(email).toString('hex');
+  return {
+    mode: 'clerk', key: 'pk_test_' + Buffer.from('test-app.clerk.accounts.dev$').toString('base64'),
+    async verify(b) { const m = /^Bearer test:(.+@.+)$/.exec(b || ''); return m ? { sub: sub(m[1]), sid: 'sess_test' } : { status: 401, error: 'Please log in again.' }; },
+    async user(id) { const email = Buffer.from(String(id).slice(5), 'hex').toString(); return { id, primary: email, emails: [email], name: '' }; },
+    async remove() { return true; }
+  };
+}
+
 /** Calls the API directly, sending `token` as both session cookies. GET bodies become query strings.
+ * `as`: the demo student (an email) sent as `Bearer demo:<email>`; false sends none. By default only the four student writes
+ * (a booking, a paper and their payment retries) are sent as STUDENT, so lookups still test their access tokens.
  * Returns { status, data }, plus token: the session cookie the reply set, when it set one. */
-export async function api(method, path, body, token) {
+export async function api(method, path, body, token, as) {
   let url = BASE + path;
   const opts = { method, headers: { 'content-type': 'application/json', origin: BASE } };
   if (token) opts.headers.cookie = `__Host-lg_admin=${token}; __Host-lg_mentor=${token}`;
+  const who = as === undefined ? (method === 'POST' && STUDENT_WRITES.test(path) ? STUDENT : '') : as;
+  if (who) opts.headers.authorization = 'Bearer demo:' + who;
   if (method === 'GET' && body) url += '?' + new URLSearchParams(body);
   else if (body) opts.body = JSON.stringify(body);
   const r = await fetch(url, opts);

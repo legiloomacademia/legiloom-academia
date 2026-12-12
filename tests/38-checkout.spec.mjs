@@ -8,7 +8,7 @@ import { d1Store } from '../functions/lib/store.mjs';
 import { HOURS } from '../public/config.mjs';
 import { slotMs } from '../public/time.mjs';
 import { sqliteD1 } from './sqlite-d1.mjs';
-import { DEMO_ENV, SEEDED, PAY_TEST, paidReply, hookSign, fakeRazorpay, sessKey, signIn, student, paperBody, solveChallenge, trackLink, watchErrors, toastHas } from './helpers.mjs';
+import { DEMO_ENV, SEEDED, PAY_TEST, paidReply, hookSign, fakeRazorpay, sessKey, signIn, student, paperBody, solveChallenge, trackLink, watchErrors, toastHas, studentAuth } from './helpers.mjs';
 
 const avail = [0, 1, 2, 3, 4, 5, 6].flatMap(d => HOURS.map(h => d + '-' + h));
 const PDF = { name: 'paper.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 ' + 'x'.repeat(400)) };
@@ -22,10 +22,10 @@ async function site(page, { checkout = r => r.fulfill({ contentType: 'text/javas
   await store.put('mentor', 'm1', { id: 'm1', name: 'Asha Rao', cat: 'judiciary', active: true, fees: { p10: 0, p20: 349 }, avail, email: 'asha@example.com', phone: '9811100001', role: '', exp: '', about: '', langs: 'English' });
   await store.put('staff', 's2', { id: 's2', name: 'Desk', email: 's2@example.com', active: true, perms: ['bookings', 'transactions'] });
   for (const [tok, role, sub] of [['own', 'owner', 'x'], ['desk', 'staff', 's2']]) await store.put('sess', sessKey(tok), { role, sub, exp: Date.now() + 4e10 });
-  const call = (m, p, body, tok = '') => core.handle(m, p, body || {}, '1.1.1.1', { admin: tok, mentor: '' });
+  const call = (m, p, body, tok = '') => core.handle(m, p, body || {}, '1.1.1.1', { admin: tok, mentor: '' }, undefined, studentAuth(m, p));
   await page.route('**/api/**', async route => {
     const q = route.request(), u = new URL(q.url()), jar = await q.headerValue('cookie') || '';
-    const r = await core.handle(q.method(), u.pathname, q.method() === 'GET' ? Object.fromEntries(u.searchParams) : q.postDataJSON() || {}, '1.1.1.1', { admin: (jar.match(/__Host-lg_admin=([^;]+)/) || [])[1] || '', mentor: '' });
+    const r = await core.handle(q.method(), u.pathname, q.method() === 'GET' ? Object.fromEntries(u.searchParams) : q.postDataJSON() || {}, '1.1.1.1', { admin: (jar.match(/__Host-lg_admin=([^;]+)/) || [])[1] || '', mentor: '' }, undefined, await q.headerValue('authorization') || '');
     await route.fulfill({ status: r.status, json: r.data }).catch(() => {});   // the page may be gone
   });
   await page.route(CHECKOUT, checkout);

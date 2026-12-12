@@ -75,8 +75,10 @@ export function createAuth({ store, now, pepper }) {
   // IDs are sequential so there is nothing to guess there, and it keeps rate rows bounded by real records now there is no per-IP total.
   // The hash comes from the record's `access` row when the link was re-issued, else from the document (never re-issued, sample data).
   // shortcut: limit() is read-then-write, so parallel misses can count as one, and each IPv6 address counts alone; there is no total per IP, so a shared address cannot lock out others. Fine while a token is 128 random bits. Key on the /64 if abuse appears.
-  async function openWithToken(tbl, id, token, ip) {
+  // acct: the signed-in student, who opens their own records without the token.
+  async function openWithToken(tbl, id, token, ip, acct) {
     const key = 'lookfail:' + (ip || 'x') + ':' + id;
+    if (acct) { const own = await store.get(tbl, id); if (own && !own.reserved && own.account && own.account === acct.id) return { doc: own }; }
     if (await overLimit(key, 10, 3600000)) return { status: 404 };
     const doc = await store.get(tbl, id);
     const row = doc && (await store.get('access', tbl + ':' + id));
