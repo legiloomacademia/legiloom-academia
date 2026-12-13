@@ -103,6 +103,7 @@ button:disabled,input:disabled,select:disabled{cursor:not-allowed}a:hover{color:
 .staff-link{flex-basis:100%;text-align:right;font:700 13px 'Nunito',sans-serif;color:var(--soft);text-decoration:underline;text-underline-offset:3px;padding:4px 0}.staff-link:hover{color:var(--acc)}
 .nav-staff{display:none}
 .acct{position:relative}
+.acct-down{font:700 14px 'Nunito',sans-serif;color:#991B1B}
 .acct-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:45;background:#FFFFFF;border:1.5px solid var(--line2);border-radius:14px;box-shadow:0 18px 30px -20px rgba(14,42,63,.45);min-width:210px;padding:6px;display:flex;flex-direction:column}
 .acct-menu a,.acct-menu button{display:flex;align-items:center;min-height:44px;padding:0 12px;border:0;background:none;border-radius:10px;font:700 15px 'Nunito',sans-serif;color:var(--ink2);text-decoration:none;cursor:pointer;text-align:left}
 .acct-menu a:hover,.acct-menu button:hover{background:var(--bg2);color:var(--acc)}
@@ -364,7 +365,11 @@ body.noscroll{overflow:hidden}
       </div>
     </nav>
     <div class="acct-bar">
-      <template v-if="!auth.on">
+      <template v-if="auth.down && !auth.on">
+        <span class="acct-down" role="alert" data-t="auth-down">Sign-in did not load.</span>
+        <button type="button" class="btn-ghost" :disabled="auth.busy" @click="retrySignIn" data-t="auth-retry">Retry</button>
+      </template>
+      <template v-else-if="!auth.on">
         <button type="button" class="btn-ghost" :disabled="auth.busy" @click="signIn('in')" data-t="log-in">Log in</button>
         <button type="button" class="btn" :disabled="auth.busy" @click="signIn('up')" data-t="sign-up">Sign up</button>
       </template>
@@ -720,7 +725,7 @@ body.noscroll{overflow:hidden}
           <div style="flex:1 1 420px;min-width:0;display:flex;flex-direction:column;gap:14px;">
             <h3 class="disp" style="margin:0;font-size:20px;font-weight:800;">3. Tell your mentor about you</h3>
             <div v-if="!auth.on || !auth.me || gateMsg" class="gate" data-t="book-gate">
-              <template v-if="gateMsg"><p style="margin:0;font-size:15px;color:var(--ink2);" role="status">{{ gateMsg }}</p><div v-if="auth.down"><button type="button" class="btn-ghost" @click="authInit()">Try again</button></div></template>
+              <template v-if="gateMsg"><p style="margin:0;font-size:15px;color:var(--ink2);" role="status">{{ gateMsg }}</p><div v-if="auth.down"><button type="button" class="btn-ghost" :disabled="auth.busy" @click="retrySignIn">Try again</button></div></template>
               <template v-else-if="auth.on"><p style="margin:0;font-size:15px;color:var(--ink2);" role="status">Loading your account…</p></template>
               <template v-else>
                 <p style="margin:0;font-size:16px;font-weight:700;color:var(--ink);">Log in or sign up to book this time</p>
@@ -1861,11 +1866,14 @@ let onNeedSignIn = () => {};
 const PAGE = { page: true };
 
 // ---------- sign-in: Clerk, or the demo identity on local and staging ----------
-// Clerk's scripts load only when someone signs in (or signed in before, lg_auth); a first visit loads nothing from Clerk.
+// Clerk's scripts load only when someone signs in, or is signed in: lg_auth, or Clerk's own cookie. A first visit loads nothing from Clerk.
 // Pinned majors, as in Clerk's own script-tag instructions: @clerk/ui@1 draws the screens, @clerk/clerk-js@6 is the client.
 const CLERK_SCRIPTS = host => ['https://' + host + '/npm/@clerk/ui@1/dist/ui.browser.js', 'https://' + host + '/npm/@clerk/clerk-js@6/dist/clerk.browser.js'];
 const ss = { get(k) { try { return sessionStorage.getItem(k) || ''; } catch (e) { return ''; } }, set(k, v) { try { v ? sessionStorage.setItem(k, v) : sessionStorage.removeItem(k); } catch (e) {} } };
 const demoWho = () => ss.get('lg_demo');   // the demo identity: an email, accepted only by a demo server
+// Clerk's signal that this browser has a session: __client_uat (also __client_uat_<suffix>), readable by JS, '0' when signed out,
+// a timestamp when signed in. clerk-js sets it on this host (development); Clerk's Frontend API sets it on the domain (production).
+const clerkCookie = () => /(?:^|;\s*)__client_uat(?:_[\w-]+)?=(?!0(?:;|$))[^;]+/.test(document.cookie);
 function addScript(src, attrs) {
   return new Promise((done, fail) => {
     const el = document.createElement('script'); el.src = src; el.async = false; el.crossOrigin = 'anonymous';
@@ -1877,15 +1885,16 @@ let clerkJs = null;
 const loadClerk = key => clerkJs || (clerkJs = Promise.race([
   (async () => {
     const host = atob(key.split('_')[2]).slice(0, -1), [ui, js] = CLERK_SCRIPTS(host);
-    await addScript(ui); await addScript(js, { 'data-clerk-publishable-key': key });
+    // Both fetch at once; async=false keeps them running in order. A retry after a slow load reuses scripts that arrived late.
+    if (!window.Clerk || !window.__internal_ClerkUICtor) await Promise.all([addScript(ui), addScript(js, { 'data-clerk-publishable-key': key })]);
     await window.Clerk.load({
       ui: { ClerkUI: window.__internal_ClerkUICtor },
-      appearance: { variables: { colorPrimary: '#0B6CAD', fontFamily: 'Nunito, system-ui, sans-serif' }, layout: { termsPageUrl: location.origin + '/#/terms', privacyPageUrl: location.origin + '/#/privacy' } },
+      appearance: { variables: { colorPrimary: '#0B6CAD', fontFamily: 'Nunito, system-ui, sans-serif' }, options: { termsPageUrl: location.origin + '/#/terms', privacyPageUrl: location.origin + '/#/privacy' } },
       localization: { signUp: { start: { subtitle: 'By signing up you agree to the Terms and Privacy Policy' } } }
     });
     return window.Clerk;
   })(),
-  new Promise((_, fail) => setTimeout(() => fail(new Error('Sign-in timed out')), 10000))
+  new Promise((_, fail) => setTimeout(() => fail(new Error('Sign-in timed out')), 20000))
 ]).catch(e => { clerkJs = null; throw e; }));
 // The Authorization header for a student call: the demo identity, or a Clerk session token (fresh = skip Clerk's cache).
 async function bearer(fresh) {
@@ -2093,8 +2102,8 @@ const app = Vue.createApp({
       } catch (e) {}
       window.addEventListener('hashchange', this.route); this.route();
       await this.refreshMentors(true);
-      // Signed in before (or back from Google): load the sign-in now and put back what they had chosen.
-      if (demoWho() || ls.get('lg_auth') === '1') { await this.authInit(); this.restorePending(); }
+      // Signed in, or back from a sign-in that reloaded the page: load the sign-in now and put back what they had chosen.
+      if (demoWho() || ls.get('lg_auth') === '1' || (this.auth.mode === 'clerk' && clerkCookie())) { await this.authInit(); this.restorePending(); }
       this.loadReviews();
       this.loadChal('oth');
       this.onScreen();
@@ -2129,14 +2138,15 @@ const app = Vue.createApp({
         try {
           const c = await loadClerk(this.auth.key); this.auth.down = false; this.auth.on = !!c.user;
           if (!this._clerkWatch) this._clerkWatch = c.addListener(({ user }) => {
-            const was = this.auth.on; this.auth.on = !!user; ls.set('lg_auth', user ? '1' : '');
+            // Never cleared here: Clerk reports "no user yet" while its window works, and the flag must survive the reload after it.
+            const was = this.auth.on; this.auth.on = !!user; if (user) ls.set('lg_auth', '1');
             if (user && !was) { this.loadMe(); this.afterSignIn(); }
             if (!user && was) this.signedOut();
             // An email changed in Manage account: copy it to our account now. Only on a change, so token refreshes cost nothing.
             const mail = user && user.primaryEmailAddress && user.primaryEmailAddress.emailAddress;
             if (user && was && this.auth.me && mail && mail.toLowerCase() !== this.auth.me.account.email) this.loadMe();
           });
-        } catch (e) { this.auth.down = true; this.auth.on = false; }
+        } catch (e) { this.auth.down = true; this.auth.on = false; return false; }   // keeps lg_auth: a failed load is not a sign-out
       }
       ls.set('lg_auth', this.auth.on ? '1' : '');
       if (this.auth.on) await this.loadMe();
@@ -2181,10 +2191,28 @@ const app = Vue.createApp({
       try {
         const c = await loadClerk(this.auth.key); this.auth.down = false;
         if (!this._clerkWatch) await this.authInit();
+        if (this.auth.on) { this.afterSignIn(); return; }   // Clerk already had a session: nothing to open
+        // Set before the window opens: Google and the emailed-code step end with a full page load, which must load Clerk again.
+        ls.set('lg_auth', '1');
         const back = { forceRedirectUrl: location.href, signUpForceRedirectUrl: location.href, signInForceRedirectUrl: location.href };
         how === 'up' ? c.openSignUp(back) : c.openSignIn(back);
+        this.watchClose(c);
       } catch (e) { this.auth.down = true; }
       finally { this.auth.busy = false; }
+    },
+    // Clerk's window has no close event: once its backdrop has shown and gone with nobody signed in, the sign-in was cancelled.
+    watchClose(c) {
+      if (this._closeObs) this._closeObs.disconnect();
+      let seen = !!document.querySelector('.cl-modalBackdrop');
+      const obs = this._closeObs = new MutationObserver(() => {
+        const open = !!document.querySelector('.cl-modalBackdrop'); seen = seen || open;
+        if (c.user) obs.disconnect(); else if (seen && !open) { obs.disconnect(); ls.set('lg_auth', ''); }
+      });
+      obs.observe(document.body, { childList: true, subtree: true });
+    },
+    async retrySignIn() {
+      this.auth.busy = true;
+      try { if (await this.authInit()) this.restorePending(); } finally { this.auth.busy = false; }
     },
     // The demo identity reloads the page on purpose, as Google sign-in does, so tests walk the same path.
     demoSignIn() {
@@ -2194,8 +2222,10 @@ const app = Vue.createApp({
     },
     async signOut() {
       this.auth.menu = false;
-      if (demoWho()) ss.set('lg_demo', ''); else if (window.Clerk && window.Clerk.user) { try { await window.Clerk.signOut(); } catch (e) {} }
-      this.signedOut(); this.flash('You are logged out.');
+      const clerkUser = !demoWho() && window.Clerk && window.Clerk.user;
+      ss.set('lg_demo', ''); this.signedOut();   // first, so a reload from Clerk's sign-out cannot keep lg_auth
+      if (clerkUser) { try { await window.Clerk.signOut({ redirectUrl: location.href }); } catch (e) {} }
+      this.flash('You are logged out.');
     },
     signedOut() { ls.set('lg_auth', ''); this.auth.on = false; this.auth.me = null; this.f = blankForm(); this.rs.email = ''; },
     manageAccount() {
