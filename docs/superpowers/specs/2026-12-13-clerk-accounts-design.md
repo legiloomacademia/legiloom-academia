@@ -126,7 +126,7 @@ Identity data (email, name) always comes from Clerk's Backend API, `GET https://
 - A Google address counts only when Clerk marks it verified.
 - If the primary address is unverified, the answer is 403 "Verify your email in Manage account first."
 
-**Demo identity:** only when `DEMO_MODE` is exactly `true` on a local or staging host and `DEMO_SHOW_OTP` is not `false`, `Bearer demo:<email>` stands for a verified identity `{ clerk: "demo|<email>", email }`. Anywhere else it is a malformed token and gets 401. Spec 36 checks this.
+**Demo identity:** only when `DEMO_MODE` is exactly `true` on a local or staging host and `DEMO_SHOW_OTP` is not `false`, `Bearer demo:<email>` stands for a verified identity `{ clerk: "demo|<email>", email }`. Anywhere else it is a malformed token and gets 401. Spec 36 checks this. It works only when the site has **no** Clerk keys (`accounts` is `demo`): with test keys on staging, real sign-in is the only way in, and `/api/{mentor,team}/demo-accounts` lists nobody (from the `/cso` pass).
 
 ## 6. Keeping D1 in step with Clerk (each sign-in, no webhook)
 
@@ -299,7 +299,7 @@ Signed in:  [logo] …                                                          
 | --- | --- |
 | `POST /api/bookings` | 401 without a student, 403 when blocked. The record gets `account`. `email` is the verified account email, and the body's `email` is ignored. The phone is saved to the account. New limit: `pay-acct:` 10 per account per day, alongside the network limits. Hidden or paused mentors get "Pick a mentor". |
 | `POST /api/research` | The same: 401, 403, `account`, verified email, `rs-acct:` 10 per day. |
-| `POST /api/research/retry`, `POST /api/bookings/:id/retry` | 401 without a student, 403 when blocked. The record must have `account` equal to this account. Otherwise the answer is the same "That link did not work" 404 that a wrong token gets (decision 2). Guest records made before accounts existed have no owner, so they cannot be retried. Payments are closed on production, so no real guest record is waiting for a retry. |
+| `POST /api/research/retry`, `POST /api/bookings/:id/retry` | 401 without a student, 403 when blocked. The record must have `account` equal to this account; a record made before accounts (no `account`) instead needs the same verified email (`owns()` in `accounts.mjs`). Otherwise the answer is the same "That link did not work" 404 that a wrong token gets (decision 2). Guest records made before accounts existed have no owner, so they cannot be retried. Payments are closed on production, so no real guest record is waiting for a retry. |
 | Other student routes (`lookup`, `msg`, `msgs`, `pick`, `room`, `feedback`, `confirm`, `file`, `report`) | Token links work as today. The signed-in owner may also open their own record without a token: `openWithToken(tbl, id, token, ip, acct)`. |
 | `GET /api/me` | `{ account: { name, email, phone, blocked }, bookings, papers }`, for this account only. `shortcut:` filters `store.all()`, like every list here. Add an index row per account if records reach the thousands. |
 | `POST /api/me/delete` | Section 13. Limited to 5 per account per day. |
@@ -427,7 +427,7 @@ The Privacy Policy and Terms gain an "Accounts" part: that accounts exist, that 
 - **Our own verifier:** spec 40 covers it, plus `/cso` on the branch before the PR.
 - **A Clerk-side email removal** takes up to 5 minutes to end a mentor session. Our own revoke is instant.
 - **Old bookings** keep the email they were made with (section 7).
-- **The demo identity on staging** lets anyone act as any email there. Staging holds sample data and sends no email in demo mode, which is the same exposure as the login codes shown on staging today. `DEMO_SHOW_OTP=false` turns it off.
+- **The demo identity on staging** lets anyone act as any email there. Staging holds sample data and sends no email in demo mode, which is the same exposure as the login codes shown on staging today. `DEMO_SHOW_OTP=false` turns it off. Once Clerk keys are set on staging, the demo identity stops working there.
 - **Clerk's script comes from Clerk's CDN without SRI.** It is pinned to one major version.
 - **Legal text** changes need the client's review.
 
