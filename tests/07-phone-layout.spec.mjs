@@ -1,6 +1,6 @@
 // Phone layout audit: no sideways scrolling, nothing spilling off-screen, readable text, comfortable tap targets.
 import { test } from '@playwright/test';
-import { check, resetData, mentorLoginUI, ADMIN, trackLink, demoToken } from './helpers.mjs';
+import { check, resetData, mentorLoginUI, ADMIN, trackLink, demoToken, signInAs } from './helpers.mjs';
 
 // Runs in the phone project at two common widths.
 for (const size of [{ width: 390, height: 844 }, { width: 360, height: 740 }]) {
@@ -10,6 +10,7 @@ for (const size of [{ width: 390, height: 844 }, { width: 360, height: 740 }]) {
 
     test(`phone layout holds at ${size.width}px`, async ({ page }) => {
       await resetData();
+      await signInAs(page);   // booking and papers need a student; the signed-out header is checked in 11-live-check-fixes
       await page.route(/fonts\.(googleapis|gstatic)/, r => r.abort());
       const W = size.width;
       const audit = async (label) => {

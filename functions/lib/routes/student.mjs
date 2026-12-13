@@ -4,6 +4,7 @@ import { consentOf } from '../consent.mjs';
 import { rnd, digits, clean, oneLine, num, maskContact, network } from '../util.mjs';
 import { mentorFees } from '../bookings.mjs';
 import { FULL, PAY_HOLD_MS, paidFields, paymentStatus } from '../payments.mjs';
+import { owns } from '../accounts.mjs';
 import { validateForm, normPhone, txt } from '../../../public/validate.mjs';
 
 export async function handle(ctx, req) {
@@ -69,7 +70,7 @@ export async function handle(ctx, req) {
       // A payment retry needs the signed-in account that made the booking; the token alone is not enough.
       const s = p2 === 'retry' ? await writerOf(req) : null; if (s && !s.account) return err(s.status, s.error);
       const { doc: b, status } = await openWithToken('booking', clean(p1, 20).toUpperCase(), body.token, ip, s ? s.account : await signedIn(req));
-      if (!b || (s && b.account !== s.account.id)) return err(b ? 404 : status, NO_LINK);
+      if (!b || (s && !owns(s.account, b))) return err(b ? 404 : status, NO_LINK);
       if (p2 === 'confirm' && method === 'POST') {
         const bad = await payments.confirm('booking', b, body); if (bad) return bad;
         return ok({ booking: await studentView(await store.get('booking', b.id)) });

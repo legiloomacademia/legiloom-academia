@@ -152,6 +152,16 @@ test.describe('core', () => {
     expect(r.status).toBe(404); expect(r.data.error).toBe('That link did not work. It may be wrong or replaced by a newer one.');
   });
 
+  test('a record from before accounts (no account) can be retried by a student signed in with its email, and by nobody else', async () => {
+    const { store, call } = mk();
+    const retry = (id, email) => call('POST', `/api/${id.startsWith('RS') ? 'research/retry' : 'bookings/' + id + '/retry'}`, { id, token: demoToken(id) }, '', '1.1.1.1', 'Bearer demo:' + email);
+    await call('GET', '/api/mentors');   // seeds
+    expect((await store.get('research', 'RS-2002')).account).toBeFalsy();
+    expect((await retry('RS-2002', 'someone.else@gmail.com')).status).toBe(404);
+    const r = await retry('RS-2002', 'Ananya.Verma@example.com');   // the same verified email is the same person
+    expect(r.status, JSON.stringify(r.data)).toBe(200);
+  });
+
   test('the old ID-plus-phone lookup is gone', async () => {
     const { call } = mk();
     const b = await newBooking(call, { phone: '9811100099' });

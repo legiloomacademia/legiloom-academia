@@ -342,34 +342,6 @@ body.noscroll{overflow:hidden}
 <div v-show="!problem">
 
 <div v-if="toast" class="toast" role="status">{{ toast }}</div>
-<!-- Site-wide dialogs: the demo sign-in, deleting an account, and the access request sent. Escape or the backdrop closes them. -->
-<div v-if="dlg" class="modal-bg" @click.self="dlg = null">
-  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="dlg-title" style="max-width:520px;">
-    <div class="modal-head"><h2 class="disp" id="dlg-title" style="font-size:19px;margin:0;font-weight:800;">{{ dlg === 'demo' ? 'Log in to the demo site' : dlg === 'delete' ? 'Delete your account?' : 'Request sent' }}</h2><button type="button" class="btn-ghost" @click="dlg = null" aria-label="Close">Close</button></div>
-    <div class="modal-body" style="display:flex;flex-direction:column;gap:14px;">
-      <template v-if="dlg === 'demo'">
-        <p style="margin:0;font-size:14px;color:var(--soft);">This demo has no real sign-in. Type any email to act as that person. On the live site, students log in with Google or an email and password.</p>
-        <label class="fld">Email<input id="demo-email" type="email" v-model="demoEmail" autocomplete="email" @keyup.enter="demoSignIn" data-t="demo-email"></label>
-        <p v-if="demoErr" class="err" role="alert">{{ demoErr }}</p>
-        <button type="button" class="btn" @click="demoSignIn" data-t="demo-go">Log in</button>
-        <p class="legal-line">By signing up you agree to the <a href="#/terms" target="_blank" rel="noopener">Terms</a> and <a href="#/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</p>
-      </template>
-      <template v-if="dlg === 'delete'">
-        <p style="margin:0;font-size:15px;line-height:1.55;color:var(--ink2);">This closes your Legiloom Academia account and your sign-in. It cannot be undone.</p>
-        <p style="margin:0;font-size:14px;line-height:1.55;color:var(--ink2);"><b>We remove</b> your name, email, phone, college and course details, your doubts and messages, review text, uploaded papers and reports, and your tracking links.</p>
-        <p style="margin:0;font-size:14px;line-height:1.55;color:var(--ink2);"><b>We keep</b> each booking's and paper's ID, mentor, time, amount and payment and refund records, because the law requires sale records to be kept, and the terms you agreed to with the date. They no longer carry your name.</p>
-        <p style="margin:0;font-size:14px;color:var(--mut);">You cannot delete your account while a session or paper is in progress.</p>
-        <p v-if="delErr" class="err" role="alert">{{ delErr }}</p>
-        <div style="display:flex;flex-wrap:wrap;gap:10px;"><button type="button" class="btn-warn" :disabled="deleting" @click="deleteAccount" data-t="del-go">{{ deleting ? 'Deleting…' : 'Delete my account' }}</button><button type="button" class="btn-ghost" @click="dlg = null">Keep my account</button></div>
-      </template>
-      <template v-if="dlg === 'reqsent'">
-        <p style="margin:0;font-size:16px;font-weight:700;color:var(--ink);" data-t="req-sent">Request sent. Waiting for admin approval.</p>
-        <p style="margin:0;font-size:14px;color:var(--soft);">We emailed you a copy. You get another email when the team decides.</p>
-        <button type="button" class="btn" @click="dlg = null">OK</button>
-      </template>
-    </div>
-  </div>
-</div>
 
 <!-- ===================== STUDENT SITE ===================== -->
 <div v-if="screen==='main'">
@@ -1812,6 +1784,34 @@ body.noscroll{overflow:hidden}
   <a href="#/admin" :class="screen==='admin'?'on':''">Admin</a>
   <label v-if="demoPay" title="Make the next payment fail, to demo the failure flow"><input type="checkbox" v-model="failPay" style="accent-color:#0B6CAD"> Fail payment</label>
 </nav>
+<!-- Site-wide dialogs, last so the skip link stays the first link: the demo sign-in, deleting an account, and the access request sent. Escape or the backdrop closes them. -->
+<div v-if="dlg" class="modal-bg" @click.self="dlg = null">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="dlg-title" style="max-width:520px;">
+    <div class="modal-head"><h2 class="disp" id="dlg-title" style="font-size:19px;margin:0;font-weight:800;">{{ dlg === 'demo' ? 'Log in to the demo site' : dlg === 'delete' ? 'Delete your account?' : 'Request sent' }}</h2><button type="button" class="btn-ghost" @click="dlg = null" aria-label="Close">Close</button></div>
+    <div class="modal-body" style="display:flex;flex-direction:column;gap:14px;">
+      <template v-if="dlg === 'demo'">
+        <p style="margin:0;font-size:14px;color:var(--soft);">This demo has no real sign-in. Type any email to act as that person. On the live site, students log in with Google or an email and password.</p>
+        <label class="fld">Email<input id="demo-email" type="email" v-model="demoEmail" autocomplete="email" @keyup.enter="demoSignIn" data-t="demo-email"></label>
+        <p v-if="demoErr" class="err" role="alert">{{ demoErr }}</p>
+        <button type="button" class="btn" @click="demoSignIn" data-t="demo-go">Log in</button>
+        <p class="legal-line">By signing up you agree to the <a href="#/terms" target="_blank" rel="noopener">Terms</a> and <a href="#/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</p>
+      </template>
+      <template v-if="dlg === 'delete'">
+        <p style="margin:0;font-size:15px;line-height:1.55;color:var(--ink2);">This closes your Legiloom Academia account and your sign-in. It cannot be undone.</p>
+        <p style="margin:0;font-size:14px;line-height:1.55;color:var(--ink2);"><b>We remove</b> your name, email, phone, college and course details, your doubts and messages, review text, uploaded papers and reports, and your tracking links.</p>
+        <p style="margin:0;font-size:14px;line-height:1.55;color:var(--ink2);"><b>We keep</b> each booking's and paper's ID, mentor, time, amount and payment and refund records, because the law requires sale records to be kept, and the terms you agreed to with the date. They no longer carry your name.</p>
+        <p style="margin:0;font-size:14px;color:var(--mut);">You cannot delete your account while a session or paper is in progress.</p>
+        <p v-if="delErr" class="err" role="alert">{{ delErr }}</p>
+        <div style="display:flex;flex-wrap:wrap;gap:10px;"><button type="button" class="btn-warn" :disabled="deleting" @click="deleteAccount" data-t="del-go">{{ deleting ? 'Deleting…' : 'Delete my account' }}</button><button type="button" class="btn-ghost" @click="dlg = null">Keep my account</button></div>
+      </template>
+      <template v-if="dlg === 'reqsent'">
+        <p style="margin:0;font-size:16px;font-weight:700;color:var(--ink);" data-t="req-sent">Request sent. Waiting for admin approval.</p>
+        <p style="margin:0;font-size:14px;color:var(--soft);">We emailed you a copy. You get another email when the team decides.</p>
+        <button type="button" class="btn" @click="dlg = null">OK</button>
+      </template>
+    </div>
+  </div>
+</div>
 </div>
 </template>
 </div>
@@ -2431,6 +2431,7 @@ const app = Vue.createApp({
       catch (e) { if (!quiet || this.linkGone(e)) { this.rst.err = e.message; this.rst.res = null; } }
     },
     async rsRetry() {
+      if (!this.auth.on) return this.signIn('in');   // paying again needs the student who sent it; the tracking link stays in the address
       if (!this.demoPay) return this.payRetry('research', this.rst.id, this.rst.token);
       try { const r = await api('POST', '/api/research/retry', { id: this.rst.id, token: this.rst.token, simulateFail: this.failPay }); this.rst.res = r.submission; this.rsLast = r.submission; this.rsStep = 'done'; this.flash('Payment received. Your paper is in the review queue.'); this.go('rs-result'); this.sendAgain('research', r.submission, this.rst.token); }
       catch (e) { this.flash(e.message); }
@@ -2528,6 +2529,7 @@ const app = Vue.createApp({
       catch (e) {} finally { this._payPolling = false; }
     },
     async payRetry(kind, id, token) {
+      if (!this.auth.on) return this.signIn('in');   // paying again needs the student who made it
       if (this._retrying) return; this._retrying = true;
       const bk = kind === 'booking';
       try {

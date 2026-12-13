@@ -37,8 +37,14 @@ test('no accessibility violations on any screen', async ({ page, isMobile }) => 
     await scan('track with a long chat');
   }
   await page.goto('/'); await page.waitForTimeout(800);
+  await page.locator('#book article button:text-is("Book")').first().click(); await scan('booking form, signed out (the sign-in gate)');
+  await page.click('#research button:has-text("Submit my paper")'); await scan('sign-in dialog');
+  await page.fill('[data-t="demo-email"]', 'ally.student@gmail.com');
+  await Promise.all([page.waitForEvent('load'), page.click('[data-t="demo-go"]')]); await page.waitForSelector('#rs-form'); await scan('research submission form');
   await page.locator('#book article button:text-is("Book")').first().click(); await scan('booking form');
-  await page.click('#research button:has-text("Submit my paper")'); await scan('research submission form');
+  await page.click('[data-t="acct-btn"]'); await scan('account menu');
+  await page.click('[data-t="del-open"]'); await scan('delete account dialog'); await page.keyboard.press('Escape');
+  await page.goto('/#my'); await scan('my bookings');
 
   await page.goto('/#/mentor'); await page.waitForSelector('button.row'); await scan('mentor list');
   await page.locator('button.row').first().click(); await scan('mentor booking detail');

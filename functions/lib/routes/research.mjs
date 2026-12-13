@@ -3,6 +3,7 @@ import { DAY } from '../../../public/time.mjs';
 import { consentOf } from '../consent.mjs';
 import { digits, clean, oneLine, network } from '../util.mjs';
 import { FULL, paidFields, paymentStatus } from '../payments.mjs';
+import { owns } from '../accounts.mjs';
 import { validateForm, normPhone } from '../../../public/validate.mjs';
 
 export async function handle(ctx, req) {
@@ -51,7 +52,7 @@ export async function handle(ctx, req) {
       const s = p1 === 'retry' ? await writerOf(req) : null; if (s && !s.account) return err(s.status, s.error);
       const { doc: r, status } = await openWithToken('research', clean(body.id, 20).toUpperCase(), body.token, ip, s ? s.account : await signedIn(req));
       // the same reply as the booking routes: an unknown ID, a missing, wrong or another record's token, and too many misses look alike
-      if (!r || (s && r.account !== s.account.id)) return err(r ? 404 : status, 'That link did not work. It may be wrong or replaced by a newer one.');
+      if (!r || (s && !owns(s.account, r))) return err(r ? 404 : status, 'That link did not work. It may be wrong or replaced by a newer one.');
       if (p1 === 'lookup') return ok({ submission: researchStudentView(r) });
       if (p1 === 'confirm') {
         const bad = await payments.confirm('research', r, body); if (bad) return bad;

@@ -8,7 +8,7 @@ import { d1Store } from '../functions/lib/store.mjs';
 import { HOURS } from '../public/config.mjs';
 import { slotMs } from '../public/time.mjs';
 import { sqliteD1 } from './sqlite-d1.mjs';
-import { DEMO_ENV, SEEDED, PAY_TEST, paidReply, hookSign, fakeRazorpay, sessKey, signIn, student, paperBody, solveChallenge, trackLink, watchErrors, toastHas, studentAuth } from './helpers.mjs';
+import { DEMO_ENV, SEEDED, PAY_TEST, paidReply, hookSign, fakeRazorpay, sessKey, signIn, student, paperBody, solveChallenge, trackLink, watchErrors, toastHas, studentAuth, signInAs } from './helpers.mjs';
 
 const avail = [0, 1, 2, 3, 4, 5, 6].flatMap(d => HOURS.map(h => d + '-' + h));
 const PDF = { name: 'paper.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 ' + 'x'.repeat(400)) };
@@ -16,6 +16,7 @@ const CHECKOUT = 'https://checkout.razorpay.com/v1/checkout.js';
 const STAND_IN = 'window.rzOpened=0;window.Razorpay=class{constructor(o){this.o=o;this.h={};window.rz=this}on(e,f){this.h[e]=f}open(){window.rzOpened++}};';
 
 async function site(page, { checkout = r => r.fulfill({ contentType: 'text/javascript', body: STAND_IN }) } = {}) {
+  await signInAs(page);   // the same student s.book() and s.paper() send as, so retries and My bookings match
   const store = d1Store(sqliteD1()), rz = fakeRazorpay(), env = { SESSION_PEPPER: 'test-only', ...DEMO_ENV, ...PAY_TEST };
   const core = createCore({ store, env, razorpay: rz });
   await store.put(...SEEDED);
@@ -44,13 +45,13 @@ async function fillBooking(page) {
   await page.locator('#book article button:text-is("Book")').click(); await page.click('[data-t="dur-20"]');
   await page.locator('#book button.chip').filter({ hasText: /^(Sun|Mon|Tue|Wed|Thu|Fri|Sat)/ }).nth(2).click();   // a whole day: tomorrow may have few times left
   await page.locator('#book button.chip[aria-label]:not([disabled])').nth(3).click();
-  for (const [k, v] of Object.entries({ name: 'Riya Sharma', phone: '9811190012', email: 'riya.sharma@gmail.com', college: 'ILS Law College, Pune', doubt: 'How should I plan judiciary preparation with my final year exams?' })) await page.fill(`#book [data-t="${k}"]`, v);
+  for (const [k, v] of Object.entries({ name: 'Riya Sharma', phone: '9811190012', college: 'ILS Law College, Pune', doubt: 'How should I plan judiciary preparation with my final year exams?' })) await page.fill(`#book [data-t="${k}"]`, v);
   await page.selectOption('[data-t="degree"]', 'BA LLB'); await page.selectOption('[data-t="sem"]', '7');
   await page.check('[data-t="f-adult-yes"]'); await page.check('[data-t="agree"]');
 }
 async function fillPaper(page) {
   await page.goto('/'); await page.click('[data-t="rs-open"]');
-  for (const [k, v] of Object.entries({ name: 'Arjun Rao', mobile: '9822022222', title: 'Arbitrability of IP disputes in India', email: 'arjun.rao@gmail.com', college: 'Symbiosis Law School' })) await page.fill(`[data-t="rs-${k}"]`, v);
+  for (const [k, v] of Object.entries({ name: 'Arjun Rao', mobile: '9822022222', title: 'Arbitrability of IP disputes in India', college: 'Symbiosis Law School' })) await page.fill(`[data-t="rs-${k}"]`, v);
   await page.setInputFiles('[data-t="rs-file"]', PDF); await page.check('[data-t="rs-adult-yes"]'); await page.check('[data-t="rs-agree"]');
   await solveChallenge(page, '[data-t="rs-chal"]');
 }
@@ -68,7 +69,7 @@ test('a booking is paid through Checkout, and the page shows Paid only after the
   await page.click('[data-t="pay"]'); await opened(page);
   await expect(page.locator('#book [data-t="px-open"]')).toContainText('Razorpay window');
   const o = await page.evaluate(() => JSON.parse(JSON.stringify(window.rz.o)));
-  expect(o).toMatchObject({ key: PAY_TEST.RAZORPAY_KEY_ID, amount: 34900, currency: 'INR', name: 'Legiloom Academia', retry: { enabled: false }, prefill: { name: 'Riya Sharma', email: 'riya.sharma@gmail.com', contact: '+919811190012' } });
+  expect(o).toMatchObject({ key: PAY_TEST.RAZORPAY_KEY_ID, amount: 34900, currency: 'INR', name: 'Legiloom Academia', retry: { enabled: false }, prefill: { name: 'Riya Sharma', email: 'test.student@gmail.com', contact: '+919811190012' } });
   expect(JSON.stringify(o)).not.toContain(PAY_TEST.RAZORPAY_KEY_SECRET);
   const p = s.rz.pay(o.order_id);
   await succeed(page, paidReply(o.order_id, p.id));

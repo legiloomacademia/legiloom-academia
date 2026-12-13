@@ -27,7 +27,7 @@ async function site() {
 }
 let s;
 test.beforeEach(async () => { s = await site(); });
-test.afterEach(() => s.done());
+test.afterEach(() => s && s.done());   // phone skips the tests before beforeEach runs
 
 test('an unregistered verified email asks for mentor access; the owner sees every field; both get an email', async () => {
   const r = await s.ask(NEW, { ...MENTOR_ASK, email: 'someone.else@gmail.com' });
