@@ -225,7 +225,7 @@ Emails, sent through `sendMail`, so they appear in the outbox and count toward t
 
 **Lazy Clerk (decision 19):**
 
-- Clerk's script (`https://<frontend>/npm/@clerk/clerk-js@<major>/dist/clerk.browser.js`) is added only when a visitor presses Log in or Sign up, reaches the booking gate, opens Mentor/Team login, or already has the local hint `lg_auth=1`, which is set after a sign-in and cleared at sign-out.
+- Clerk's script (`https://<frontend>/npm/@clerk/clerk-js@<major>/dist/clerk.browser.js`) is added only when a visitor presses Log in or Sign up, reaches the booking gate, opens Mentor/Team login, or is already signed in: the local hint `lg_auth=1`, or Clerk's own JS-readable cookie `__client_uat` (also `__client_uat_<suffix>`) with a value other than `0`. `lg_auth` is set just before Clerk's sign-in or sign-up window opens, because Google and the emailed-code step end with a full page load; it is cleared when that window closes with nobody signed in, at sign-out and at account deletion. A failed load keeps it.
 - A first visit loads nothing from Clerk.
 - The script is pinned to one major version.
 
@@ -243,7 +243,7 @@ Signed in:  [logo] …                                                          
 
 **Sign-in screens:** Clerk's own modals, which already work on phones.
 
-- `appearance` sets the brand colour `#0B6CAD`, Nunito, and `layout.termsPageUrl` / `privacyPageUrl`, so links to our Terms and Privacy pages sit under every sign-in and sign-up screen.
+- `appearance` sets the brand colour `#0B6CAD`, Nunito, and `options.termsPageUrl` / `privacyPageUrl` (Clerk renamed `layout` to `options`), so links to our Terms and Privacy pages sit under every sign-in and sign-up screen.
 - `localization` sets the sign-up subtitle to "By signing up you agree to the Terms and Privacy Policy".
 - The page's own sign-in gate repeats that sentence with links.
 
@@ -277,7 +277,7 @@ Signed in:  [logo] …                                                          
 
 **Clerk unavailable (decision 16):**
 
-- If the script fails to load within 10 seconds, or `Clerk.load()` throws, the page sets `clerkDown`.
+- The two scripts fetch at the same time. If they fail to load within 20 seconds, or `Clerk.load()` throws, the page sets `clerkDown`, and the header shows "Sign-in did not load." with a Retry button in place of Log in and Sign up.
 - Browsing keeps working. The booking gate and paper button say "Sign-in is not available right now, so booking is paused. You can keep browsing. Please try again in a few minutes.", with a Try again button.
 - Server 503s from the verifier show the same message.
 

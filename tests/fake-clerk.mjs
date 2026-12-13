@@ -40,3 +40,53 @@ export async function fakeClerk() {
   return { sign, addUser, fetch, calls, users, setDown: v => { down = v; }, pair };
 }
 
+
+// A fake clerk-js for page specs, served in place of Clerk's two scripts. The page is told it runs with Clerk (pk_test) while
+// the local server stays in demo mode: the fake's session token is 'demo:<email>', which the demo server accepts.
+// Its sign-in window has a backdrop (.cl-modalBackdrop, as Clerk's has) and two ways out:
+//   [data-fake="done"] signs in and reloads the page, as Google and the emailed-code step do; [data-fake="cancel"] closes it.
+// The signed-in state lives where Clerk keeps it: the __client_uat cookie (a timestamp, '0' signed out), plus the email (test only).
+export const CLERK_HOST = 'test-app.clerk.accounts.dev';
+const FAKE_JS = `(() => {
+  const uat = () => (document.cookie.match(/(?:^|; )__client_uat=([^;]*)/) || [])[1] || '';
+  const email = () => localStorage.getItem('fake_clerk_email') || '';
+  const who = () => uat() && uat() !== '0' && email() ? { id: 'user_fake', firstName: email().split('@')[0], primaryEmailAddress: { emailAddress: email() } } : null;
+  const subs = [], log = window.__fakeClerk = { tokens: [], opened: [], signOuts: [], profile: 0 };
+  const emit = () => subs.forEach(f => f({ user: C.user }));
+  const C = window.Clerk = {
+    user: null, session: null,
+    async load(opts) { log.loadOpts = opts; C.user = who(); C.session = C.user ? { getToken: async o => { log.tokens.push(o || null); return 'demo:' + email(); } } : null; C.loaded = true; },
+    addListener(f) { subs.push(f); return () => subs.splice(subs.indexOf(f), 1); },
+    open(kind, props) {
+      log.opened.push({ kind, props, flag: localStorage.getItem('lg_auth'), pending: sessionStorage.getItem('lg_pending') });
+      emit();   // Clerk reports its state while the window works (no user yet)
+      const d = document.createElement('div'); d.className = 'cl-modalBackdrop'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Fake Clerk ' + kind);
+      d.innerHTML = '<input data-fake="email"><button data-fake="done">Continue</button><button data-fake="cancel">Close</button>';
+      document.body.appendChild(d);
+      d.querySelector('[data-fake="cancel"]').onclick = () => d.remove();
+      d.querySelector('[data-fake="done"]').onclick = () => {
+        localStorage.setItem('fake_clerk_email', d.querySelector('[data-fake="email"]').value || 'clerk.student@gmail.com');
+        document.cookie = '__client_uat=' + Math.floor(Date.now() / 1000) + '; path=/';
+        location.reload();   // the redirect back to forceRedirectUrl: a full page load
+      };
+    },
+    openSignIn(p) { C.open('sign-in', p); }, openSignUp(p) { C.open('sign-up', p); },
+    openUserProfile() { log.profile++; },
+    async signOut(o) { log.signOuts.push(o || null); document.cookie = '__client_uat=0; path=/'; localStorage.removeItem('fake_clerk_email'); C.user = null; C.session = null; emit(); }
+  };
+})();`;
+
+/** Serves the fake clerk-js to every page of the context and tells the page it runs with Clerk.
+ * broken: Clerk's script fails to load (until you call the returned fix()). Returns { seen, fix }: seen lists Clerk requests. */
+export async function browserClerk(context, { broken = false } = {}) {
+  const seen = []; let down = broken;
+  await context.route('**/api/session', async r => { const res = await r.fetch(); r.fulfill({ response: res, json: { ...(await res.json()), accounts: 'clerk', clerkKey: PK_TEST } }); });
+  await context.route(u => u.host === CLERK_HOST, r => {
+    seen.push(r.request().url());
+    if (down) return r.abort();
+    if (/@clerk\/ui@1\//.test(r.request().url())) return r.fulfill({ contentType: 'text/javascript', body: 'window.__internal_ClerkUICtor = function () {};' });
+    if (/@clerk\/clerk-js@6\//.test(r.request().url())) return r.fulfill({ contentType: 'text/javascript', body: FAKE_JS });
+    return r.fulfill({ status: 404, body: '' });
+  });
+  return { seen, fix: () => { down = false; } };
+}
