@@ -24,7 +24,7 @@ async function withFetch(reply, fn) {
 }
 const mkCore = (env = {}, store = memoryStore()) => {
   const core = createCore({ store, env, ai: aiMod.geminiClient(KEY) });
-  return { store, call: (m, p, b, t = '') => core.handle(m, p, b || {}, '1.1.1.1', { admin: t, mentor: t }) };
+  return { store, call: (m, p, b, t = '', bearer) => core.handle(m, p, b || {}, '1.1.1.1', { admin: t, mentor: t }, undefined, bearer) };
 };
 
 test('the one request to Gemini carries only the redacted question', async () => {
@@ -62,8 +62,8 @@ test('no booking, login or token detail ever reaches Gemini, and the prompt neve
     const { call } = mkCore(DEMO_ENV, store);
     const admin = cookieToken(await call('POST', '/api/admin/login', { email: 'admin@demo.in', password: 'Demo@2026' }));
     expect(admin).toBeTruthy();
-    const mo = await call('POST', '/api/mentor/otp', { phone: '9811100001' });
-    const mentor = mo.data.demoCode ? cookieToken(await call('POST', '/api/mentor/login', { phone: '9811100001', code: mo.data.demoCode })) : 'mentor-token';
+    const mentor = cookieToken(await call('POST', '/api/mentor/clerk-login', {}, '', 'Bearer demo:meera.kulkarni@example.com'));
+    expect(mentor).toBeTruthy();
     for (const t of [admin, mentor, bk.token, '']) await call('POST', '/api/guide', { q: 'How do I prepare for CLAT in my third year?' }, t);
     expect(calls.length).toBeGreaterThanOrEqual(4);
     const secrets = [bk.student, bk.email, bk.phone, bk.college, bk.id, bk.token, bk.slot, admin, mentor].filter(Boolean);

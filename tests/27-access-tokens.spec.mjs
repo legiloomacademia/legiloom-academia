@@ -5,17 +5,17 @@ import { createCore } from '../functions/lib/core.mjs';
 import { createAuth } from '../functions/lib/auth.mjs';
 import { demoToken } from '../functions/lib/seed.mjs';
 import { memoryStore } from './memory-store.mjs';
-import { DEMO_ENV, api, resetData, firstOpenSlot, student, cookieToken } from './helpers.mjs';
+import { DEMO_ENV, api, resetData, firstOpenSlot, student, cookieToken, studentAuth } from './helpers.mjs';
 
 const TOKEN = /^[A-Za-z0-9_-]{22,}$/;
 
 // A demo core on a memory store: the showcase bookings BK-2001..2004 and RS-2001..2002 have known tokens.
 function mk() {
   const store = memoryStore(); const core = createCore({ store, env: DEMO_ENV });
-  const call = (m, p, b, t = '', ip = '1.1.1.1') => core.handle(m, p, b || {}, ip, { admin: t, mentor: t });
+  const call = (m, p, b, t = '', ip = '1.1.1.1', bearer = studentAuth(m, p)) => core.handle(m, p, b || {}, ip, { admin: t, mentor: t }, undefined, bearer);
   return { store, call };
 }
-const login = async (call, kind, email) => { const o = await call('POST', `/api/${kind}/otp`, { email }); return cookieToken(await call('POST', `/api/${kind}/login`, { email, code: o.data.demoCode })); };
+const login = async (call, kind, email) => cookieToken(await call('POST', `/api/${kind}/clerk-login`, {}, '', '1.1.1.1', 'Bearer demo:' + email));
 async function newBooking(call, x) {
   const slot = (await call('GET', '/api/slots', { mentor: 'm1' })).data.days.flatMap(d => d.slots).find(s => s.state === 'open').key;
   return call('POST', '/api/bookings', student({ mentorId: 'm1', slot, ...x }));
@@ -25,7 +25,7 @@ async function newPaper(call) {
   return call('POST', '/api/research', { name: 'QA Student', phone: '9811100001', email: 'qa.student@gmail.com', college: 'ILS Law College, Pune', title: 'A test paper on arbitration', ptype: 'Journal article', service: 'check', agree: true, adult: true, file: { name: 'p.pdf', data: Buffer.from('%PDF-1.4 ' + 'x'.repeat(4000)).toString('base64') }, chalId: c.id, chalAns: String(a + b) });
 }
 
-// The 9 student routes. own: the record the route works on when it succeeds; req(id, extra): its path and body.
+// The 8 student routes a token opens. Payment retries also need the signed-in account that made the record (39-accounts). own: the record the route works on when it succeeds; req(id, extra): its path and body.
 const ROUTES = [
   { name: 'bookings lookup', own: 'BK-2001', req: (id, x) => ['/api/bookings/lookup', { id, ...x }] },
   { name: 'bookings pick', own: 'BK-2003', req: (id, x) => [`/api/bookings/${id}/pick`, { ...x }] },
@@ -35,7 +35,6 @@ const ROUTES = [
   { name: 'bookings feedback', own: 'BK-2002', req: (id, x) => [`/api/bookings/${id}/feedback`, { rating: 5, text: 'Helpful', held: 'yes', ...x }] },
   { name: 'research lookup', own: 'RS-2001', req: (id, x) => ['/api/research/lookup', { id, ...x }] },
   { name: 'research report', own: 'RS-2001', req: (id, x) => ['/api/research/report', { id, ...x }] },
-  { name: 'research retry', own: 'RS-2002', req: (id, x) => ['/api/research/retry', { id, ...x }] },
 ];
 const unknownId = own => own.slice(0, 3) + '9999';
 const otherBooking = own => (own === 'BK-2004' ? 'BK-2001' : 'BK-2004');
@@ -145,6 +144,22 @@ test.describe('core', () => {
       const r = await call('POST', p, body);
       expect(r.status, rt.name + ' ' + JSON.stringify(r.data).slice(0, 200)).toBe(200);
     }
+  });
+
+  test('a payment retry with the right token but no owning account gives the same 404', async () => {
+    const { call } = mk();
+    const r = await call('POST', '/api/research/retry', { id: 'RS-2002', token: demoToken('RS-2002') });
+    expect(r.status).toBe(404); expect(r.data.error).toBe('That link did not work. It may be wrong or replaced by a newer one.');
+  });
+
+  test('a record from before accounts (no account) can be retried by a student signed in with its email, and by nobody else', async () => {
+    const { store, call } = mk();
+    const retry = (id, email) => call('POST', `/api/${id.startsWith('RS') ? 'research/retry' : 'bookings/' + id + '/retry'}`, { id, token: demoToken(id) }, '', '1.1.1.1', 'Bearer demo:' + email);
+    await call('GET', '/api/mentors');   // seeds
+    expect((await store.get('research', 'RS-2002')).account).toBeFalsy();
+    expect((await retry('RS-2002', 'someone.else@gmail.com')).status).toBe(404);
+    const r = await retry('RS-2002', 'Ananya.Verma@example.com');   // the same verified email is the same person
+    expect(r.status, JSON.stringify(r.data)).toBe(200);
   });
 
   test('the old ID-plus-phone lookup is gone', async () => {

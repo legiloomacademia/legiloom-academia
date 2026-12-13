@@ -1,7 +1,7 @@
 // Showcase sample data used by the client's demo guide: fixed IDs, each opened with its known demo access link.
 // Checks each item shows the feature the guide points to, that the actions work, and that a reset brings them back.
 import { test } from '@playwright/test';
-import { api, check, resetData, mentorLoginUI, watchErrors, onlyDesktop, trackLink, demoToken } from './helpers.mjs';
+import { api, check, resetData, mentorLoginUI, watchErrors, onlyDesktop, trackLink, demoToken, signInAs } from './helpers.mjs';
 
 onlyDesktop(test);
 const open = id => ({ id, token: demoToken(id) });
@@ -22,6 +22,7 @@ async function rsTrack(page, id) {
 test('showcase data: every guide example shows its feature and the actions work', async ({ page }) => {
   const errs = watchErrors(page);
   await resetData();
+  await signInAs(page, 'ananya.verma@example.com');   // RS-2002's student: paying again needs them (a record from before accounts matches by email)
 
   // BK-2001: confirmed with Meera, Zoom link set, chat with a hidden number
   let res = await track(page, 'BK-2001');

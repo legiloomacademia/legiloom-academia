@@ -4,7 +4,7 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import fs from 'node:fs';
-import { api, student, firstOpenSlot, resetData, solveChallenge, mentorToken, adminToken, ADMIN, signIn } from './helpers.mjs';
+import { api, student, firstOpenSlot, resetData, solveChallenge, mentorToken, adminToken, ADMIN, signIn, signInAs } from './helpers.mjs';
 
 const SUPPORT = 'support.legiloomacademia@gmail.com';
 const PAGES = {
@@ -47,11 +47,12 @@ async function trackLookup(page, id, t) {
 
 // The free research mentor, filled through the UI and ready to send.
 async function fillBooking(page) {
+  await signInAs(page, 'error.page@gmail.com');   // booking needs a signed-in student
   await page.goto('about:blank'); await page.goto('/#book');
   await page.locator('#book article', { hasText: 'Kavita Rao' }).locator('button:text-is("Book")').click();
   await page.locator('#book button.chip[aria-label]:not([disabled])').first().click();
   await page.click('[data-t="dur-20"]');
-  await page.fill('[data-t="name"]', 'Error Page Student'); await page.fill('[data-t="phone"]', phone()); await page.fill('[data-t="email"]', 'error.page@gmail.com');
+  await page.fill('[data-t="name"]', 'Error Page Student'); await page.fill('[data-t="phone"]', phone());
   await page.fill('[data-t="college"]', 'ILS Law College, Pune'); await page.selectOption('[data-t="degree"]', 'BA LLB'); await page.selectOption('[data-t="sem"]', '7');
   await page.fill('[data-t="doubt"]', 'Please help me choose a topic for my seminar paper.');
   await page.check('[data-t="f-adult-yes"]'); await page.check('[data-t="agree"]');
@@ -62,7 +63,7 @@ async function fillPaper(page, info) {
   fs.writeFileSync(PDF, '%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n' + 'research text '.repeat(200));
   await page.click('#research button:has-text("Submit my paper")'); await page.waitForSelector('#rs-form');
   await page.fill('[data-t="rs-name"]', 'Error Page Writer'); await page.fill('[data-t="rs-mobile"]', phone()); await page.fill('[data-t="rs-title"]', 'Consent under the DPDP Act');
-  await page.fill('[data-t="rs-email"]', 'error.writer@gmail.com'); await page.fill('[data-t="rs-college"]', 'ILS Law College, Pune');
+  await page.fill('[data-t="rs-college"]', 'ILS Law College, Pune');
   await page.setInputFiles('[data-t="rs-file"]', PDF); await page.check('[data-t="rs-adult-yes"]'); await page.check('[data-t="rs-agree"]');
   await solveChallenge(page, '[data-t="rs-chal"]');
 }
@@ -434,12 +435,12 @@ test('owner login 401 and code request 429 stay inline', async ({ page }) => {
   expect(login.v).toBe(1);
   await expect(anyProblem(page)).toHaveCount(0);
 
-  const otp = count(page, 'POST', /^\/api\/mentor\/otp$/);
-  await page.route('**/api/mentor/otp', r => r.fulfill({ status: 429, json: { error: 'Too many requests. Please wait a few minutes.' } }));
+  const otp = count(page, 'POST', /^\/api\/mentor\/clerk-login$/);
+  await page.route('**/api/mentor/clerk-login', r => r.fulfill({ status: 429, json: { error: 'Too many login attempts. Wait 15 minutes.' } }));
   await page.goto('/#/mentor');
-  await page.fill('[data-t="m-email"]', 'meera.kulkarni@example.com');
-  await page.click('main button:has-text("Email me a code")');
-  await expect(page.locator('main .err')).toHaveText('Too many requests. Please wait a few minutes.');
+  await page.waitForSelector('[data-t="m-demo"] option[value="meera.kulkarni@example.com"]', { state: 'attached' });
+  await page.selectOption('[data-t="m-demo"]', 'meera.kulkarni@example.com');
+  await expect(page.locator('main .err')).toHaveText('Too many login attempts. Wait 15 minutes.');
   expect(otp.v).toBe(1);
   await expect(anyProblem(page)).toHaveCount(0);
 });
@@ -462,6 +463,7 @@ for (const [name, [handler, message]] of Object.entries(FAILS)) {
 
   test(`research POST, ${name}: stays inline`, async ({ page }, info) => {
     const n = count(page, 'POST', /^\/api\/research$/);
+    await signInAs(page, 'error.writer@gmail.com');   // sending a paper needs a signed-in student
     await page.goto('/#research');
     await fillPaper(page, info);
     await page.route('**/api/research', handler);
@@ -472,6 +474,7 @@ for (const [name, [handler, message]] of Object.entries(FAILS)) {
   });
 
   test(`research retry POST, ${name}: stays inline`, async ({ page }, info) => {
+    await signInAs(page, 'error.writer@gmail.com');   // sending a paper needs a signed-in student
     await page.goto('/#research');
     await page.check('.demo-bar input[type=checkbox]');
     await fillPaper(page, info);

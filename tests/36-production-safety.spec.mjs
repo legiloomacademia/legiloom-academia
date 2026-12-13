@@ -5,7 +5,7 @@ import { createCore } from '../functions/lib/core.mjs';
 import { createSeed } from '../functions/lib/seed.mjs';
 import { HOURS } from '../public/config.mjs';
 import { memoryStore } from './memory-store.mjs';
-import { onlyDesktop, MAIL_ENV, DEMO_ENV, withMailApi, resetData, signIn, sessKey, student, paperBody } from './helpers.mjs';
+import { onlyDesktop, MAIL_ENV, DEMO_ENV, withMailApi, resetData, signIn, sessKey, student, paperBody, studentAuth, testClerk, STUDENT } from './helpers.mjs';
 
 onlyDesktop(test);
 
@@ -16,11 +16,12 @@ const ownerIn = store => store.put('sess', sessKey('own'), { role: 'owner', sub:
 
 // A site with one mentor, one paid booking and a signed-in owner (cookie 'own').
 async function site(env) {
-  const store = memoryStore(), core = createCore({ store, env });
+  const store = memoryStore(), core = createCore({ store, env, clerk: testClerk() });
   await store.put('mentor', 'm1', asha);
   await store.put('booking', 'BK-1', { id: 'BK-1', mentorId: 'm1', student: 'Riya Shah', email: 'riya@example.com', slot: '2030-12-13@17', status: 'confirmed', pay: 'paid', amount: 349, createdAt: 1 });
   await ownerIn(store);
-  return { store, call: (m, p, body) => core.handle(m, p, body || {}, '1.1.1.1', { admin: 'own' }) };
+  return { store, call: (m, p, body) => core.handle(m, p, body || {}, '1.1.1.1', { admin: 'own' }, undefined, studentAuth(m, p, STUDENT, false)),
+    signIn: () => core.handle('GET', '/api/me', {}, '1.1.1.1', {}, undefined, 'Bearer test:' + STUDENT) };
 }
 // A demo site with the sample data loaded and a signed-in owner.
 async function demoSite() {
@@ -47,7 +48,7 @@ for (const [name, env] of [
     const { store, call } = await site({ SESSION_PEPPER: 'test-only', ...env }); const before = store.dump();
     await withMailApi(async calls => {
       for (const [m, p, body] of [['GET', '/api/mentors'], ['GET', '/api/session'], ['GET', '/api/admin/hint'], ['GET', '/api/admin/data'], ['POST', '/api/admin/reset'],
-        ['POST', '/api/admin/login', { email: 'admin@demo.in', password: 'Demo@2026' }], ['GET', '/api/mentor/demo-accounts'], ['POST', '/api/mentor/otp', { email: asha.email }],
+        ['POST', '/api/admin/login', { email: 'admin@demo.in', password: 'Demo@2026' }], ['GET', '/api/mentor/demo-accounts'], ['POST', '/api/mentor/clerk-login'],
         ['POST', '/api/bookings', student({ mentorId: 'm1' })], ['GET', '/api/nothing']]) expect(await call(m, p, body), p).toEqual(CLOSED);
       expect(calls).toHaveLength(0);
     });
@@ -142,8 +143,9 @@ test('About has no placeholder people and no demo note', async ({ page }) => {
 // ---- 4. every session and research request is paid ----
 const NO_PAY = { status: 503, data: { error: 'Payments are not open yet. Please check back soon.' } };
 test('production takes no booking and no paper, whatever the fee', async () => {
-  const { store, call } = await site({ SITE_URL: LIVE, SESSION_PEPPER: 'test-only', ...MAIL_ENV });
+  const { store, call, signIn } = await site({ SITE_URL: LIVE, SESSION_PEPPER: 'test-only', ...MAIL_ENV });
   await store.put('mentor', 'm7', { ...asha, id: 'm7', cat: 'research', fees: { p10: 0, p20: 0 } });
+  expect((await signIn()).status).toBe(200);   // signing in writes the account; the refused booking and paper write nothing more
   const before = store.dump();
   for (const mentorId of ['m1', 'm7']) expect(await call('POST', '/api/bookings', student({ mentorId, slot: '2030-12-14@17' }))).toEqual(NO_PAY);
   expect(await call('POST', '/api/research', paperBody({ file: { name: 'paper.pdf', data: 'A'.repeat(200) } }))).toEqual(NO_PAY);

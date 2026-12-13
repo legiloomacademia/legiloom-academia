@@ -14,12 +14,33 @@ export function check(name, ok, info) {
   expect.soft(!!ok, name + detail).toBe(true);
 }
 
+/** The demo student every booking and paper is made as, unless a test says otherwise. */
+export const STUDENT = 'test.student@gmail.com';
+const STUDENT_WRITES = /^\/api\/(bookings|research)(\/[^/]+\/retry|\/retry)?$/;
+/** For core-level specs: the Authorization a student write carries. demo: the demo identity (demo-mode cores);
+ * otherwise `Bearer test:<email>`, which testClerk() accepts (cores built with clerk: testClerk()). */
+export const studentAuth = (method, path, who = STUDENT, demo = true) => (method === 'POST' && STUDENT_WRITES.test(path) ? 'Bearer ' + (demo ? 'demo:' : 'test:') + who : '');
+/** A stand-in for Clerk in core-level specs outside demo mode: `Bearer test:<email>` is a signed-in user whose email is verified. */
+export function testClerk(mode = 'clerk') {   // 'demo': a demo site with no Clerk keys, where the demo identity works
+  const sub = email => 'user_' + Buffer.from(email).toString('hex');
+  return {
+    mode, key: 'pk_test_' + Buffer.from('test-app.clerk.accounts.dev$').toString('base64'),
+    async verify(b) { const m = /^Bearer test:(.+@.+)$/.exec(b || ''); return m ? { sub: sub(m[1]), sid: 'sess_test' } : { status: 401, error: 'Please log in again.' }; },
+    async user(id) { const email = Buffer.from(String(id).slice(5), 'hex').toString(); return { id, primary: email, emails: [email], name: '' }; },
+    async remove() { return true; }
+  };
+}
+
 /** Calls the API directly, sending `token` as both session cookies. GET bodies become query strings.
+ * `as`: the demo student (an email) sent as `Bearer demo:<email>`; false sends none. By default only the four student writes
+ * (a booking, a paper and their payment retries) are sent as STUDENT, so lookups still test their access tokens.
  * Returns { status, data }, plus token: the session cookie the reply set, when it set one. */
-export async function api(method, path, body, token) {
+export async function api(method, path, body, token, as) {
   let url = BASE + path;
   const opts = { method, headers: { 'content-type': 'application/json', origin: BASE } };
   if (token) opts.headers.cookie = `__Host-lg_admin=${token}; __Host-lg_mentor=${token}`;
+  const who = as === undefined ? (method === 'POST' && STUDENT_WRITES.test(path) ? STUDENT : '') : as;
+  if (who) opts.headers.authorization = 'Bearer demo:' + who;
   if (method === 'GET' && body) url += '?' + new URLSearchParams(body);
   else if (body) opts.body = JSON.stringify(body);
   const r = await fetch(url, opts);
@@ -54,9 +75,15 @@ export async function resetData() {
   return adminToken();
 }
 
-export async function mentorToken(phone) {
-  const o = await api('POST', '/api/mentor/otp', { phone });
-  return (await api('POST', '/api/mentor/login', { phone, code: o.data.demoCode })).token;
+/** Logs a mentor or team member in through Clerk's demo identity: `who` is their email, or a mentor's mobile number. Returns the session token. */
+export async function mentorToken(who, kind = 'mentor') {
+  let email = who;
+  if (!String(who).includes('@')) email = (await api('GET', `/api/${kind}/demo-accounts`)).data.accounts.find(a => a.phone.replace(/\D/g, '').endsWith(String(who))).email;
+  return (await api('POST', `/api/${kind}/clerk-login`, {}, '', email)).token;
+}
+/** The same for a core-level spec: logs in on `core` directly and returns the cookie token ('' when refused). */
+export async function coreLogin(core, kind, email, ip = '1.1.1.1') {
+  return cookieToken(await core.handle('POST', `/api/${kind}/clerk-login`, {}, ip, {}, undefined, 'Bearer demo:' + email));
 }
 
 /** A complete, valid booking for the API. Pass fields to override, e.g. student({ mentorId: 'm4', phone: '9811150000' }). */
@@ -84,17 +111,18 @@ export async function firstOpenSlot(mentorId) {
   return r.data.days.flatMap(d => d.slots).find(s => s.state === 'open').key;
 }
 
-/** Logs in to the mentor portal through the UI with the demo code the page shows. */
+/** Logs in to the mentor portal through the UI: picking a demo account signs in as it (demo sign-in) and opens the portal. */
 export async function mentorLoginUI(page, nameContains) {
   await page.goto('/#/mentor');
-  await page.waitForSelector('main select');
+  await page.waitForSelector('main select option:nth-child(2)', { state: 'attached' });
   const v = await page.$$eval('main select option', (o, w) => (o.find(x => x.textContent.includes(w)) || {}).value, nameContains);
   await page.selectOption('main select', v);
-  await page.click('button:has-text("Email me a code")');
-  await page.waitForSelector('.hint b');
-  await page.fill('input[autocomplete="one-time-code"]', (await page.textContent('.hint b')).trim());
-  await page.click('button:has-text("Verify")');
   await page.waitForSelector('.row');
+}
+
+/** Signs the page in as a student with the demo identity, before it loads (and again on every reload). Call before page.goto. */
+export async function signInAs(page, email = STUDENT) {
+  await page.addInitScript(e => { try { sessionStorage.setItem('lg_demo', e); localStorage.setItem('lg_auth', '1'); } catch (x) {} }, email);
 }
 
 /** True when the toast shows text matching `re` within 5 s. */

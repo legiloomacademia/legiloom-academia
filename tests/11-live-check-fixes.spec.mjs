@@ -21,13 +21,15 @@ test.describe('phone', () => {
       check('menu starts closed (aria-expanded=false, links hidden)', (await btn.getAttribute('aria-expanded')) === 'false' && !(await page.locator('#main-menu').isVisible()));
       const bb = await btn.boundingBox();
       check('menu button is at least 44x44', bb.width >= 44 && bb.height >= 44, bb);
-      check('"Mentor login" stays visible next to it', await page.locator('header a.btn-ghost', { hasText: 'Mentor login' }).isVisible());
+      check('"Log in" and "Sign up" stay visible next to it', await page.locator('[data-t="log-in"]').isVisible() && await page.locator('[data-t="sign-up"]').isVisible());
+      const lb = await page.locator('[data-t="log-in"]').boundingBox(), sb = await page.locator('[data-t="sign-up"]').boundingBox();
+      check('"Log in" and "Sign up" are at least 44px tall and inside the screen', lb.height >= 44 && sb.height >= 44 && sb.x + sb.width <= width + 1, [lb, sb]);
 
       // open with the keyboard, close with Esc, focus returns
       await btn.focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(200);
       check('Enter opens the menu (aria-expanded=true)', (await btn.getAttribute('aria-expanded')) === 'true' && await page.locator('#main-menu').isVisible());
       const links = page.locator('#main-menu a');
-      check('menu has the five section links', (await links.allInnerTexts()).map(t => t.trim()).join('|') === 'Research & Publication|Ask AI|Book my mentor|Track|About', await links.allInnerTexts());
+      check('menu has the five section links and the staff login', (await links.allInnerTexts()).map(t => t.trim()).join('|') === 'Research & Publication|Ask AI|Book my mentor|Track|About|Mentor / Team login', await links.allInnerTexts());
       const heights = await links.evaluateAll(as => as.map(a => Math.round(a.getBoundingClientRect().height)));
       check('every menu link is at least 44px tall', heights.every(h => h >= 44), heights);
       check('no sideways scroll with the menu open', await page.evaluate(W => document.documentElement.scrollWidth <= W + 1, width));
@@ -89,8 +91,9 @@ test.describe('desktop', () => {
     await page.goto('/'); await page.waitForTimeout(800);
     check('no menu button on desktop', !(await page.locator('[data-t="menu-btn"]').isVisible()));
     const nav = await page.locator('header nav').evaluate(n => [...n.querySelectorAll('a')].filter(a => a.getBoundingClientRect().width > 0).map(a => a.textContent.trim()));
-    check('desktop header shows the five links and Mentor login, in order', nav.join('|') === 'Research & Publication|Ask AI|Book my mentor|Track|About|Mentor login', nav);
-    const tops = await page.locator('header nav a').evaluateAll(as => [...new Set(as.map(a => Math.round(a.getBoundingClientRect().top + a.getBoundingClientRect().height / 2)))]);
+    check('desktop header shows the five links, in order', nav.join('|') === 'Research & Publication|Ask AI|Book my mentor|Track|About', nav);
+    check('then Log in, Sign up and the small staff login', await page.locator('[data-t="log-in"]').isVisible() && await page.locator('[data-t="sign-up"]').isVisible() && await page.locator('header .staff-link', { hasText: 'Mentor / Team login' }).isVisible());
+    const tops = await page.locator('header nav a').evaluateAll(as => [...new Set(as.filter(a => a.getBoundingClientRect().width > 0).map(a => Math.round(a.getBoundingClientRect().top + a.getBoundingClientRect().height / 2)))]);
     check('desktop links sit on one row', tops.length === 1, tops);
 
     // every session is paid, so no badge says otherwise

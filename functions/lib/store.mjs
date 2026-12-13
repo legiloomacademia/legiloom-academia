@@ -31,6 +31,7 @@ export function d1Store(db) {
     // Replaces a document only while it still equals prev, as get() returned it. False: someone changed it first and nothing was written.
     async swap(tbl, id, prev, next) { const r = await db.prepare('UPDATE docs SET data = ? WHERE tbl = ? AND id = ? AND data = ?').bind(JSON.stringify(next), tbl, id, JSON.stringify(prev)).run(); return !!(r.meta && r.meta.changes); },
     async del(tbl, id) { await db.prepare('DELETE FROM docs WHERE tbl = ? AND id = ?').bind(tbl, id).run(); },
+    async delPrefix(tbl, pfx) { await db.prepare('DELETE FROM docs WHERE tbl = ? AND id >= ? AND id < ?').bind(tbl, pfx, pfx + '￿').run(); },
     async clear() { await db.prepare('DELETE FROM docs').run(); },
     // Replaces documents and slot rows in one D1 batch. A batch runs as a single transaction: other requests never see it half done.
     async replaceAll(rows, slotRows = []) {

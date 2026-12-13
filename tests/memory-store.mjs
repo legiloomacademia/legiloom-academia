@@ -19,6 +19,7 @@ export function memoryStore({ lag = false } = {}) {
     async bump(t, id, max) { await wait(); const r = ((data[t] = data[t] || {})[id] = data[t][id] || { n: 0 }); if (r.n >= max) return false; r.n++; return true; },
     async swap(t, id, prev, next) { await wait(); if (JSON.stringify((data[t] || {})[id]) !== JSON.stringify(prev)) return false; data[t][id] = cp(next); return true; },
     async del(t, id) { await wait(); if (data[t]) delete data[t][id]; },
+    async delPrefix(t, p) { await wait(); for (const k of Object.keys(data[t] || {})) if (k.startsWith(p)) delete data[t][k]; },
     async clear() { await wait(); data = {}; },
     count(t) { return Object.keys(data[t] || {}).length; },
     dump() { return JSON.stringify(data); },

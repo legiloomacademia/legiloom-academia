@@ -6,7 +6,7 @@ export const HOLD_MS = 120000;   // a new booking holds its time this long while
 
 export function createSlots({ store, now, bookings }) {
   async function slotsFor(mentorId) {
-    const m = await store.get('mentor', mentorId); if (!m || m.active === false) return null;
+    const m = await store.get('mentor', mentorId); if (!m || m.active === false || m.hidden) return null;   // hidden: approved, not yet activated
     const taken = await takenSet(mentorId);
     const earliest = now() + DAY; const av = new Set(m.avail || []);
     return nextDays(now(), 6, 1).map(d => ({

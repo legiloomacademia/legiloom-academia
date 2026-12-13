@@ -5,15 +5,15 @@ import { createCore } from '../functions/lib/core.mjs';
 import { demoToken } from '../functions/lib/seed.mjs';
 import { PERM_IDS } from '../public/config.mjs';
 import { memoryStore } from './memory-store.mjs';
-import { DEMO_ENV, api, challenge, resetData, signIn, cookieToken, trackLink } from './helpers.mjs';
+import { DEMO_ENV, api, challenge, resetData, signIn, cookieToken, trackLink, studentAuth } from './helpers.mjs';
 
 // A demo core on a memory store; OTP_IP_LIMIT is raised because this spec logs many people in from one address.
 async function mk() {
   const store = memoryStore(); const core = createCore({ store, env: { ...DEMO_ENV, OTP_IP_LIMIT: '1000' } });
-  const call = (m, p, b, t = '', ip = '1.1.1.1') => core.handle(m, p, b || {}, ip, { admin: t, mentor: t });
+  const call = (m, p, b, t = '', ip = '1.1.1.1', bearer = studentAuth(m, p)) => core.handle(m, p, b || {}, ip, { admin: t, mentor: t }, undefined, bearer);
   await call('GET', '/api/mentors');   // seeds
   let n = 100;
-  const login = async (kind, email) => { const o = await call('POST', `/api/${kind}/otp`, { email }); return cookieToken(await call('POST', `/api/${kind}/login`, { email, code: o.data.demoCode })); };
+  const login = async (kind, email) => cookieToken(await call('POST', `/api/${kind}/clerk-login`, {}, '', '1.1.1.1', 'Bearer demo:' + email));
   const owner = () => call('POST', '/api/admin/login', { email: 'admin@demo.in', password: 'Demo@2026' }).then(cookieToken);
   // A new active team member with exactly these permissions.
   const staff = async perms => { const id = 's' + n++, email = id + '@example.com'; await store.put('staff', id, { id, name: 'Staff ' + id, title: 'Test', phone: '', email, perms, active: true }); return login('team', email); };
@@ -177,18 +177,18 @@ test.describe('core', () => {
   });
 
   // F27
-  test('outbox: bookings staff get no research or login mails; research staff get only research mails', async () => {
+  test('outbox: bookings staff get no research or access-request mails; research staff get only research mails', async () => {
     const { store, call, owner, staff } = await mk();
-    await call('POST', '/api/team/otp', { email: 'rahul.verma@example.com' });   // a login_code row
+    expect((await call('POST', '/api/access-request', { role: 'team', name: 'New Person', phone: '9811144466' }, '', '1.1.1.1', 'Bearer demo:new.person@gmail.com')).status, 'access_received and access_owner rows').toBe(200);
     const c = (await call('GET', '/api/challenge')).data; const [x, y] = c.q.match(/\d+/g).map(Number);
     expect((await call('POST', '/api/research', { name: 'QA Student', phone: '9811100001', email: 'qa.student@gmail.com', college: 'ILS Law College, Pune', title: 'A test paper on arbitration', ptype: 'Journal article', service: 'check', agree: true, adult: true,
       file: { name: 'p.pdf', data: Buffer.from('%PDF-1.4 ' + 'x'.repeat(4000)).toString('base64') }, chalId: c.id, chalAns: String(x + y) })).status, 'a research_paid row').toBe(200);
     const kinds = r => [...new Set(r.data.mail.map(m => m.kind))];
     const all = kinds(await call('GET', '/api/admin/data', {}, await owner()));
-    expect(all, 'the outbox has every kind').toEqual(expect.arrayContaining(['login_code', 'research_paid', 'student_paid']));
+    expect(all, 'the outbox has every kind').toEqual(expect.arrayContaining(['access_received', 'access_owner', 'research_paid', 'student_paid']));
     const bk = kinds(await call('GET', '/api/admin/data', {}, await staff(['bookings'])));
     expect(bk.length).toBeGreaterThan(0);
-    expect(bk.filter(k => k.startsWith('research_') || k === 'login_code'), 'bookings-only staff').toEqual([]);
+    expect(bk.filter(k => k.startsWith('research_') || k.startsWith('access_')), 'bookings-only staff').toEqual([]);
     const rs = kinds(await call('GET', '/api/admin/data', {}, await staff(['research'])));
     expect(rs.length).toBeGreaterThan(0);
     expect(rs.filter(k => !k.startsWith('research_')), 'research-only staff').toEqual([]);

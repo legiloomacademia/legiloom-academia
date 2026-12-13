@@ -4,7 +4,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { createCore } from '../functions/lib/core.mjs';
 import { TERMS_VERSION, PRIVACY_VERSION } from '../public/config.mjs';
 import { memoryStore } from './memory-store.mjs';
-import { DEMO_ENV, cookieToken, student, paperBody, check, resetData, mentorLoginUI, watchErrors, RECORDING_WORDS } from './helpers.mjs';
+import { DEMO_ENV, cookieToken, student, paperBody, check, resetData, mentorLoginUI, watchErrors, RECORDING_WORDS, studentAuth, signInAs } from './helpers.mjs';
 
 const pdf = Buffer.from('%PDF-1.4\n% test paper content ' + 'x'.repeat(500)).toString('base64');
 const ADULT_MSG = 'Tell us whether you are 18 or older.';
@@ -14,9 +14,9 @@ const GUARDIAN = { name: 'Sunita Verma', email: 'sunita.verma@gmail.com', agree:
 // A demo core on a memory store, with helpers that make valid bookings and research submissions.
 async function mk() {
   const store = memoryStore(); const core = createCore({ store, env: { ...DEMO_ENV, OTP_IP_LIMIT: '1000' } });
-  const call = (m, p, b, t = '', ip = '1.1.1.1') => core.handle(m, p, b || {}, ip, { admin: t, mentor: t });
+  const call = (m, p, b, t = '', ip = '1.1.1.1', bearer = studentAuth(m, p)) => core.handle(m, p, b || {}, ip, { admin: t, mentor: t }, undefined, bearer);
   await call('GET', '/api/mentors');   // seeds
-  const login = async (kind, email) => { const o = await call('POST', `/api/${kind}/otp`, { email }); return cookieToken(await call('POST', `/api/${kind}/login`, { email, code: o.data.demoCode })); };
+  const login = async (kind, email) => cookieToken(await call('POST', `/api/${kind}/clerk-login`, {}, '', '1.1.1.1', 'Bearer demo:' + email));
   const owner = () => call('POST', '/api/admin/login', { email: 'admin@demo.in', password: 'Demo@2026' }).then(cookieToken);
   let n = 100;
   const staff = async perms => { const id = 's' + n++, email = id + '@example.com'; await store.put('staff', id, { id, name: 'Staff ' + id, title: 'Test', phone: '', email, perms, active: true }); return login('team', email); };
@@ -68,7 +68,7 @@ test.describe('core', () => {
   test("a guardian email equal to the student's → 400", async () => {
     const { store, book, paper } = await mk();
     const n0 = counts(store);
-    for (const [make, mail] of [[book, 'test.student@gmail.com'], [paper, 'qa.student@gmail.com']]) {
+    for (const [make, mail] of [[book, 'test.student@gmail.com'], [paper, 'test.student@gmail.com']]) {   // the account's verified email, whatever was typed
       for (const g of [mail, mail.toUpperCase(), ' ' + mail + ' ']) {
         const r = await make({ adult: false, guardian: { ...GUARDIAN, email: g } });
         expect(r.status, g).toBe(400);
@@ -188,6 +188,7 @@ test('booking form: 18+ question, guardian and terms tick, no recording tick; no
   test.setTimeout(120000);
   const errs = watchErrors(page);
   await resetData();
+  await signInAs(page, 'plain.priya@gmail.com');   // booking needs a signed-in student
 
   await page.goto('/'); await page.waitForTimeout(900);
   await page.click('.mentor-btn'); await page.click('[data-path="judiciary"]'); await page.waitForTimeout(700);
@@ -203,7 +204,7 @@ test('booking form: 18+ question, guardian and terms tick, no recording tick; no
   check('guardian fields are hidden until No', await gTick.count() === 0 && await form.getByLabel(/guardian.*name|parent.*name/i).count() === 0);
 
   // errors: with every other field valid, a missing age answer or guardian tick is highlighted, focused and announced
-  await page.fill('[data-t="name"]', 'Plain Priya'); await page.fill('[data-t="phone"]', '98' + String(Date.now() + 7).slice(-8)); await page.fill('[data-t="email"]', 'plain.priya@gmail.com');
+  await page.fill('[data-t="name"]', 'Plain Priya'); await page.fill('[data-t="phone"]', '98' + String(Date.now() + 7).slice(-8));
   await page.fill('[data-t="college"]', 'ILS Law College, Pune'); await page.selectOption('[data-t="degree"]', 'BA LLB'); await page.selectOption('[data-t="sem"]', '7');
   await page.fill('[data-t="doubt"]', 'How should I plan judiciary preparation with my final year exams?');
   await page.check('[data-t="agree"]'); await page.click('[data-t="pay"]'); await page.waitForTimeout(600);
@@ -233,7 +234,7 @@ test('booking form: 18+ question, guardian and terms tick, no recording tick; no
   await q.getByRole('radio', { name: 'Yes' }).check();
   check('Yes hides the guardian again', await gTick.count() === 0);
 
-  await page.fill('[data-t="name"]', 'Plain Priya'); await page.fill('[data-t="phone"]', '98' + String(Date.now() + 7).slice(-8)); await page.fill('[data-t="email"]', 'plain.priya@gmail.com');
+  await page.fill('[data-t="name"]', 'Plain Priya'); await page.fill('[data-t="phone"]', '98' + String(Date.now() + 7).slice(-8));
   await page.fill('[data-t="college"]', 'ILS Law College, Pune'); await page.selectOption('[data-t="degree"]', 'BA LLB'); await page.selectOption('[data-t="sem"]', '7');
   await page.fill('[data-t="doubt"]', 'How should I plan judiciary preparation with my final year exams?');
   await terms.check();
