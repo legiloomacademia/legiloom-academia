@@ -2,7 +2,7 @@
 // email login codes, form validation, WhatsApp help group, About, Terms/Privacy, real student reviews,
 // two admin devices at once.
 import { test } from '@playwright/test';
-import { api, check, resetData, adminToken, mentorToken, firstOpenSlot, watchErrors, student, signIn } from './helpers.mjs';
+import { api, check, resetData, adminToken, mentorToken, firstOpenSlot, watchErrors, student, signIn, signInAs } from './helpers.mjs';
 
 const mails = async (tok, bookingId) => ((await api('GET', '/api/admin/data', null, tok)).data.mail || []).filter(m => !bookingId || m.bookingId === bookingId);
 
@@ -21,12 +21,12 @@ test.describe('desktop', () => {
 
     // validation
     let x = await api('POST', '/api/bookings', student({ mentorId: 'm1', slot: await firstOpenSlot('m1'), email: '', college: '', degree: '', sem: '', doubt: 'jsjksjsyj .', duration: 30, name: '1234' }));
-    check('booking validation names every bad field', x.status === 400 && ['name', 'email', 'college', 'degree', 'sem', 'doubt', 'duration'].every(k => x.data.fields && x.data.fields[k]), x.data);
+    check('booking validation names every bad field (the email is the account\'s, so never one of them)', x.status === 400 && !x.data.fields.email && ['name', 'college', 'degree', 'sem', 'doubt', 'duration'].every(k => x.data.fields && x.data.fields[k]), x.data);
     x = await api('POST', '/api/bookings', student({ mentorId: 'm1', slot: await firstOpenSlot('m1'), email: 'riya@gmail', phone: '5123456789' }));
-    check('email without a domain ending and a mobile starting with 5 are rejected', x.status === 400 && x.data.fields.email && x.data.fields.phone, x.data);
+    check('a mobile starting with 5 is rejected; a typed email is ignored for the account\'s', x.status === 400 && x.data.fields.phone && !x.data.fields.email, x.data);
 
     // 10-minute booking charges the 10-minute fee; emails go out
-    const b = (await api('POST', '/api/bookings', student({ mentorId: 'm1', slot: await firstOpenSlot('m1'), duration: 10, email: 'pricing.test@gmail.com', phone: '9811190001' }))).data.booking;
+    const b = (await api('POST', '/api/bookings', student({ mentorId: 'm1', slot: await firstOpenSlot('m1'), duration: 10, phone: '9811190001' }), '', 'pricing.test@gmail.com')).data.booking;   // signed in as pricing.test
     check('10-minute booking charged ₹199', b.duration === 10 && b.amount === 199 && b.pay === 'paid', b);
     let ml = await mails(own, b.id);
     const has = (kind, status) => ml.some(m => m.kind === kind && m.status === status);
@@ -35,18 +35,11 @@ test.describe('desktop', () => {
     const paid = ml.find(m => m.kind === 'student_paid');
     check('payment email says ₹199, 10 minutes and the 12-hour reply time', /₹199/.test(paid.body) && /10-minute/.test(paid.body) && /12 hours/.test(paid.body) && paid.to === 'pricing.test@gmail.com', paid.body);
 
-    // mentor logs in by email, accepts, adds the link
-    const o = (await api('POST', '/api/mentor/otp', { email: 'meera.kulkarni@example.com' })).data;
-    const SENT = "If this email is registered, we've sent a code.";
-    check('login code is emailed (uniform message, no address)', o.sent && o.message === SENT && !('to' in o) && /^\d{6}$/.test(o.demoCode), o.message);
-    const nobody = await api('POST', '/api/mentor/otp', { email: 'nobody@example.com' });
-    check('unknown email gets the same reply and no code', nobody.status === 200 && nobody.data.message === SENT && !('demoCode' in nobody.data), nobody.status);
-    const nl = await api('POST', '/api/mentor/login', { email: 'nobody@example.com', code: '123456' });
-    check('login with the unknown email fails with the generic wrong-code reply', nl.status === 400 && nl.data.error === 'Wrong code. Check and try again.', nl.data);
-    const mt = (await api('POST', '/api/mentor/login', { email: 'meera.kulkarni@example.com', code: o.demoCode })).token;
-    check('mentor logs in with email + code', !!mt);
-    const code = (await mails(own)).find(m => m.kind === 'login_code' && m.to === 'meera.kulkarni@example.com');
-    check('outbox keeps the login email but never the code', code && !code.body.includes(o.demoCode) && /••••••/.test(code.body), code && code.body);
+    // mentor logs in with their verified email, accepts, adds the link
+    const nobody = await api('POST', '/api/mentor/clerk-login', {}, '', 'nobody@example.com');
+    check('an unregistered email gets no session, and is offered the access request', nobody.status === 403 && !nobody.token && nobody.data.request && nobody.data.request.status === 'none', nobody.data);
+    const mt = (await api('POST', '/api/mentor/clerk-login', {}, '', 'meera.kulkarni@example.com')).token;
+    check('mentor logs in with their verified email', !!mt);
     await api('POST', '/api/mentor/bookings/' + b.id + '/action', { action: 'accept' }, mt);
     ml = await mails(own, b.id);
     check('accepting emails the mentor a confirmation', ml.some(m => m.kind === 'mentor_confirmed' && m.status === 'sent'));
@@ -66,8 +59,7 @@ test.describe('desktop', () => {
     check('fees must be whole rupees', (await api('PUT', '/api/admin/fees', { fees: { m1: { p10: 99.5, p20: 450 } } }, own)).status === 400);
     const b2 = (await api('POST', '/api/bookings', student({ mentorId: 'm1', slot: await firstOpenSlot('m1'), duration: 20, phone: '9811190002', email: 'second.booking@gmail.com' }))).data.booking;
     check('new booking uses the new 20-minute fee', b2.amount === 450, b2);
-    const so = (await api('POST', '/api/team/otp', { email: 'sneha.pillai@example.com' })).data;
-    const tm = (await api('POST', '/api/team/login', { email: 'sneha.pillai@example.com', code: so.demoCode })).token;
+    const tm = (await api('POST', '/api/team/clerk-login', {}, '', 'sneha.pillai@example.com')).token;
     // Task 24 (F27): research staff see only the research desk's mails
     const smail = tm && (await api('GET', '/api/admin/data', null, tm)).data.mail;
     check('team member without bookings access sees only research mails in the outbox', !!smail && smail.every(m => m.kind.startsWith('research_')), smail && smail.map(m => m.kind));
@@ -85,6 +77,7 @@ test.describe('desktop', () => {
   });
 
   test('student site: hero, pricing, validation, help group, about, reviews, legal pages', async ({ page }) => {
+    await signInAs(page, 'riya.sharma@gmail.com');   // booking needs a signed-in student
     const errs = watchErrors(page);
     await resetData();
     await page.goto('/'); await page.waitForTimeout(900);
@@ -103,13 +96,13 @@ test.describe('desktop', () => {
 
     // validation in the browser
     await page.locator('#book button.chip[aria-label]:not([disabled])').first().click();
-    await page.fill('[data-t="name"]', '12'); await page.fill('[data-t="email"]', 'abc'); await page.fill('[data-t="doubt"]', 'jsjksjsyj .');
+    await page.fill('[data-t="name"]', '12'); await page.fill('[data-t="doubt"]', 'jsjksjsyj .');
     await page.check('[data-t="f-adult-yes"]'); await page.check('[data-t="agree"]'); await page.click('[data-t="pay"]'); await page.waitForTimeout(400);
     const errTexts = await page.locator('#book .ferr').allInnerTexts();
-    check('inline errors for name, mobile, email, college, degree, semester, doubt and length', errTexts.length === 8, errTexts);
+    check('inline errors for name, mobile, college, degree, semester, doubt and length (the email is the account\'s)', errTexts.length === 7, errTexts);
     check('focus moves to the first problem', await page.evaluate(() => !!document.activeElement.closest('.fld.bad, .dur.bad')));
     await page.click('[data-t="dur-20"]');
-    await page.fill('[data-t="name"]', 'Riya Sharma'); await page.fill('[data-t="phone"]', '9811190011'); await page.fill('[data-t="email"]', 'riya.sharma@gmail.com');
+    await page.fill('[data-t="name"]', 'Riya Sharma'); await page.fill('[data-t="phone"]', '9811190011');
     await page.fill('[data-t="college"]', 'ILS Law College, Pune'); await page.selectOption('[data-t="degree"]', 'BA LLB'); await page.selectOption('[data-t="sem"]', '7');
     await page.fill('[data-t="doubt"]', 'How should I plan judiciary preparation with my final year exams?');
     await page.waitForTimeout(300);
@@ -124,7 +117,7 @@ test.describe('desktop', () => {
     await page.click('#book button:has-text("Book another session")');
     await page.locator('#book article', { hasText: 'Meera Kulkarni' }).locator('button:text-is("Book")').click(); await page.waitForSelector('[data-t="dur-10"]');
     await page.click('[data-t="dur-10"]'); await page.locator('#book button.chip[aria-label]:not([disabled])').first().click();
-    await page.fill('[data-t="name"]', 'Riya Sharma'); await page.fill('[data-t="phone"]', '9811190012'); await page.fill('[data-t="email"]', 'riya.sharma@gmail.com');
+    await page.fill('[data-t="name"]', 'Riya Sharma'); await page.fill('[data-t="phone"]', '9811190012');
     await page.fill('[data-t="college"]', 'ILS Law College, Pune'); await page.selectOption('[data-t="degree"]', 'BA LLB'); await page.selectOption('[data-t="sem"]', '7');
     await page.fill('[data-t="doubt"]', 'How should I plan judiciary preparation with my final year exams?');
     await page.check('[data-t="f-adult-yes"]'); await page.check('[data-t="agree"]'); await page.click('[data-t="pay"]'); await page.waitForSelector('#book :text("Payment didn\'t go through")', { timeout: 8000 });

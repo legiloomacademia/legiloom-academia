@@ -4,18 +4,22 @@ import { consentOf } from '../consent.mjs';
 import { rnd, digits, clean, oneLine, num, maskContact, network } from '../util.mjs';
 import { mentorFees } from '../bookings.mjs';
 import { FULL, PAY_HOLD_MS, paidFields, paymentStatus } from '../payments.mjs';
+import { owns } from '../accounts.mjs';
 import { validateForm, normPhone, txt } from '../../../public/validate.mjs';
 
 export async function handle(ctx, req) {
-  const { store, now, NO_PAY, payments, PEPPER, ok, err, badFields, limit, take, audit, openWithToken, grantAccess, checkFile, saveFile, dropFile, newId, msgsFor, studentView, isOpen, claimSlot, holdSlot, bookingMails } = ctx;
+  const savePhone = async (id, phone) => { const a = await ctx.store.get('account', id); if (a && phone && a.phone !== phone) { a.phone = phone; await ctx.store.put('account', id, a); } };
+  const { store, now, NO_PAY, payments, PEPPER, ok, err, badFields, limit, take, audit, openWithToken, grantAccess, checkFile, saveFile, dropFile, newId, msgsFor, studentView, isOpen, claimSlot, holdSlot, bookingMails, signedIn, writerOf } = ctx;
   // One reply for an unknown ID, a missing, wrong or another booking's token, and too many misses, so none tells the caller anything.
   const NO_LINK = 'That link did not work. It may be wrong or replaced by a newer one.';
   const NO_ORDER = 'We could not start the payment. Nothing was charged. Please try again in a minute.';
   const TAKEN = 'That slot was just taken or is less than 24 hours away. Please pick another.';
-  const { method, seg, body, ip } = req;
+  const { method, seg, ip } = req; let { body } = req;
   const p0 = seg[0], p1 = seg[1], p2 = seg[2], p3 = seg[3];
     if (p0 === 'bookings' && !p1 && method === 'POST') {
-      const m = await store.get('mentor', body.mentorId); if (!m || m.active === false) return err(400, 'Pick a mentor');
+      const s = await writerOf(req); if (!s.account) return err(s.status, s.error);
+      body = { ...body, email: s.account.email };   // the address Clerk verified, never the one typed
+      const m = await store.get('mentor', body.mentorId); if (!m || m.active === false || m.hidden) return err(400, 'Pick a mentor');
       const fe = validateForm('booking', body); if (Object.keys(fe).length) return badFields(fe);
       const phone = normPhone(body.phone); const name = oneLine(body.name, 80);
       if (!body.agree) return err(400, 'Please accept the privacy note and terms.');
@@ -30,12 +34,13 @@ export async function handle(ctx, req) {
       if (free && !(await take('book-net:' + network(ip), 10, DAY))) return err(429, 'Too many free bookings from your network today. Please try again tomorrow.');
       // an unpaid request holds a time for 10 minutes, so one network cannot fill a mentor's week
       if (payments.real && !(await take('pay-net:' + network(ip), 30, DAY))) return err(429, 'Too many bookings were started from your network today. Please try again tomorrow.');
+      if (payments.real && !(await take('pay-acct:' + s.account.id, 10, DAY))) return err(429, 'Too many bookings were started from your account today. Please try again tomorrow.');
       if (!(await limit('book:' + phone, 25, DAY))) return err(429, 'Too many booking attempts from this number today.');
       const fail = payments.mode === 'demo' && !free && !!body.simulateFail;
       const bid = await newId('booking', 'seq', 'BK-', 1042);
       if (!fail && !(await holdSlot(m.id, body.slot, bid, payments.real ? PAY_HOLD_MS : undefined))) { await store.del('booking', bid); return err(409, TAKEN); }
       const b = { id: bid, mentorId: m.id, duration, amount, student: name, phone, email: clean(body.email, 120).toLowerCase(), college: oneLine(body.college, 120), degree: clean(body.degree, 40), sem: clean(body.sem, 20), lang: clean(body.lang, 20), doubt: clean(body.doubt, 600), challenge: clean(body.challenge, 600),
-        slot: body.slot, pay: free ? 'free' : fail ? 'failed' : 'paid', status: fail ? 'none' : 'await', createdAt: now(), order: free ? '' : 'order_' + rnd(14), pid: free || fail ? '' : 'pay_' + rnd(14), utr: free ? '' : digits(12), alts: [], pin: digits(4), calls: [] };
+        slot: body.slot, pay: free ? 'free' : fail ? 'failed' : 'paid', status: fail ? 'none' : 'await', createdAt: now(), account: s.account.id, order: free ? '' : 'order_' + rnd(14), pid: free || fail ? '' : 'pay_' + rnd(14), utr: free ? '' : digits(12), alts: [], pin: digits(4), calls: [] };
       Object.assign(b, consentOf(body, b.createdAt));
       if (paper && fail) b.fileRemoved = paper.name;   // an unpaid record that has ended keeps no file
       else if (paper) {
@@ -53,16 +58,19 @@ export async function handle(ctx, req) {
       // the hold ran out and someone else took the time while this booking was being written
       else if (!(await store.saveBooked(b))) { if (b.paper) await dropFile(b.paper.id); await store.del('booking', bid); return err(409, TAKEN); }
       if (!fail && !order) await bookingMails('booked', b.id, accessToken);   // with Razorpay the first email waits for the payment
+      await savePhone(s.account.id, phone);
       return ok({ booking: await studentView(b), accessToken, order });   // the token leaves only here and in the student's first email
     }
     if (p0 === 'bookings' && p1 === 'lookup' && method === 'POST') {
-      const { doc: b, status } = await openWithToken('booking', clean(body.id, 20).toUpperCase(), body.token, ip);
+      const { doc: b, status } = await openWithToken('booking', clean(body.id, 20).toUpperCase(), body.token, ip, await signedIn(req));
       if (!b) return err(status, NO_LINK);
       return ok({ booking: await studentView(b) });
     }
     if (p0 === 'bookings' && p1 && p2) {
-      const { doc: b, status } = await openWithToken('booking', clean(p1, 20).toUpperCase(), body.token, ip);
-      if (!b) return err(status, NO_LINK);
+      // A payment retry needs the signed-in account that made the booking; the token alone is not enough.
+      const s = p2 === 'retry' ? await writerOf(req) : null; if (s && !s.account) return err(s.status, s.error);
+      const { doc: b, status } = await openWithToken('booking', clean(p1, 20).toUpperCase(), body.token, ip, s ? s.account : await signedIn(req));
+      if (!b || (s && !owns(s.account, b))) return err(b ? 404 : status, NO_LINK);
       if (p2 === 'confirm' && method === 'POST') {
         const bad = await payments.confirm('booking', b, body); if (bad) return bad;
         return ok({ booking: await studentView(await store.get('booking', b.id)) });
@@ -72,7 +80,7 @@ export async function handle(ctx, req) {
         if (!['pending', 'failed', 'expired'].includes(paymentStatus(b))) return err(400, 'This booking is already paid.');
         const m = await store.get('mentor', b.mentorId);
         if (!(await take('repay:' + b.id, 10, DAY))) return err(429, 'Too many tries for this booking today. Please make a new booking.');
-        if (!m || m.active === false || slotMs(b.slot) < now() + DAY - 3600000 || !(await holdSlot(b.mentorId, b.slot, b.id, PAY_HOLD_MS))) return err(409, 'That time is no longer free, so nothing was charged. Please make a new booking.');
+        if (!m || m.active === false || m.hidden || slotMs(b.slot) < now() + DAY - 3600000 || !(await holdSlot(b.mentorId, b.slot, b.id, PAY_HOLD_MS))) return err(409, 'That time is no longer free, so nothing was charged. Please make a new booking.');
         const next = { ...b }, order = await payments.open('booking', next);
         if (!order) return err(502, NO_ORDER);
         // the first try was confirmed in the meantime: the hold above must not stay a hold

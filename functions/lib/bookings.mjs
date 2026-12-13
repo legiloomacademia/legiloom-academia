@@ -37,7 +37,7 @@ export function createBookings({ store, now, can }) {
   async function bookings() { return (await store.all('booking')).filter(b => !b.reserved).sort((a, b) => b.createdAt - a.createdAt); }
   async function pathsLive(ms) {
     ms = ms || await mentors(); const live = (await store.get('meta', 'live')) || {};
-    return PATHS.map(p => Object.assign({}, p, { avail: !p.other && (p.avail || !!live[p.id] || ms.some(m => m.cat === p.id && m.active !== false)) }));
+    return PATHS.map(p => Object.assign({}, p, { avail: !p.other && (p.avail || !!live[p.id] || ms.some(m => m.cat === p.id && m.active !== false && !m.hidden)) }));
   }
 
   async function newId(tbl, metaKey, prefix, start) {

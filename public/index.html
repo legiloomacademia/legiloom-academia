@@ -97,7 +97,23 @@ button:disabled,input:disabled,select:disabled{cursor:not-allowed}a:hover{color:
 .navlink{color:var(--ink2);text-decoration:none;font:700 15px 'Nunito',sans-serif;padding:10px 4px}.navlink:hover{color:var(--acc)}
 .nav-links{display:flex;flex-wrap:wrap;align-items:center;gap:18px}
 .menu-btn{display:none}
+/* Sign-in: Log in / Sign up, or the student's name menu; the small staff link sits under them. */
+.acct-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px}
+.acct-bar .btn,.acct-bar .btn-ghost{min-height:44px;padding:10px 16px;font-size:15px}
+.staff-link{flex-basis:100%;text-align:right;font:700 13px 'Nunito',sans-serif;color:var(--soft);text-decoration:underline;text-underline-offset:3px;padding:4px 0}.staff-link:hover{color:var(--acc)}
+.nav-staff{display:none}
+.acct{position:relative}
+.acct-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:45;background:#FFFFFF;border:1.5px solid var(--line2);border-radius:14px;box-shadow:0 18px 30px -20px rgba(14,42,63,.45);min-width:210px;padding:6px;display:flex;flex-direction:column}
+.acct-menu a,.acct-menu button{display:flex;align-items:center;min-height:44px;padding:0 12px;border:0;background:none;border-radius:10px;font:700 15px 'Nunito',sans-serif;color:var(--ink2);text-decoration:none;cursor:pointer;text-align:left}
+.acct-menu a:hover,.acct-menu button:hover{background:var(--bg2);color:var(--acc)}
+.acct-menu .danger{color:#991B1B}
+.gate{border:1.5px dashed var(--line2);border-radius:18px;padding:20px;display:flex;flex-direction:column;gap:12px;background:var(--bg2)}
+.legal-line{margin:0;font-size:13px;color:var(--mut)}
+.ro-note{font-size:12px;color:var(--mut)}
+.fld input[readonly]{background:var(--bg2);color:var(--ink2)}
 @media (max-width:860px){
+  .staff-link{display:none}
+  .nav-links .nav-staff{display:flex}
   .brand-link{min-height:44px}
   .menu-btn{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:12px;border:1.5px solid #BFE3F8;background:#FFFFFF;color:var(--ink)}
   .menu-btn:hover{border-color:var(--acc);color:var(--acc)}
@@ -344,9 +360,25 @@ body.noscroll{overflow:hidden}
         <a class="navlink" href="#book" @click="menuOpen = false">Book my mentor</a>
         <a class="navlink" href="#track" @click="menuOpen = false">Track</a>
         <a class="navlink" href="#about" @click="menuOpen = false">About</a>
+        <a class="navlink nav-staff" href="#/mentor" @click="menuOpen = false">Mentor / Team login</a>
       </div>
-      <a class="btn-ghost" href="#/mentor">Mentor login</a>
     </nav>
+    <div class="acct-bar">
+      <template v-if="!auth.on">
+        <button type="button" class="btn-ghost" :disabled="auth.busy" @click="signIn('in')" data-t="log-in">Log in</button>
+        <button type="button" class="btn" :disabled="auth.busy" @click="signIn('up')" data-t="sign-up">Sign up</button>
+      </template>
+      <div v-else class="acct">
+        <button type="button" class="btn-ghost" aria-haspopup="true" aria-controls="acct-menu" :aria-expanded="auth.menu ? 'true' : 'false'" @click="auth.menu = !auth.menu" data-t="acct-btn">{{ firstName }} <span aria-hidden="true">▾</span></button>
+        <div v-if="auth.menu" id="acct-menu" class="acct-menu">
+          <a href="#my" @click="auth.menu = false">My bookings</a>
+          <button type="button" @click="manageAccount">Manage account</button>
+          <button type="button" class="danger" @click="auth.menu = false; delErr = ''; dlg = 'delete'" data-t="del-open">Delete account</button>
+          <button type="button" @click="signOut" data-t="log-out">Log out</button>
+        </div>
+      </div>
+      <a class="staff-link" href="#/mentor">Mentor / Team login</a>
+    </div>
   </div>
 </header>
 
@@ -422,7 +454,8 @@ body.noscroll{overflow:hidden}
         <h3 class="disp" style="margin:0;font-size:21px;font-weight:800;">Plagiarism &amp; AI-content check</h3>
         <p style="margin:0;font-size:15px;line-height:1.5;color:var(--soft);">Upload your paper and get a similarity score, an AI-content indicator and a reviewer's notes. Add help removing plagiarism if you need it.</p>
         <div style="font-size:14px;color:var(--ink2);"><b>₹{{ fees.check }}</b> check · <b>₹{{ fees.remove }}</b> check + removal help</div>
-        <button type="button" :class="['btn', payOpen?'':'soon']" :disabled="!payOpen" style="align-self:flex-start;" @click="rs.open=true;rsStep='form';loadChal('rs');go('rs-form')" data-t="rs-open">{{ payOpen ? 'Submit my paper' : 'Opening soon' }}</button>
+        <button type="button" :class="['btn', payOpen?'':'soon']" :disabled="!payOpen" style="align-self:flex-start;" @click="openPaper" data-t="rs-open">{{ payOpen ? 'Submit my paper' : 'Opening soon' }}</button>
+        <p v-if="gateMsg && payOpen" style="margin:0;font-size:14px;color:var(--ink2);" role="status">{{ gateMsg }}</p>
       </div>
       <div class="card" style="padding:20px;display:flex;flex-direction:column;gap:10px;">
         <h3 class="disp" style="margin:0;font-size:21px;font-weight:800;">Track my submission</h3>
@@ -462,7 +495,7 @@ body.noscroll{overflow:hidden}
         <div class="grid2">
           <label :class="['fld', rsFe.name?'bad':'']"><span>Full name <span class="req">*</span></span><input type="text" v-model="rs.name" autocomplete="name" maxlength="60" data-t="rs-name"><small v-if="rsFe.name" class="ferr">{{ rsFe.name }}</small></label>
           <label :class="['fld', rsFe.phone?'bad':'']"><span>Mobile <span class="req">*</span></span><input type="tel" v-model="rs.phone" inputmode="numeric" maxlength="14" placeholder="98765 43210" autocomplete="tel-national" data-t="rs-mobile"><small v-if="rsFe.phone" class="ferr">{{ rsFe.phone }}</small></label>
-          <label :class="['fld', rsFe.email?'bad':'']"><span>Email <span class="req">*</span></span><input type="email" v-model="rs.email" autocomplete="email" maxlength="120" data-t="rs-email"><small v-if="rsFe.email" class="ferr">{{ rsFe.email }}</small><small v-else>Your report notice comes here.</small></label>
+          <label :class="['fld', rsFe.email?'bad':'']"><span>Email <span class="ro-note">(change it in Manage account)</span></span><input type="email" v-model="rs.email" readonly data-t="rs-email"><small v-if="rsFe.email" class="ferr">{{ rsFe.email }}</small><small v-else>Your report notice comes here.</small></label>
           <label :class="['fld', rsFe.college?'bad':'']"><span>College / university <span class="req">*</span></span><input type="text" v-model="rs.college" autocomplete="organization" maxlength="120" data-t="rs-college"><small v-if="rsFe.college" class="ferr">{{ rsFe.college }}</small></label>
         </div>
         <div class="grid2">
@@ -686,10 +719,21 @@ body.noscroll{overflow:hidden}
           </div>
           <div style="flex:1 1 420px;min-width:0;display:flex;flex-direction:column;gap:14px;">
             <h3 class="disp" style="margin:0;font-size:20px;font-weight:800;">3. Tell your mentor about you</h3>
+            <div v-if="!auth.on || !auth.me || gateMsg" class="gate" data-t="book-gate">
+              <template v-if="gateMsg"><p style="margin:0;font-size:15px;color:var(--ink2);" role="status">{{ gateMsg }}</p><div v-if="auth.down"><button type="button" class="btn-ghost" @click="authInit()">Try again</button></div></template>
+              <template v-else-if="auth.on"><p style="margin:0;font-size:15px;color:var(--ink2);" role="status">Loading your account…</p></template>
+              <template v-else>
+                <p style="margin:0;font-size:16px;font-weight:700;color:var(--ink);">Log in or sign up to book this time</p>
+                <p style="margin:0;font-size:14px;color:var(--soft);">Your session length and time stay chosen while you sign in.</p>
+                <div style="display:flex;flex-wrap:wrap;gap:10px;"><button type="button" class="btn" :disabled="auth.busy" @click="signIn('in', { kind: 'book', mentorId: sel.id, dur, slot })" data-t="gate-login">Log in</button><button type="button" class="btn-ghost" :disabled="auth.busy" @click="signIn('up', { kind: 'book', mentorId: sel.id, dur, slot })">Sign up</button></div>
+                <p class="legal-line">By signing up you agree to the <a href="#/terms" target="_blank" rel="noopener">Terms</a> and <a href="#/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</p>
+              </template>
+            </div>
+            <template v-else>
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;">
               <label :class="['fld', fe.name?'bad':'']"><span>Full name <span class="req">*</span></span><input type="text" v-model="f.name" autocomplete="name" maxlength="60" data-t="name" :aria-invalid="!!fe.name"><small v-if="fe.name" class="ferr">{{ fe.name }}</small></label>
               <label :class="['fld', fe.phone?'bad':'']"><span>Mobile <span class="req">*</span></span><input type="tel" v-model="f.phone" autocomplete="tel-national" data-t="phone" inputmode="numeric" maxlength="14" placeholder="98765 43210" :aria-invalid="!!fe.phone"><small v-if="fe.phone" class="ferr">{{ fe.phone }}</small></label>
-              <label :class="['fld', fe.email?'bad':'']"><span>Email <span class="req">*</span></span><input type="email" v-model="f.email" autocomplete="email" maxlength="120" data-t="email" placeholder="you@gmail.com" :aria-invalid="!!fe.email"><small v-if="fe.email" class="ferr">{{ fe.email }}</small><small v-else>Your confirmation and meeting link come here.</small></label>
+              <label :class="['fld', fe.email?'bad':'']"><span>Email <span class="ro-note">(change it in Manage account)</span></span><input type="email" v-model="f.email" readonly data-t="email" :aria-invalid="!!fe.email"><small v-if="fe.email" class="ferr">{{ fe.email }}</small><small v-else>Your confirmation and meeting link come here.</small></label>
               <label :class="['fld', fe.college?'bad':'']"><span>College / school <span class="req">*</span></span><input type="text" v-model="f.college" autocomplete="organization" maxlength="120" data-t="college" :aria-invalid="!!fe.college"><small v-if="fe.college" class="ferr">{{ fe.college }}</small></label>
               <label :class="['fld', fe.degree?'bad':'']"><span>Degree <span class="req">*</span></span><select v-model="f.degree" data-t="degree" :aria-invalid="!!fe.degree"><option value="" disabled>Choose…</option><option v-for="d in degrees">{{ d }}</option></select><small v-if="fe.degree" class="ferr">{{ fe.degree }}</small></label>
               <label :class="['fld', fe.sem?'bad':'']"><span>Current semester <span class="req">*</span></span><select v-model="f.sem" data-t="sem" :aria-invalid="!!fe.sem"><option value="" disabled>Choose…</option><option v-for="n in sems">{{ n }}</option></select><small v-if="fe.sem" class="ferr">{{ fe.sem }}</small></label>
@@ -702,6 +746,7 @@ body.noscroll{overflow:hidden}
               <input type="file" accept=".pdf,.doc,.docx" @change="pickFile($event,'paper')" data-t="paper-file" aria-labelledby="paper-file-label">
               <span v-if="paper" class="tag t-ok">{{ paper.name }} · {{ kb(paper.size) }}</span>
             </div>
+            </template>
           </div>
         </div>
         <div style="display:flex;flex-direction:column;gap:14px;border-top:1.5px dashed var(--line2);padding-top:18px;">
@@ -732,7 +777,7 @@ body.noscroll{overflow:hidden}
           <p v-if="bookErr" class="err" role="alert">{{ bookErr }}</p>
           <div style="display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;">
             <div style="font-size:15px;color:var(--ink2);"><b>{{ slot ? slotText(slot) : 'Pick a slot' }}{{ dur ? ' · ' + dur + ' min' : '' }}</b><div style="font-size:13px;color:var(--mut);">{{ !dur ? 'Choose a 10 or 20 minute session' : durFee===0 ? 'This session is free' : '₹' + durFee + ' mentor fee · no platform fee' }}</div><div v-if="!demoPay" style="font-size:13px;color:var(--mut);">{{ payHint }}</div></div>
-            <button type="button" class="btn" :class="durFee===0?'green':''" :disabled="!slot || !agree" @click="pay" data-t="pay">{{ !dur ? 'Choose session length' : durFee===0 ? 'Request free session' : 'Pay ₹' + durFee + ' & request slot' }}</button>
+            <button type="button" class="btn" :class="durFee===0?'green':''" :disabled="!slot || !agree || !auth.on || !!gateMsg" @click="pay" data-t="pay">{{ !dur ? 'Choose session length' : durFee===0 ? 'Request free session' : 'Pay ₹' + durFee + ' & request slot' }}</button>
           </div>
         </div>
       </template>
@@ -794,6 +839,28 @@ body.noscroll{overflow:hidden}
         <p style="margin:0;font-size:15px;line-height:1.5;color:var(--soft);">{{ s[1] }}</p>
       </div>
     </div>
+  </div>
+</section>
+
+<!-- The signed-in student's own bookings and papers. Opening one uses the tracking views, signed in instead of with the link. -->
+<section v-if="auth.on" id="my" style="background:var(--bg2);">
+  <div style="max-width:820px;margin:0 auto;padding:56px 24px;display:flex;flex-direction:column;gap:16px;box-sizing:border-box;">
+    <h2 class="disp" style="margin:0;font-size:32px;font-weight:800;">My bookings</h2>
+    <p v-if="!auth.me" style="margin:0;color:var(--mut);" role="status">Loading your bookings…</p>
+    <template v-else>
+      <p v-if="!auth.me.bookings.length && !auth.me.papers.length" style="margin:0;font-size:15px;color:var(--ink2);" data-t="my-empty">Nothing yet. Your sessions and papers appear here once you book or send one.</p>
+      <div v-for="b in auth.me.bookings" :key="b.id" class="card" style="padding:16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;" :data-my="b.id">
+        <div style="min-width:0;"><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;"><b class="disp">{{ b.id }}</b><span :class="studentStatus(b)[1]">{{ studentStatus(b)[0] }}</span></div>
+          <div style="font-size:14px;color:var(--ink2);">{{ b.mentor }} · {{ b.slotLabel }} · {{ b.duration }} min</div></div>
+        <button type="button" class="btn-ghost" @click="openMy('booking', b.id)">Open</button>
+      </div>
+      <div v-for="r in auth.me.papers" :key="r.id" class="card" style="padding:16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;" :data-my="r.id">
+        <div style="min-width:0;"><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;"><b class="disp">{{ r.id }}</b><span :class="payTag(r)[1]">{{ payTag(r)[0] }}</span></div>
+          <div style="font-size:14px;color:var(--ink2);overflow-wrap:anywhere;">{{ r.title }}</div></div>
+        <button type="button" class="btn-ghost" @click="openMy('paper', r.id)">Open</button>
+      </div>
+      <div><button type="button" class="btn-ghost" @click="loadMe">Refresh</button></div>
+    </template>
   </div>
 </section>
 
@@ -971,19 +1038,34 @@ body.noscroll{overflow:hidden}
   <main v-if="!mtoken" class="login">
     <div class="card" style="padding:28px;display:flex;flex-direction:column;gap:16px;">
       <h1 class="disp" style="margin:0;font-size:28px;font-weight:800;">Mentor login</h1>
-      <p style="margin:0;font-size:15px;color:var(--soft);">We'll email you a one-time code. No password to remember. Mentor accounts are created by the Legiloom Academia admin.</p>
+      <p style="margin:0;font-size:15px;color:var(--soft);">Log in with the email the Legiloom Academia admin registered for you, using Google or an email and password. New here? Log in first, then ask for access.</p>
       <label v-if="mAccounts.length" class="fld">Demo: log in as
-        <select v-model="mEmail" data-t="m-demo"><option value="">Choose a mentor…</option><option v-for="a in mAccounts" :value="a.email">{{ a.name }} ({{ a.email }})</option></select>
+        <select v-model="mEmail" data-t="m-demo" @change="mEmail && staffLogin('mentor', mEmail)"><option value="">Choose a mentor…</option><option v-for="a in mAccounts" :value="a.email">{{ a.name }} ({{ a.email }})</option></select>
       </label>
-      <label class="fld">Email<input type="email" v-model="mEmail" autocomplete="email" placeholder="you@example.com" data-t="m-email"></label>
-      <template v-if="mOtpSent">
-        <div class="hint"><span data-t="m-sent">{{ mSentMsg }}</span><template v-if="mDemoCode"> Demo code: <b class="mono" style="font-size:16px;">{{ mDemoCode }}</b><br>On launch the code arrives only by email and is not shown here.</template></div>
-        <label class="fld">6-digit code<input type="text" v-model="mCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></label>
-        <button type="button" class="btn" @click="mLogin">Verify &amp; log in</button>
-        <button type="button" class="btn-ghost" @click="mOtpSent=false;mCode=''">Use a different email</button>
+      <button v-if="req.kind !== 'mentor'" type="button" class="btn" :disabled="auth.busy" @click="staffLogin('mentor')" data-t="m-login">Log in with email or Google</button>
+      <!-- Not registered yet: the access request form, or where an earlier request stands. -->
+      <template v-if="req.kind === 'mentor'">
+        <div v-if="req.status === 'pending'" class="note" role="status" data-t="req-pending">Your request for <b>{{ req.email }}</b> is waiting for admin approval. We email you when it is decided.</div>
+        <div v-else-if="req.status === 'rejected'" class="note" role="status" data-t="req-rejected">Your earlier request was not approved. You can ask again on {{ retryDay(req.retryAt) }}.</div>
+        <form v-else class="gate" @submit.prevent="sendRequest" data-t="req-form" novalidate>
+          <p style="margin:0;font-size:15px;color:var(--ink2);"><b>{{ req.email }}</b> is not registered yet. Ask the team for access. Your email comes from your sign-in.</p>
+          <fieldset style="border:0;padding:0;margin:0;display:flex;gap:18px;"><legend style="padding:0;margin-bottom:6px;font-weight:700;">I am joining as</legend>
+            <label style="display:inline-flex;gap:8px;align-items:center;cursor:pointer;"><input type="radio" value="mentor" v-model="req.role"> A mentor</label>
+            <label style="display:inline-flex;gap:8px;align-items:center;cursor:pointer;"><input type="radio" value="team" v-model="req.role"> A team member</label></fieldset>
+          <small v-if="reqFe.role" class="ferr">{{ reqFe.role }}</small>
+          <label :class="['fld', reqFe.name?'bad':'']"><span>Full name</span><input type="text" v-model="req.name" maxlength="80" autocomplete="name" data-t="req-name"><small v-if="reqFe.name" class="ferr">{{ reqFe.name }}</small></label>
+          <label :class="['fld', reqFe.phone?'bad':'']"><span>Mobile</span><input type="tel" v-model="req.phone" inputmode="numeric" maxlength="14" autocomplete="tel-national" placeholder="98765 43210" data-t="req-phone"><small v-if="reqFe.phone" class="ferr">{{ reqFe.phone }}</small></label>
+          <template v-if="req.role === 'mentor'">
+            <label :class="['fld', reqFe.area?'bad':'']"><span>Area of practice</span><select v-model="req.area" data-t="req-area"><option value="" disabled>Choose…</option><option v-for="p in paths.filter(x => !x.other)" :value="p.id">{{ p.name }}</option></select><small v-if="reqFe.area" class="ferr">{{ reqFe.area }}</small></label>
+            <label :class="['fld', reqFe.bio?'bad':'']"><span>Short bio or qualification</span><textarea v-model="req.bio" maxlength="600" placeholder="Where you practise or teach, and what you can help students with" data-t="req-bio"></textarea><small v-if="reqFe.bio" class="ferr">{{ reqFe.bio }}</small></label>
+            <label :class="['fld', reqFe.years?'bad':'']"><span>Years of experience</span><input type="number" min="0" max="60" step="1" v-model="req.years" inputmode="numeric" data-t="req-years"><small v-if="reqFe.years" class="ferr">{{ reqFe.years }}</small></label>
+          </template>
+          <p v-if="reqErr" class="err" role="alert">{{ reqErr }}</p>
+          <button type="submit" class="btn" :disabled="reqBusy" data-t="req-send">{{ reqBusy ? 'Sending…' : 'Send my request' }}</button>
+        </form>
       </template>
-      <button v-else type="button" class="btn" @click="mSendOtp">Email me a code</button>
-      <p v-if="mErr" class="err">{{ mErr }}</p>
+      <p v-if="mErr" class="err" role="alert">{{ mErr }}</p>
+      <a href="#/admin" style="font-size:14px;" @click="aMode = 'team'">Team member? Log in to the admin console</a>
     </div>
   </main>
 
@@ -1146,15 +1228,30 @@ body.noscroll{overflow:hidden}
         <button type="button" class="btn" @click="aLogin">Log in</button>
       </template>
       <template v-else>
-        <p style="margin:0;font-size:14px;color:var(--soft);">Team members log in with a one-time code sent to their email. You'll only see the sections the admin has given you access to.</p>
-        <label v-if="tAccounts.length" class="fld">Demo: log in as<select v-model="tEmail" data-t="t-demo"><option value="">Choose a team member…</option><option v-for="a in tAccounts" :value="a.email">{{ a.name }} ({{ a.email }})</option></select></label>
-        <label class="fld">Email<input type="email" v-model="tEmail" autocomplete="email" placeholder="you@example.com" data-t="t-email"></label>
-        <template v-if="tOtpSent">
-          <div class="hint"><span data-t="t-sent">{{ tSentMsg }}</span><template v-if="tDemoCode"> Demo code: <b class="mono" style="font-size:16px;">{{ tDemoCode }}</b></template></div>
-          <label class="fld">6-digit code<input type="text" v-model="tCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></label>
-          <button type="button" class="btn" @click="tLogin">Verify &amp; log in</button>
-        </template>
-        <button v-else type="button" class="btn" @click="tSendOtp">Email me a code</button>
+        <p style="margin:0;font-size:14px;color:var(--soft);">Log in with the email the owner registered for you, using Google or an email and password. You'll only see the sections the admin has given you access to.</p>
+        <label v-if="tAccounts.length" class="fld">Demo: log in as<select v-model="tEmail" data-t="t-demo" @change="tEmail && staffLogin('team', tEmail)"><option value="">Choose a team member…</option><option v-for="a in tAccounts" :value="a.email">{{ a.name }} ({{ a.email }})</option></select></label>
+        <button v-if="req.kind !== 'team'" type="button" class="btn" :disabled="auth.busy" @click="staffLogin('team')" data-t="t-login">Log in with email or Google</button>
+        <!-- Not registered yet: the access request form, or where an earlier request stands. -->
+      <template v-if="req.kind === 'team'">
+        <div v-if="req.status === 'pending'" class="note" role="status" data-t="req-pending">Your request for <b>{{ req.email }}</b> is waiting for admin approval. We email you when it is decided.</div>
+        <div v-else-if="req.status === 'rejected'" class="note" role="status" data-t="req-rejected">Your earlier request was not approved. You can ask again on {{ retryDay(req.retryAt) }}.</div>
+        <form v-else class="gate" @submit.prevent="sendRequest" data-t="req-form" novalidate>
+          <p style="margin:0;font-size:15px;color:var(--ink2);"><b>{{ req.email }}</b> is not registered yet. Ask the team for access. Your email comes from your sign-in.</p>
+          <fieldset style="border:0;padding:0;margin:0;display:flex;gap:18px;"><legend style="padding:0;margin-bottom:6px;font-weight:700;">I am joining as</legend>
+            <label style="display:inline-flex;gap:8px;align-items:center;cursor:pointer;"><input type="radio" value="mentor" v-model="req.role"> A mentor</label>
+            <label style="display:inline-flex;gap:8px;align-items:center;cursor:pointer;"><input type="radio" value="team" v-model="req.role"> A team member</label></fieldset>
+          <small v-if="reqFe.role" class="ferr">{{ reqFe.role }}</small>
+          <label :class="['fld', reqFe.name?'bad':'']"><span>Full name</span><input type="text" v-model="req.name" maxlength="80" autocomplete="name" data-t="req-name"><small v-if="reqFe.name" class="ferr">{{ reqFe.name }}</small></label>
+          <label :class="['fld', reqFe.phone?'bad':'']"><span>Mobile</span><input type="tel" v-model="req.phone" inputmode="numeric" maxlength="14" autocomplete="tel-national" placeholder="98765 43210" data-t="req-phone"><small v-if="reqFe.phone" class="ferr">{{ reqFe.phone }}</small></label>
+          <template v-if="req.role === 'mentor'">
+            <label :class="['fld', reqFe.area?'bad':'']"><span>Area of practice</span><select v-model="req.area" data-t="req-area"><option value="" disabled>Choose…</option><option v-for="p in paths.filter(x => !x.other)" :value="p.id">{{ p.name }}</option></select><small v-if="reqFe.area" class="ferr">{{ reqFe.area }}</small></label>
+            <label :class="['fld', reqFe.bio?'bad':'']"><span>Short bio or qualification</span><textarea v-model="req.bio" maxlength="600" placeholder="Where you practise or teach, and what you can help students with" data-t="req-bio"></textarea><small v-if="reqFe.bio" class="ferr">{{ reqFe.bio }}</small></label>
+            <label :class="['fld', reqFe.years?'bad':'']"><span>Years of experience</span><input type="number" min="0" max="60" step="1" v-model="req.years" inputmode="numeric" data-t="req-years"><small v-if="reqFe.years" class="ferr">{{ reqFe.years }}</small></label>
+          </template>
+          <p v-if="reqErr" class="err" role="alert">{{ reqErr }}</p>
+          <button type="submit" class="btn" :disabled="reqBusy" data-t="req-send">{{ reqBusy ? 'Sending…' : 'Send my request' }}</button>
+        </form>
+      </template>
       </template>
       <p v-if="aErr" class="err">{{ aErr }}</p>
     </div>
@@ -1173,7 +1270,7 @@ body.noscroll{overflow:hidden}
     </div>
 
     <div class="a-tabs" role="group" aria-label="Admin sections">
-      <button v-for="t in aTabs" type="button" :aria-pressed="aTab===t[0]" :class="['pill', aTab===t[0]?'on':'']" @click="aTab=t[0]" :data-tab="t[0]">{{ t[1] }}<span v-if="t[0]==='tx' && aFailed.length" class="dot">{{ aFailed.length }}</span><span v-if="t[0]==='research' && rsOverdue" class="dot">{{ rsOverdue }}</span><span v-if="t[0]==='alerts' && A.alerts && A.alerts.length" class="dot">{{ A.alerts.length }}</span></button>
+      <button v-for="t in aTabs" type="button" :aria-pressed="aTab===t[0]" :class="['pill', aTab===t[0]?'on':'']" @click="aTab=t[0]; if (t[0]==='accounts' && !accts) loadAccts()" :data-tab="t[0]">{{ t[1] }}<span v-if="t[0]==='tx' && aFailed.length" class="dot">{{ aFailed.length }}</span><span v-if="t[0]==='research' && rsOverdue" class="dot">{{ rsOverdue }}</span><span v-if="t[0]==='alerts' && A.alerts && A.alerts.length" class="dot">{{ A.alerts.length }}</span></button>
     </div>
 
     <!-- BOOKINGS -->
@@ -1430,7 +1527,8 @@ body.noscroll{overflow:hidden}
       </div>
       <div class="c-grid">
         <div v-for="m in A.mentorsFull" :class="['m-card', m.active?'':'dim']" :data-mentor="m.id">
-          <div class="m-row"><span class="m-name">{{ m.name }}</span><span class="tag" :class="m.active?'t-ok':'t-fail'">{{ m.active ? 'Active' : 'Paused' }}</span></div>
+          <div class="m-row"><span class="m-name">{{ m.name }}</span><span class="tag" :class="!m.active?'t-fail':m.hidden?'t-wait':'t-ok'">{{ !m.active ? 'Paused' : m.hidden ? 'Not public yet' : 'Active' }}</span></div>
+          <div v-if="m.hidden && m.active" style="font-size:13px;color:var(--ink2);">Approved from a request. Add fees and payout details with Edit, then activate to show them on the website.</div>
           <div class="m-meta">{{ pathName(m.cat) }} · {{ m.role }}<br><span class="mono">{{ m.phoneShown }}</span>{{ m.email ? ' · ' + m.email : '' }}</div>
           <div class="m-meta" style="font-size:13px;"><b>Fees:</b> {{ m.fees.p10===0 && m.fees.p20===0 ? 'free' : '10 min ₹' + m.fees.p10 + ' · 20 min ₹' + m.fees.p20 }}</div>
           <div class="m-meta" style="font-size:13px;">{{ m.sessions }} completed sessions · payout {{ m.payout.method==='upi' ? 'UPI ' + m.payout.upi : m.payout.method==='bank' ? m.payout.bank + ' ••' + String(m.payout.acc).slice(-4) : 'not added' }}</div>
@@ -1439,8 +1537,10 @@ body.noscroll{overflow:hidden}
           <div class="a-actions">
             <button type="button" class="btn-ghost" @click="openMentorForm(m)">Edit</button>
             <button type="button" class="btn-ghost" @click="openPerms('mentor', m)">Extra access</button>
+            <button v-if="m.hidden && m.active" type="button" class="btn" @click="mentorAct(m.id,'activate')" :data-t="'activate-' + m.id">Activate</button>
             <button v-if="m.active" type="button" class="btn-warn" @click="mentorAct(m.id,'pause')">Revoke access</button>
             <button v-else type="button" class="btn" @click="mentorAct(m.id,'restore')">Restore</button>
+            <button v-if="!m.sessions" type="button" class="btn-warn" @click="confirmRemove('mentor', m)">{{ armed === 'mentor' + m.id ? 'Press again to remove' : 'Remove' }}</button>
           </div>
         </div>
       </div>
@@ -1462,7 +1562,45 @@ body.noscroll{overflow:hidden}
             <button type="button" class="btn-ghost" @click="openTeamForm(s)">Edit access</button>
             <button v-if="s.active" type="button" class="btn-warn" @click="teamAct(s.id,'revoke')">Revoke access</button>
             <button v-else type="button" class="btn" @click="teamAct(s.id,'restore')">Restore</button>
+            <button type="button" class="btn-warn" @click="confirmRemove('team', s)">{{ armed === 'team' + s.id ? 'Press again to remove' : 'Remove' }}</button>
           </div>
+        </div>
+      </div>
+    </template>
+
+    <!-- ACCESS REQUESTS (owner): verified emails nobody registered, asking to be a mentor or team member -->
+    <template v-if="aTab==='access' && A.accessRequests">
+      <div class="note">People sign in with a verified email, then ask for access. Approving a mentor keeps them off the website until you add fees and payout details and press Activate under Mentors. A rejected email can ask again after 7 days.</div>
+      <div class="c-grid">
+        <p v-if="!A.accessRequests.length" class="m-empty">No access requests.</p>
+        <div v-for="r in A.accessRequests" :key="r.email" :class="['m-card', r.status==='pending'?'':'dim']" :data-req="r.email">
+          <div class="m-row"><span class="m-name">{{ r.name }}</span><span class="tag" :class="r.status==='pending'?'t-wait':'t-grey'">{{ r.status==='pending' ? (r.role==='mentor' ? 'Mentor request' : 'Team request') : 'Rejected' }}</span></div>
+          <div class="m-meta"><span style="overflow-wrap:anywhere;">{{ r.email }}</span> · <span class="mono">{{ r.phoneShown }}</span></div>
+          <template v-if="r.role==='mentor'"><div class="m-meta"><b>{{ r.areaName }}</b> · {{ r.years }} year{{ r.years===1?'':'s' }} of experience</div><div class="m-meta" style="font-size:14px;">"{{ r.bio }}"</div></template>
+          <div class="m-meta" style="font-size:13px;color:var(--mut);">Asked {{ r.at }}<span v-if="r.decided"> · decided {{ r.decided }}</span></div>
+          <div v-if="r.status==='pending'" class="a-actions">
+            <button type="button" class="btn" @click="accessAct(r, 'approve')" :data-t="'approve-' + r.email">Approve</button>
+            <button type="button" class="btn-warn" @click="accessAct(r, 'reject')" :data-t="'reject-' + r.email">{{ armed === 'reject' + r.email ? 'Press again to reject' : 'Reject' }}</button>
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <!-- ACCOUNTS (owner): student accounts by email; block stops bookings and papers -->
+    <template v-if="aTab==='accounts' && me.owner">
+      <form style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;" @submit.prevent="loadAccts" role="search">
+        <label class="fld" style="flex:1 1 260px;">Search by email<input type="search" v-model="acctQ" maxlength="120" placeholder="priya@" data-t="acct-q"></label>
+        <button type="submit" class="btn">Search</button>
+      </form>
+      <p v-if="acctErr" class="err" role="alert">{{ acctErr }}</p>
+      <p v-else-if="!accts" style="margin:0;color:var(--mut);" role="status">Loading accounts…</p>
+      <div v-else class="c-grid">
+        <p v-if="!accts.length" class="m-empty">No accounts match.</p>
+        <div v-for="x in accts" :key="x.id" :class="['m-card', x.blocked?'dim':'']" :data-acct="x.id">
+          <div class="m-row"><span class="m-name" style="overflow-wrap:anywhere;">{{ x.email }}</span><span class="tag" :class="x.blocked?'t-fail':'t-ok'">{{ x.blocked ? 'Blocked' : 'Active' }}</span></div>
+          <div class="m-meta">{{ x.name || 'No name' }}<span v-if="x.phoneShown"> · <span class="mono">{{ x.phoneShown }}</span></span></div>
+          <div class="m-meta" style="font-size:13px;">{{ x.bookings }} booking{{ x.bookings===1?'':'s' }} · {{ x.papers }} paper{{ x.papers===1?'':'s' }} · joined {{ x.created }}<span v-if="x.blocked"> · blocked {{ x.blockedAt }}</span></div>
+          <div class="a-actions"><button v-if="!x.blocked" type="button" class="btn-warn" @click="acctAct(x, 'block')">Block</button><button v-else type="button" class="btn" @click="acctAct(x, 'unblock')">Unblock</button></div>
         </div>
       </div>
     </template>
@@ -1646,6 +1784,34 @@ body.noscroll{overflow:hidden}
   <a href="#/admin" :class="screen==='admin'?'on':''">Admin</a>
   <label v-if="demoPay" title="Make the next payment fail, to demo the failure flow"><input type="checkbox" v-model="failPay" style="accent-color:#0B6CAD"> Fail payment</label>
 </nav>
+<!-- Site-wide dialogs, last so the skip link stays the first link: the demo sign-in, deleting an account, and the access request sent. Escape or the backdrop closes them. -->
+<div v-if="dlg" class="modal-bg" @click.self="dlg = null">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="dlg-title" style="max-width:520px;">
+    <div class="modal-head"><h2 class="disp" id="dlg-title" style="font-size:19px;margin:0;font-weight:800;">{{ dlg === 'demo' ? 'Log in to the demo site' : dlg === 'delete' ? 'Delete your account?' : 'Request sent' }}</h2><button type="button" class="btn-ghost" @click="dlg = null" aria-label="Close">Close</button></div>
+    <div class="modal-body" style="display:flex;flex-direction:column;gap:14px;">
+      <template v-if="dlg === 'demo'">
+        <p style="margin:0;font-size:14px;color:var(--soft);">This demo has no real sign-in. Type any email to act as that person. On the live site, students log in with Google or an email and password.</p>
+        <label class="fld">Email<input id="demo-email" type="email" v-model="demoEmail" autocomplete="email" @keyup.enter="demoSignIn" data-t="demo-email"></label>
+        <p v-if="demoErr" class="err" role="alert">{{ demoErr }}</p>
+        <button type="button" class="btn" @click="demoSignIn" data-t="demo-go">Log in</button>
+        <p class="legal-line">By signing up you agree to the <a href="#/terms" target="_blank" rel="noopener">Terms</a> and <a href="#/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</p>
+      </template>
+      <template v-if="dlg === 'delete'">
+        <p style="margin:0;font-size:15px;line-height:1.55;color:var(--ink2);">This closes your Legiloom Academia account and your sign-in. It cannot be undone.</p>
+        <p style="margin:0;font-size:14px;line-height:1.55;color:var(--ink2);"><b>We remove</b> your name, email, phone, college and course details, your doubts and messages, review text, uploaded papers and reports, and your tracking links.</p>
+        <p style="margin:0;font-size:14px;line-height:1.55;color:var(--ink2);"><b>We keep</b> each booking's and paper's ID, mentor, time, amount and payment and refund records, because the law requires sale records to be kept, and the terms you agreed to with the date. They no longer carry your name.</p>
+        <p style="margin:0;font-size:14px;color:var(--mut);">You cannot delete your account while a session or paper is in progress.</p>
+        <p v-if="delErr" class="err" role="alert">{{ delErr }}</p>
+        <div style="display:flex;flex-wrap:wrap;gap:10px;"><button type="button" class="btn-warn" :disabled="deleting" @click="deleteAccount" data-t="del-go">{{ deleting ? 'Deleting…' : 'Delete my account' }}</button><button type="button" class="btn-ghost" @click="dlg = null">Keep my account</button></div>
+      </template>
+      <template v-if="dlg === 'reqsent'">
+        <p style="margin:0;font-size:16px;font-weight:700;color:var(--ink);" data-t="req-sent">Request sent. Waiting for admin approval.</p>
+        <p style="margin:0;font-size:14px;color:var(--soft);">We emailed you a copy. You get another email when the team decides.</p>
+        <button type="button" class="btn" @click="dlg = null">OK</button>
+      </template>
+    </div>
+  </div>
+</div>
 </div>
 </template>
 </div>
@@ -1654,7 +1820,7 @@ body.noscroll{overflow:hidden}
 <script type="module">
 import { PATHS, HOURS, DEGREES, SEMS, LANGS, PTYPES, REPLY_HOURS, TERMS_VERSION, PRIVACY_VERSION } from '/config.mjs';
 import { slotLabel } from '/time.mjs';
-import { validateForm, normPhone } from '/validate.mjs';
+import { validateForm, normPhone, validEmail } from '/validate.mjs';
 
 const BRAND = 'Legiloom Academia';
 const TAGLINE = 'Every aspiration deserves a direction';
@@ -1690,16 +1856,60 @@ const loadCheckout = () => checkoutJs || (checkoutJs = new Promise((done, fail) 
 let onProblem = () => {};
 // Set by the app: a 401 means the session behind the HttpOnly cookie is gone.
 let onSignedOut = () => {};
+// Set by the app: a student call still answered 401 after a fresh token, so the page asks them to sign in again.
+let onNeedSignIn = () => {};
 const PAGE = { page: true };
-async function api(method, path, body, { page = false } = {}) {
+
+// ---------- sign-in: Clerk, or the demo identity on local and staging ----------
+// Clerk's scripts load only when someone signs in (or signed in before, lg_auth); a first visit loads nothing from Clerk.
+// Pinned majors, as in Clerk's own script-tag instructions: @clerk/ui@1 draws the screens, @clerk/clerk-js@6 is the client.
+const CLERK_SCRIPTS = host => ['https://' + host + '/npm/@clerk/ui@1/dist/ui.browser.js', 'https://' + host + '/npm/@clerk/clerk-js@6/dist/clerk.browser.js'];
+const ss = { get(k) { try { return sessionStorage.getItem(k) || ''; } catch (e) { return ''; } }, set(k, v) { try { v ? sessionStorage.setItem(k, v) : sessionStorage.removeItem(k); } catch (e) {} } };
+const demoWho = () => ss.get('lg_demo');   // the demo identity: an email, accepted only by a demo server
+function addScript(src, attrs) {
+  return new Promise((done, fail) => {
+    const el = document.createElement('script'); el.src = src; el.async = false; el.crossOrigin = 'anonymous';
+    for (const k in attrs || {}) el.setAttribute(k, attrs[k]);
+    el.onload = done; el.onerror = () => { el.remove(); fail(new Error('Sign-in did not load')); }; document.head.appendChild(el);
+  });
+}
+let clerkJs = null;
+const loadClerk = key => clerkJs || (clerkJs = Promise.race([
+  (async () => {
+    const host = atob(key.split('_')[2]).slice(0, -1), [ui, js] = CLERK_SCRIPTS(host);
+    await addScript(ui); await addScript(js, { 'data-clerk-publishable-key': key });
+    await window.Clerk.load({
+      ui: { ClerkUI: window.__internal_ClerkUICtor },
+      appearance: { variables: { colorPrimary: '#0B6CAD', fontFamily: 'Nunito, system-ui, sans-serif' }, layout: { termsPageUrl: location.origin + '/#/terms', privacyPageUrl: location.origin + '/#/privacy' } },
+      localization: { signUp: { start: { subtitle: 'By signing up you agree to the Terms and Privacy Policy' } } }
+    });
+    return window.Clerk;
+  })(),
+  new Promise((_, fail) => setTimeout(() => fail(new Error('Sign-in timed out')), 10000))
+]).catch(e => { clerkJs = null; throw e; }));
+// The Authorization header for a student call: the demo identity, or a Clerk session token (fresh = skip Clerk's cache).
+async function bearer(fresh) {
+  if (demoWho()) return 'Bearer demo:' + demoWho();
+  const c = window.Clerk;
+  if (!c || !c.session) return '';
+  try { const t = await c.session.getToken(fresh ? { skipCache: true } : undefined); return t ? 'Bearer ' + t : ''; } catch (e) { return ''; }
+}
+// Calls that carry the student's sign-in: their own records, bookings and papers, access requests and mentor/team login.
+const SIGNED = /^\/api\/(me|bookings|research|access-request|mentor\/clerk-login|team\/clerk-login)(\/|$)/;
+
+async function api(method, path, body, { page = false, retried = false } = {}) {
   let url = path; const opts = { method, headers: { 'content-type': 'application/json' }, cache: 'no-store' };
   if (method === 'GET' && body) url += '?' + new URLSearchParams(body); else if (body) opts.body = JSON.stringify(body);
+  const auth = SIGNED.test(path) ? await bearer(retried) : '';
+  if (auth) opts.headers.authorization = auth;
   // A marked failure opens a page, and its error carries only that page's text, never the server's.
   const fail = (kind, er) => { if (!page) return er; onProblem(kind); return new Error(PROBLEMS[kind][1]); };
   let r, j;
   try { r = await fetch(url, opts); } catch (e) { throw fail(navigator.onLine === false ? 'offline' : 'broken', new Error('Network problem. Check your connection and try again.')); }
   try { j = await r.json(); } catch (e) { throw fail('broken', new Error('Network problem. Check your connection and try again.')); }
-  if (!r.ok) { const er = new Error(j.error || 'Something went wrong'); er.status = r.status; er.fields = j.fields || null; if (r.status === 401) onSignedOut(path, er.message); throw r.status === 500 ? fail('broken', er) : er; }
+  // An expired Clerk token: fetch a fresh one once; still 401 means the sign-in is gone.
+  if (r.status === 401 && auth && !demoWho()) { if (!retried) return api(method, path, body, { page, retried: true }); onNeedSignIn(path); }
+  if (!r.ok) { const er = new Error(j.error || 'Something went wrong'); er.status = r.status; er.fields = j.fields || null; er.data = j; if (r.status === 401 && !auth) onSignedOut(path, er.message); throw r.status === 500 ? fail('broken', er) : er; }
   return j;
 }
 const ls = { get(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }, set(k, v) { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (e) {} } };
@@ -1729,9 +1939,9 @@ const ABOUT = {
 };
 // Text from the client (docs/client) with their answers filled in. Terms 8 and Privacy 5 were dropped at their request; the other sections keep their numbers.
 const LEGAL = {
-  terms: [ { "h": "1. Introduction", "b": [ "Welcome to LEGILOOM Academia. LEGILOOM Academia is a career guidance and professional mentorship platform designed to help students and aspiring professionals make informed academic and career decisions through direct interaction with mentors and subject-matter professionals.", "These Terms of Service govern your access to and use of our website, services, bookings and mentorship sessions. By accessing the website, registering, booking a session or using our services, you agree to these Terms.", "If you do not agree with these Terms, please do not use the Platform." ] }, { "h": "2. Business Information", "b": [ "LEGILOOM Academy operates as a proprietorship.", "Legal name of proprietor: Badal Kumar Business/trade name: LEGILOOM Academia Business address: Navi Nagar, Bihar Sharif, Nalanda, Bihar, 803101 Official email: support.legiloomacademia@gmail.com Website: https://academia.legiloom.org", "The name LEGILOOM Academia is the business/trade name used for the Platform. The legal proprietor is responsible for the business's contractual obligations." ] }, { "h": "3. Nature of Services", "b": [ "LEGILOOM Academia facilitates access to one-to-one career guidance and mentorship sessions through calls between participants and mentors.", "Depending on mentor availability and the services offered at the time, guidance may cover:", [ "Judiciary and judicial services preparation", "Litigation and court practice", "CLAT preparation and law admissions", "Moot court and advocacy", "Alternative Dispute Resolution (ADR)", "Legal research and academic publications", "Corporate law and corporate career pathways", "Company Secretary (CS) career guidance", "Internship guidance and professional development", "Other relevant academic and career-related areas" ], "The specific subject, mentor, session duration, fee and available appointment slots will be communicated before booking." ] }, { "h": "4. Nature and Limitations of Mentorship", "b": [ "Our services are intended for educational, informational and career-guidance purposes.", "Mentors may share their professional experience, suggestions, practical insights and general guidance. However:", [ "Guidance is based on the mentor’s knowledge and experience and may reflect individual professional opinions.", "Mentorship does not constitute a guarantee of admission, employment, internship, selection in an examination, publication, professional success or any other outcome.", "Participants remain responsible for their own academic, professional and career decisions.", "Unless expressly agreed and legally permitted, mentorship is not a substitute for formal legal, financial, psychological, medical or other regulated professional advice.", "LEGILOOM Academy does not guarantee that a participant will achieve a particular result by following a mentor’s suggestions." ] ] }, { "h": "5. Registration and Eligibility", "b": [ "Participants must provide accurate and complete information when registering or booking a session.", "If a participant is below 18 years of age, a parent or legal guardian must review and provide the required consent for the participant’s use of the Platform and booking.", "We may refuse, suspend or cancel a booking if information provided is false, misleading or incomplete, or if there is a reasonable concern about misuse of the Platform." ] }, { "h": "6. Booking and Payment – Pay Per Call", "b": [ "LEGILOOM Academia follows a pay-per-call model. Participants book and pay for individual mentorship sessions rather than automatically subscribing to a recurring membership.", "Before completing a booking, the participant will be shown the applicable:", [ "Mentor or area of guidance", "Session date and time", "Session duration", "Fee payable", "Payment instructions and applicable terms", "Cancellation, rescheduling and refund conditions" ], "A booking will be treated as confirmed only after the required payment is successfully received and confirmation is communicated by the Platform.", "Fees must be paid through the payment methods made available by LEGILOOM Academia. Participants must not share payment passwords, OTPs or other confidential payment credentials with mentors or other individuals." ] }, { "h": "7. Cancellation, Rescheduling and Refunds", "b": [ "Cancellation and rescheduling requests must be sent to support.legiloomacademia@gmail.com within 12 hours.", "If LEGILOOM Academia or the assigned mentor cancels a confirmed session, the participant will be offered an appropriate rescheduling option or a refund, as applicable.", "A participant who fails to attend a scheduled session without giving notice may be treated as a no-show, subject to the cancellation policy displayed at the time of booking." ] }, { "h": "9. Participant Responsibilities", "b": [ "Participants agree to:", [ "Provide accurate registration and booking details.", "Join sessions on time and maintain a professional and respectful manner.", "Avoid abusive, threatening, discriminatory or inappropriate conduct.", "Respect the confidentiality and intellectual property of mentors and other participants.", "Not record, reproduce, distribute or publish a session without the necessary permission.", "Not misuse mentor contact details or attempt to solicit services outside the Platform through misleading or unauthorized means.", "Use the guidance provided responsibly and independently verify important information where necessary." ] ] }, { "h": "11. Intellectual Property", "b": [ "The website, branding, logos, text, graphics, design, educational materials and other original content made available by LEGILOOM Academia are protected by applicable intellectual property laws.", "Participants may use materials provided during a session for their own personal educational purposes. They must not reproduce, sell, distribute, publish or commercially exploit such materials without prior written permission from the relevant rights holder." ] }, { "h": "12. Third-Party Services", "b": [ "The Platform may use third-party providers for payments, video calls, hosting, communication and other technical services.", "Use of those services may also be governed by the third party’s terms and privacy policies. LEGILOOM Academia is not responsible for independent service interruptions or policies of third-party providers, subject to applicable law." ] }, { "h": "13. Suspension and Termination", "b": [ "LEGILOOM Academia may restrict or suspend access where a participant:", [ "Violates these Terms;", "Provides false or misleading information;", "Harasses or threatens mentors, staff or other participants;", "Misuses the Platform or its materials; or", "Engages in unlawful or fraudulent activity." ], "Where reasonably possible, the participant will be informed of the reason for the action. Any pending booking or payment issue will be handled in accordance with the applicable policy and law." ] }, { "h": "14. Limitation of Liability", "b": [ "To the extent permitted by applicable law, LEGILOOM Academia shall not be responsible for decisions made independently by participants based on general mentorship or for outcomes that depend on a participant’s own actions, circumstances or external factors.", "Nothing in these Terms excludes or limits liability that cannot legally be excluded or limited, including rights and remedies available to consumers under applicable law." ] }, { "h": "15. Changes to These Terms", "b": [ "LEGILOOM Academia may update these Terms from time to time. The revised version will be published on the website with an updated date. Continued use of the Platform after an update constitutes acceptance of the revised Terms, to the extent permitted by law." ] }, { "h": "16. Governing Law and Jurisdiction", "b": [ "These Terms shall be governed by the laws of India. Subject to applicable consumer-protection laws and the jurisdiction of competent forums, disputes shall be subject to the jurisdiction of the competent courts at Dehradun only." ] }, { "h": "17. Contact and Grievances", "b": [ "For questions, complaints, booking concerns, privacy-related requests or grievances, please contact:", "LEGILOOM Academy Email: support.legiloomacademia@gmail.com Address: Navi Nagar, Bihar Sharif, Nalanda, Bihar, 803101 Grievance contact/person: Badal Kumar, Grievance Officer, +91 93419 00487, support.legiloomacademia@gmail.com", "We will acknowledge and address complaints within the time required by applicable law.", "By using LEGILOOM Academy, you acknowledge that you have read and understood these Terms of Service." ] } ],
+  terms: [ { "h": "1. Introduction", "b": [ "Welcome to LEGILOOM Academia. LEGILOOM Academia is a career guidance and professional mentorship platform designed to help students and aspiring professionals make informed academic and career decisions through direct interaction with mentors and subject-matter professionals.", "These Terms of Service govern your access to and use of our website, services, bookings and mentorship sessions. By accessing the website, registering, booking a session or using our services, you agree to these Terms.", "If you do not agree with these Terms, please do not use the Platform." ] }, { "h": "2. Business Information", "b": [ "LEGILOOM Academy operates as a proprietorship.", "Legal name of proprietor: Badal Kumar Business/trade name: LEGILOOM Academia Business address: Navi Nagar, Bihar Sharif, Nalanda, Bihar, 803101 Official email: support.legiloomacademia@gmail.com Website: https://academia.legiloom.org", "The name LEGILOOM Academia is the business/trade name used for the Platform. The legal proprietor is responsible for the business's contractual obligations." ] }, { "h": "3. Nature of Services", "b": [ "LEGILOOM Academia facilitates access to one-to-one career guidance and mentorship sessions through calls between participants and mentors.", "Depending on mentor availability and the services offered at the time, guidance may cover:", [ "Judiciary and judicial services preparation", "Litigation and court practice", "CLAT preparation and law admissions", "Moot court and advocacy", "Alternative Dispute Resolution (ADR)", "Legal research and academic publications", "Corporate law and corporate career pathways", "Company Secretary (CS) career guidance", "Internship guidance and professional development", "Other relevant academic and career-related areas" ], "The specific subject, mentor, session duration, fee and available appointment slots will be communicated before booking." ] }, { "h": "4. Nature and Limitations of Mentorship", "b": [ "Our services are intended for educational, informational and career-guidance purposes.", "Mentors may share their professional experience, suggestions, practical insights and general guidance. However:", [ "Guidance is based on the mentor’s knowledge and experience and may reflect individual professional opinions.", "Mentorship does not constitute a guarantee of admission, employment, internship, selection in an examination, publication, professional success or any other outcome.", "Participants remain responsible for their own academic, professional and career decisions.", "Unless expressly agreed and legally permitted, mentorship is not a substitute for formal legal, financial, psychological, medical or other regulated professional advice.", "LEGILOOM Academy does not guarantee that a participant will achieve a particular result by following a mentor’s suggestions." ] ] }, { "h": "5. Registration and Eligibility", "b": [ "Participants must provide accurate and complete information when registering or booking a session.", "If a participant is below 18 years of age, a parent or legal guardian must review and provide the required consent for the participant’s use of the Platform and booking.", "We may refuse, suspend or cancel a booking if information provided is false, misleading or incomplete, or if there is a reasonable concern about misuse of the Platform." ] }, { "h": "6. Booking and Payment – Pay Per Call", "b": [ "LEGILOOM Academia follows a pay-per-call model. Participants book and pay for individual mentorship sessions rather than automatically subscribing to a recurring membership.", "Before completing a booking, the participant will be shown the applicable:", [ "Mentor or area of guidance", "Session date and time", "Session duration", "Fee payable", "Payment instructions and applicable terms", "Cancellation, rescheduling and refund conditions" ], "A booking will be treated as confirmed only after the required payment is successfully received and confirmation is communicated by the Platform.", "Fees must be paid through the payment methods made available by LEGILOOM Academia. Participants must not share payment passwords, OTPs or other confidential payment credentials with mentors or other individuals." ] }, { "h": "7. Cancellation, Rescheduling and Refunds", "b": [ "Cancellation and rescheduling requests must be sent to support.legiloomacademia@gmail.com within 12 hours.", "If LEGILOOM Academia or the assigned mentor cancels a confirmed session, the participant will be offered an appropriate rescheduling option or a refund, as applicable.", "A participant who fails to attend a scheduled session without giving notice may be treated as a no-show, subject to the cancellation policy displayed at the time of booking." ] }, { "h": "9. Participant Responsibilities", "b": [ "Participants agree to:", [ "Provide accurate registration and booking details.", "Join sessions on time and maintain a professional and respectful manner.", "Avoid abusive, threatening, discriminatory or inappropriate conduct.", "Respect the confidentiality and intellectual property of mentors and other participants.", "Not record, reproduce, distribute or publish a session without the necessary permission.", "Not misuse mentor contact details or attempt to solicit services outside the Platform through misleading or unauthorized means.", "Use the guidance provided responsibly and independently verify important information where necessary." ] ] }, { "h": "11. Intellectual Property", "b": [ "The website, branding, logos, text, graphics, design, educational materials and other original content made available by LEGILOOM Academia are protected by applicable intellectual property laws.", "Participants may use materials provided during a session for their own personal educational purposes. They must not reproduce, sell, distribute, publish or commercially exploit such materials without prior written permission from the relevant rights holder." ] }, { "h": "12. Third-Party Services", "b": [ "The Platform may use third-party providers for payments, video calls, hosting, communication and other technical services.", "Use of those services may also be governed by the third party’s terms and privacy policies. LEGILOOM Academia is not responsible for independent service interruptions or policies of third-party providers, subject to applicable law." ] }, { "h": "13. Suspension and Termination", "b": [ "LEGILOOM Academia may restrict or suspend access where a participant:", [ "Violates these Terms;", "Provides false or misleading information;", "Harasses or threatens mentors, staff or other participants;", "Misuses the Platform or its materials; or", "Engages in unlawful or fraudulent activity." ], "Where reasonably possible, the participant will be informed of the reason for the action. Any pending booking or payment issue will be handled in accordance with the applicable policy and law." ] }, { "h": "14. Limitation of Liability", "b": [ "To the extent permitted by applicable law, LEGILOOM Academia shall not be responsible for decisions made independently by participants based on general mentorship or for outcomes that depend on a participant’s own actions, circumstances or external factors.", "Nothing in these Terms excludes or limits liability that cannot legally be excluded or limited, including rights and remedies available to consumers under applicable law." ] }, { "h": "15. Changes to These Terms", "b": [ "LEGILOOM Academia may update these Terms from time to time. The revised version will be published on the website with an updated date. Continued use of the Platform after an update constitutes acceptance of the revised Terms, to the extent permitted by law." ] }, { "h": "16. Governing Law and Jurisdiction", "b": [ "These Terms shall be governed by the laws of India. Subject to applicable consumer-protection laws and the jurisdiction of competent forums, disputes shall be subject to the jurisdiction of the competent courts at Dehradun only." ] }, { "h": "17. Contact and Grievances", "b": [ "For questions, complaints, booking concerns, privacy-related requests or grievances, please contact:", "LEGILOOM Academy Email: support.legiloomacademia@gmail.com Address: Navi Nagar, Bihar Sharif, Nalanda, Bihar, 803101 Grievance contact/person: Badal Kumar, Grievance Officer, +91 93419 00487, support.legiloomacademia@gmail.com", "We will acknowledge and address complaints within the time required by applicable law.", "By using LEGILOOM Academy, you acknowledge that you have read and understood these Terms of Service." ] }, {"h": "18. Your Account", "b": ["You need an account to book a session or send a paper. You can browse the website without one. Accounts are provided through Clerk, our sign-in provider. You can sign up with an email address and password, or with Google if you choose.", "You must give your real name and keep your sign-in details private. You are responsible for bookings and papers made from your account. The email address on your account is the one we use for confirmations, meeting links and reports.", "We may block an account that is misused, for example for abuse of mentors, false information or payment fraud. A blocked account can still see its own records but cannot make new bookings or send papers.", "You can delete your account at any time from Manage account, except while a session or paper is in progress. Section 15 of the Privacy Policy explains what is removed and what is kept."]} ],
   // Q21: the AI bullet in section 6 is the plan's wording and awaits the client's lawyer.
-  privacy: [ { "h": "1. Introduction", "b": [ "LEGILOOM Academia respects the privacy of individuals who visit our website, register for our services or book mentorship sessions.", "This Privacy Policy explains what personal information we may collect, why we collect it, how we use and protect it, when it may be shared and how individuals can contact us regarding their information.", "By using our website or services, you acknowledge that you have read this Privacy Policy. Where consent is legally required, we will obtain it separately and appropriately." ] }, { "h": "2. Business and Privacy Contact Details", "b": [ "Business/trade name: LEGILOOM Academia Legal structure: Proprietorship Legal name of proprietor: Badal Kumar Business address: Navi Nagar, Bihar Sharif, Nalanda, Bihar, 803101 Privacy contact email: support.legiloomacademia@gmail.com Website: https://academia.legiloom.org" ] }, { "h": "3. Information We May Collect", "b": [ "Depending on how you use the Platform, we may collect the following categories of information:", { "h3": "A. Personal and contact information" }, [ "Full name", "Email address", "Phone number", "City or location, where required" ], { "h3": "B. Educational and professional information" }, [ "Educational background", "College or institution", "Course or year of study", "Areas of academic or career interest", "Questions or information voluntarily shared for mentorship" ], { "h3": "C. Booking and transaction information" }, [ "Mentor or session selected", "Booking date and time", "Payment status and transaction reference", "Relevant billing information, where required" ], "We do not intend to collect or store complete card details, UPI PINs, passwords or OTPs. Such payment credentials should be handled only by the relevant payment provider.", { "h3": "D. Technical information" }, [ "IP address", "Browser and device information", "Website usage and diagnostic information", "Cookies or similar technologies, where used" ], { "h3": "E. Call information" }, [ "Session date, duration and related administrative records", "Information necessary to manage complaints or service issues" ], "Please avoid sharing sensitive personal information during a mentorship session unless it is genuinely necessary for the guidance requested." ] }, { "h": "4. How We Use Information", "b": [ "We may use information for the following purposes:", [ "To create and manage participant registrations.", "To arrange and confirm mentorship bookings.", "To connect participants with suitable mentors.", "To communicate session details, updates and reminders.", "To process payments and maintain transaction records.", "To provide customer support and address complaints.", "To maintain service quality and improve the Platform.", "To prevent fraud, misuse, unauthorized access and security incidents.", "To comply with applicable legal obligations." ], "We will not use personal information for unrelated purposes without an appropriate legal basis or required consent." ] }, { "h": "6. Sharing of Information", "b": [ "We may share relevant information with:", [ "Mentors: Only information reasonably necessary to arrange and conduct the mentorship session.", "Payment service providers: Information required to process and verify payments.", "Technology providers: Website hosting, scheduling, video-call, email and communication service providers.", "Professional advisers: Where necessary for legal, accounting or compliance purposes.", "Government or law-enforcement authorities: Where disclosure is required by applicable law or a lawful order.", "AI features: Where you use our AI features, the text you type is sent to Google's Gemini service to generate a response." ], "We do not sell participants’ personal information to third parties.", "Third-party providers may process information under their own terms and privacy policies. We will take reasonable steps to use service providers that maintain appropriate safeguards." ] }, { "h": "7. Data Security", "b": [ "We take reasonable technical and organizational measures to protect personal information against unauthorized access, disclosure, alteration, loss or misuse.", "However, no online platform or electronic transmission can be guaranteed to be completely secure. Participants should avoid sharing passwords, OTPs, payment credentials or unnecessary sensitive information." ] }, { "h": "8. Data Retention", "b": [ "We retain personal information only for as long as reasonably necessary for the purpose for which it was collected, including bookings, payments, customer support, legal compliance and dispute resolution.", "Different categories of information may have different retention periods. When information is no longer required, it will be deleted or securely disposed of, subject to applicable legal obligations and legitimate record-keeping requirements." ] }, { "h": "9. Cookies and Website Technologies", "b": [ "Our website may use cookies or similar technologies to support essential website functions, remember preferences, understand website usage and improve performance.", "Where required, users will be provided with appropriate information and choices regarding non-essential cookies.", "Users may also manage cookies through their browser settings. Disabling certain cookies may affect some website features." ] }, { "h": "10. Children's Privacy", "b": [ "LEGILOOM Academia may provide guidance relevant to school students and CLAT aspirants.", "We will take appropriate steps regarding the collection, use and recording of a minor's personal information. We do not intend to knowingly collect children's personal information without the required safeguards and permissions." ] }, { "h": "11. Your Privacy Requests", "b": [ "Subject to applicable law, individuals may contact us to:", [ "Ask what personal information we hold about them.", "Request correction or updating of inaccurate information.", "Request deletion of information where legally permissible.", "Withdraw consent where processing is based on consent.", "Raise concerns about data sharing.", "Submit a privacy-related complaint." ], "Requests can be sent to support.legiloomacademia@gmail.com. We may need to verify the identity of the person making a request before acting on it.", "Withdrawal of consent may affect our ability to provide a service where the information or permission is necessary for that service." ] }, { "h": "13. Changes to This Privacy Policy", "b": [ "We may update this Privacy Policy to reflect changes in our services, technology or legal obligations. The updated version will be published on the website with a revised date." ] }, { "h": "14. Contact and Privacy Grievances", "b": [ "For privacy questions, requests or complaints, contact:", "LEGILOOM Academy Email: support.legiloomacademia@gmail.com Address: Navi Nagar, Bihar Sharif, Nalanda, Bihar, 803101 Privacy/Grievance contact: Badal Kumar, Grievance Officer, +91 93419 00487, support.legiloomacademia@gmail.com", "We will handle privacy-related requests and complaints in accordance with applicable law.", "By using our website or services, you acknowledge that you have read this Privacy Policy." ] } ]
+  privacy: [ { "h": "1. Introduction", "b": [ "LEGILOOM Academia respects the privacy of individuals who visit our website, register for our services or book mentorship sessions.", "This Privacy Policy explains what personal information we may collect, why we collect it, how we use and protect it, when it may be shared and how individuals can contact us regarding their information.", "By using our website or services, you acknowledge that you have read this Privacy Policy. Where consent is legally required, we will obtain it separately and appropriately." ] }, { "h": "2. Business and Privacy Contact Details", "b": [ "Business/trade name: LEGILOOM Academia Legal structure: Proprietorship Legal name of proprietor: Badal Kumar Business address: Navi Nagar, Bihar Sharif, Nalanda, Bihar, 803101 Privacy contact email: support.legiloomacademia@gmail.com Website: https://academia.legiloom.org" ] }, { "h": "3. Information We May Collect", "b": [ "Depending on how you use the Platform, we may collect the following categories of information:", { "h3": "A. Personal and contact information" }, [ "Full name", "Email address", "Phone number", "City or location, where required" ], { "h3": "B. Educational and professional information" }, [ "Educational background", "College or institution", "Course or year of study", "Areas of academic or career interest", "Questions or information voluntarily shared for mentorship" ], { "h3": "C. Booking and transaction information" }, [ "Mentor or session selected", "Booking date and time", "Payment status and transaction reference", "Relevant billing information, where required" ], "We do not intend to collect or store complete card details, UPI PINs, passwords or OTPs. Such payment credentials should be handled only by the relevant payment provider.", { "h3": "D. Technical information" }, [ "IP address", "Browser and device information", "Website usage and diagnostic information", "Cookies or similar technologies, where used" ], { "h3": "E. Call information" }, [ "Session date, duration and related administrative records", "Information necessary to manage complaints or service issues" ], "Please avoid sharing sensitive personal information during a mentorship session unless it is genuinely necessary for the guidance requested." ] }, { "h": "4. How We Use Information", "b": [ "We may use information for the following purposes:", [ "To create and manage participant registrations.", "To arrange and confirm mentorship bookings.", "To connect participants with suitable mentors.", "To communicate session details, updates and reminders.", "To process payments and maintain transaction records.", "To provide customer support and address complaints.", "To maintain service quality and improve the Platform.", "To prevent fraud, misuse, unauthorized access and security incidents.", "To comply with applicable legal obligations." ], "We will not use personal information for unrelated purposes without an appropriate legal basis or required consent." ] }, { "h": "6. Sharing of Information", "b": [ "We may share relevant information with:", [ "Mentors: Only information reasonably necessary to arrange and conduct the mentorship session.", "Payment service providers: Information required to process and verify payments.", "Technology providers: Website hosting, scheduling, video-call, email and communication service providers.", "Professional advisers: Where necessary for legal, accounting or compliance purposes.", "Government or law-enforcement authorities: Where disclosure is required by applicable law or a lawful order.", "AI features: Where you use our AI features, the text you type is sent to Google's Gemini service to generate a response." ], "We do not sell participants’ personal information to third parties.", "Third-party providers may process information under their own terms and privacy policies. We will take reasonable steps to use service providers that maintain appropriate safeguards." ] }, { "h": "7. Data Security", "b": [ "We take reasonable technical and organizational measures to protect personal information against unauthorized access, disclosure, alteration, loss or misuse.", "However, no online platform or electronic transmission can be guaranteed to be completely secure. Participants should avoid sharing passwords, OTPs, payment credentials or unnecessary sensitive information." ] }, { "h": "8. Data Retention", "b": [ "We retain personal information only for as long as reasonably necessary for the purpose for which it was collected, including bookings, payments, customer support, legal compliance and dispute resolution.", "Different categories of information may have different retention periods. When information is no longer required, it will be deleted or securely disposed of, subject to applicable legal obligations and legitimate record-keeping requirements." ] }, { "h": "9. Cookies and Website Technologies", "b": [ "Our website may use cookies or similar technologies to support essential website functions, remember preferences, understand website usage and improve performance.", "Where required, users will be provided with appropriate information and choices regarding non-essential cookies.", "Users may also manage cookies through their browser settings. Disabling certain cookies may affect some website features." ] }, { "h": "10. Children's Privacy", "b": [ "LEGILOOM Academia may provide guidance relevant to school students and CLAT aspirants.", "We will take appropriate steps regarding the collection, use and recording of a minor's personal information. We do not intend to knowingly collect children's personal information without the required safeguards and permissions." ] }, { "h": "11. Your Privacy Requests", "b": [ "Subject to applicable law, individuals may contact us to:", [ "Ask what personal information we hold about them.", "Request correction or updating of inaccurate information.", "Request deletion of information where legally permissible.", "Withdraw consent where processing is based on consent.", "Raise concerns about data sharing.", "Submit a privacy-related complaint." ], "Requests can be sent to support.legiloomacademia@gmail.com. We may need to verify the identity of the person making a request before acting on it.", "Withdrawal of consent may affect our ability to provide a service where the information or permission is necessary for that service." ] }, { "h": "13. Changes to This Privacy Policy", "b": [ "We may update this Privacy Policy to reflect changes in our services, technology or legal obligations. The updated version will be published on the website with a revised date." ] }, { "h": "14. Contact and Privacy Grievances", "b": [ "For privacy questions, requests or complaints, contact:", "LEGILOOM Academy Email: support.legiloomacademia@gmail.com Address: Navi Nagar, Bihar Sharif, Nalanda, Bihar, 803101 Privacy/Grievance contact: Badal Kumar, Grievance Officer, +91 93419 00487, support.legiloomacademia@gmail.com", "We will handle privacy-related requests and complaints in accordance with applicable law.", "By using our website or services, you acknowledge that you have read this Privacy Policy." ] }, {"h": "15. Accounts and Sign-in", "b": ["Students need an account to book a session or send a paper. Mentors and team members log in with the email address the LEGILOOM Academia admin registered for them. Sign-in is provided by Clerk, which stores your sign-in details (email address, password if you set one, and your Google profile if you sign in with Google). Signing in with Google is optional.", "From your account we store: your name, your verified email address, your mobile number when you give it, the identifier Clerk gives your account, and your bookings and papers.", "If you ask for mentor or team access, we store your name, email address, mobile number and the details you give about your work, so the admin can review the request. A rejected request is kept for 7 days so the same email cannot ask again straight away.", "You can delete your account from Manage account on the website. We then remove your name, email address, mobile number, college and course details, your questions and messages, review text, uploaded papers and reports, and your tracking links, and we close your sign-in with Clerk.", "We keep each booking's and paper's reference number, mentor, time, amount, payment and refund records, and the version of the Terms and Privacy Policy you agreed to with the date. The law requires us to keep records of sales and refunds, and we need them for mentor payouts and disputes. These records no longer carry your name or contact details."]} ]
 };
 function blankRs() { return { adult: null, guardian: { name: '', email: '', agree: false }, open: false, name: '', phone: '', email: '', college: '', title: '', ptype: 'Journal article', service: 'check', notes: '', file: null, agree: false }; }
 
@@ -1758,20 +1968,36 @@ const app = Vue.createApp({
       howSteps: [['Ask or pick a path', 'Type your doubt for the AI guide, or go straight to a career path.'], ['Book in two minutes', 'Choose a 10 or 20 minute session and pay only the mentor\'s fee shown.'], ['Talk privately', 'Chat and video-call on Legiloom Academia. Neither you nor your mentor sees the other\'s number.'], ['Grow with feedback', 'Rate your session so we keep quality high.']],
       maxMB: 4,
       // mentor
-      mtoken: false, mName: '', menuOpen: false, mEmail: '', mSentMsg: '', mFees: null, mLinkDraft: {}, mSeen: (() => { try { return JSON.parse(ls.get('mb_seen') || '{}') || {}; } catch (e) { return {}; } })(), _polling: false, mCode: '', mOtpSent: false, mDemoCode: '', mErr: '', mAccounts: [],
+      mtoken: false, mName: '', menuOpen: false, mEmail: '', mFees: null, mLinkDraft: {}, mSeen: (() => { try { return JSON.parse(ls.get('mb_seen') || '{}') || {}; } catch (e) { return {}; } })(), _polling: false, mErr: '', mAccounts: [],
       mLoaded: false, mBookings: [], mAvail: [], mAltChoices: [], mSel: null, mDeclining: false, mPicked: [], mTab: 'req', mDeclines: null, mPerms: [], mChat: '', mReview: '',
       hours: HOURS, dows: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
       // admin
       atoken: false, aViaMentor: false, aMode: 'owner', aEmail: '', aPass: '', aErr: '', aHint: { show: false },
-      tEmail: '', tSentMsg: '', tCode: '', tOtpSent: false, tDemoCode: '', tAccounts: [], feeEdit: {}, mailFilter: 'all', mailQ: '',
+      tEmail: '', tAccounts: [], feeEdit: {}, mailFilter: 'all', mailQ: '',
       A: {}, aLoaded: false, aTab: 'bookings', aFilter: 'all', aSel: null, reassignTo: 'm2', txQ: '', txFilter: 'all', refundErr: '', refunding: false, proof: '', verified: false, resetArmed: false, vMentor: false, vStudent: false,
       rsFilter: 'open', modal: null, rf: { assign: '', plag: null, ai: null, summary: '', report: null, proof: '' },
-      mf: {}, tf: {}, permEdit: [], payRef: {}, wkIdx: 1, setf: {}
+      mf: {}, tf: {}, permEdit: [], payRef: {}, wkIdx: 1, setf: {},
+      // sign-in. mode: what the server offers (clerk, demo or not configured). on: signed in. me: GET /api/me. down: Clerk did not load.
+      auth: { mode: '', key: '', on: false, me: null, down: false, busy: false, menu: false },
+      dlg: null, demoEmail: '', demoErr: '', delErr: '', deleting: false,
+      // mentor and team login through Clerk: the access request form and where a request stands
+      req: { kind: '', status: '', email: '', retryAt: 0, role: 'mentor', name: '', phone: '', area: '', bio: '', years: '' }, reqFe: {}, reqErr: '', reqBusy: false,
+      acctQ: '', accts: null, acctErr: '', armed: ''
     };
   },
   computed: {
     legalDate() { const v = this.screen === 'terms' ? TERMS_VERSION : PRIVACY_VERSION; return new Date(v + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }); },
     me() { return this.A.me || { perms: [], owner: false, name: '' }; },
+    accessPending() { return (this.A.accessRequests || []).filter(r => r.status === 'pending').length; },
+    firstName() { const a = this.auth.me && this.auth.me.account; return ((a && (a.name || a.email)) || 'My account').split(/[\s@]/)[0].slice(0, 20); },
+    acctBlocked() { return !!(this.auth.me && this.auth.me.account.blocked); },
+    // Why booking or sending a paper cannot go ahead right now, in the words the gate shows; '' when it can.
+    gateMsg() {
+      if (this.auth.down) return 'Sign-in is not available right now, so booking is paused. You can keep browsing. Please try again in a few minutes.';
+      if (this.auth.mode === 'not configured') return 'Sign-in is not set up yet, so booking is paused.';
+      if (this.acctBlocked) return 'This account is blocked. Please contact support.';
+      return '';
+    },
     // Nothing can be booked or submitted until the server says payments are set up.
     payOpen() { return !!this.payments; },
     demoPay() { return this.payments === 'demo'; },   // no Razorpay keys on this demo copy: the payment is pretended
@@ -1788,7 +2014,7 @@ const app = Vue.createApp({
       if (can('requests')) t.push(['requests', 'Requests']);
       if (can('alerts')) t.push(['alerts', 'Alerts']);
       if (this.A.mail) t.push(['mail', 'Emails']);
-      if (me.owner) t.push(['mentors', 'Mentors'], ['team', 'Team & access'], ['settings', 'Settings']);
+      if (me.owner) t.push(['mentors', 'Mentors'], ['team', 'Team & access'], ['access', 'Access requests' + (this.accessPending ? ' (' + this.accessPending + ')' : '')], ['accounts', 'Accounts'], ['settings', 'Settings']);
       return t;
     },
     mCur() { return this.mBookings.find(b => b.id === this.mSel) || this.mBookings[0] || null; },
@@ -1860,22 +2086,27 @@ const app = Vue.createApp({
       ls.set('mb_atoken', ''); ls.set('mb_mtoken', ''); ls.set('mb_mname', '');
       try {
         const s = await api('GET', '/api/session');
+        this.auth.mode = s.accounts || ''; this.auth.key = s.clerkKey || '';
         this.mtoken = !!s.mentor; this.mName = s.mentor ? s.mentor.name : '';
         // mb_team: this browser had a mentor's team console open, which runs on the mentor session.
         this.aViaMentor = !s.admin && !!s.mentor && ls.get('mb_team') === '1'; this.atoken = !!s.admin || this.aViaMentor;
       } catch (e) {}
       window.addEventListener('hashchange', this.route); this.route();
       await this.refreshMentors(true);
+      // Signed in before (or back from Google): load the sign-in now and put back what they had chosen.
+      if (demoWho() || ls.get('lg_auth') === '1') { await this.authInit(); this.restorePending(); }
       this.loadReviews();
       this.loadChal('oth');
       this.onScreen();
       setInterval(this.refresh, 15000);
       setInterval(this.pollChat, 3000);
       setInterval(this.payPoll, 4000);
-      document.addEventListener('click', e => { if (this.menuOpen && !e.target.closest('header')) this.menuOpen = false; });
+      document.addEventListener('click', e => { if (this.menuOpen && !e.target.closest('header')) this.menuOpen = false; if (this.auth.menu && !e.target.closest('.acct')) this.auth.menu = false; });
       document.addEventListener('keydown', e => {
         if (e.key !== 'Escape' || this.problem) return;
         if (this.menuOpen) { e.preventDefault(); this.menuOpen = false; if (this.$refs.menuBtn) this.$refs.menuBtn.focus(); return; }
+        if (this.dlg) { e.preventDefault(); this.dlg = null; return; }
+        if (this.auth.menu) { e.preventDefault(); this.auth.menu = false; return; }
         if (this.modal) { e.preventDefault(); this.closeModal(); return; }
         if (this.isMobile && this.screen === 'admin' && this.aSel) { e.preventDefault(); this.closeBk(); }
       });
@@ -1890,6 +2121,129 @@ const app = Vue.createApp({
       if (!this.down && /^#[^/]/.test(location.hash)) this.go(location.hash.slice(1).split('?')[0]);
     },
     flash(m) { this.toast = m; clearTimeout(this._t); this._t = setTimeout(() => { this.toast = ''; }, 3200); },
+    // ----- sign-in -----
+    // Loads Clerk (or reads the demo identity) and the account. Returns true when signed in.
+    async authInit() {
+      if (this.auth.mode === 'demo') { this.auth.on = !!demoWho(); }
+      else if (this.auth.mode === 'clerk') {
+        try {
+          const c = await loadClerk(this.auth.key); this.auth.down = false; this.auth.on = !!c.user;
+          if (!this._clerkWatch) this._clerkWatch = c.addListener(({ user }) => {
+            const was = this.auth.on; this.auth.on = !!user; ls.set('lg_auth', user ? '1' : '');
+            if (user && !was) { this.loadMe(); this.afterSignIn(); }
+            if (!user && was) this.signedOut();
+            // An email changed in Manage account: copy it to our account now. Only on a change, so token refreshes cost nothing.
+            const mail = user && user.primaryEmailAddress && user.primaryEmailAddress.emailAddress;
+            if (user && was && this.auth.me && mail && mail.toLowerCase() !== this.auth.me.account.email) this.loadMe();
+          });
+        } catch (e) { this.auth.down = true; this.auth.on = false; }
+      }
+      ls.set('lg_auth', this.auth.on ? '1' : '');
+      if (this.auth.on) await this.loadMe();
+      return this.auth.on;
+    },
+    async loadMe() {
+      try {
+        const r = await api('GET', '/api/me'); this.auth.me = r;
+        const a = r.account; this.f.email = a.email; this.rs.email = a.email;
+        if (!this.f.name) this.f.name = a.name; if (!this.rs.name) this.rs.name = a.name;
+        if (!this.f.phone) this.f.phone = a.phone; if (!this.rs.phone) this.rs.phone = a.phone;
+      } catch (e) { this.auth.me = null; if (e.status === 503) this.auth.down = true; else if (e.status !== 401) this.flash(e.message); }
+    },
+    // Saves what the visitor was doing, so a sign-in that reloads the page (Google, the demo identity) can put it back.
+    savePending(kind, extra) { ss.set('lg_pending', JSON.stringify(Object.assign({ kind, at: Date.now() }, extra || {}))); },
+    async restorePending() {
+      let p; try { p = JSON.parse(ss.get('lg_pending') || 'null'); } catch (e) { p = null; }
+      ss.set('lg_pending', '');
+      if (!p || Date.now() - p.at > 30 * 60000 || !this.auth.on) return;
+      if (p.kind === 'book') {
+        const m = this.mentors.find(x => x.id === p.mentorId); if (!m) return;
+        await this.pickMentor(m); this.dur = p.dur || 0;
+        if (p.slot) { if (this.days.some(d => d.slots.some(x => x.key === p.slot && x.state === 'open'))) this.slot = p.slot; else this.bookErr = 'That time was taken while you signed in. Please pick another.'; }
+        this.$nextTick(() => this.go('book'));
+      } else if (p.kind === 'paper') this.openPaper();
+      else if (p.kind === 'staff') { location.hash = p.which === 'team' ? '#/admin' : '#/mentor'; if (p.which === 'team') this.aMode = 'team'; this.staffLogin(p.which); }
+    },
+    // A sign-in that did not reload the page (password in Clerk's window): the page already shows what they chose.
+    afterSignIn() {
+      let p; try { p = JSON.parse(ss.get('lg_pending') || 'null'); } catch (e) { p = null; }
+      ss.set('lg_pending', '');
+      if (p && p.kind === 'paper') this.openPaper();
+      if (p && p.kind === 'staff') this.staffLogin(p.which);
+    },
+    // how: 'in' or 'up'. pending: what to put back afterwards ({ kind, ... }), saved before any Clerk screen opens.
+    async signIn(how, pending) {
+      this.auth.menu = false; this.menuOpen = false;
+      if (pending) this.savePending(pending.kind, pending);
+      if (this.auth.mode === 'demo') { this.demoEmail = ''; this.demoErr = ''; this.dlg = 'demo'; this.$nextTick(() => { const el = document.getElementById('demo-email'); if (el) el.focus(); }); return; }
+      if (this.auth.mode !== 'clerk') { this.flash('Sign-in is not set up yet.'); return; }
+      this.auth.busy = true;
+      try {
+        const c = await loadClerk(this.auth.key); this.auth.down = false;
+        if (!this._clerkWatch) await this.authInit();
+        const back = { forceRedirectUrl: location.href, signUpForceRedirectUrl: location.href, signInForceRedirectUrl: location.href };
+        how === 'up' ? c.openSignUp(back) : c.openSignIn(back);
+      } catch (e) { this.auth.down = true; }
+      finally { this.auth.busy = false; }
+    },
+    // The demo identity reloads the page on purpose, as Google sign-in does, so tests walk the same path.
+    demoSignIn() {
+      const e = this.demoEmail.trim().toLowerCase();
+      if (!validEmail(e)) { this.demoErr = 'Enter a valid email address.'; return; }
+      ss.set('lg_demo', e); ls.set('lg_auth', '1'); location.reload();
+    },
+    async signOut() {
+      this.auth.menu = false;
+      if (demoWho()) ss.set('lg_demo', ''); else if (window.Clerk && window.Clerk.user) { try { await window.Clerk.signOut(); } catch (e) {} }
+      this.signedOut(); this.flash('You are logged out.');
+    },
+    signedOut() { ls.set('lg_auth', ''); this.auth.on = false; this.auth.me = null; this.f = blankForm(); this.rs.email = ''; },
+    manageAccount() {
+      this.auth.menu = false;
+      if (window.Clerk && window.Clerk.user) window.Clerk.openUserProfile();
+      else this.flash('The demo site has no account settings. Use Log out to switch accounts.');
+    },
+    async deleteAccount() {
+      this.delErr = ''; this.deleting = true;
+      try { await api('POST', '/api/me/delete', {}); this.dlg = null; await this.signOut(); this.flash('Your account is deleted.'); }
+      catch (e) { this.delErr = e.message; }
+      finally { this.deleting = false; }
+    },
+    openMy(kind, id) {
+      if (kind === 'booking') { this.track.id = id; this.track.token = ''; this.lookup(); this.go('track'); }
+      else { this.rst.id = id; this.rst.token = ''; this.rsLookup(); }
+    },
+    // Sending a paper needs a signed-in student; the form opens only after sign-in, so a chosen file is never lost.
+    openPaper() {
+      if (!this.auth.on) { this.signIn('in', { kind: 'paper' }); return; }
+      this.rs.open = true; this.rsStep = 'form'; this.loadChal('rs'); this.go('rs-form');
+    },
+    // ----- mentor and team login through Clerk -----
+    // which: 'mentor' or 'team'. demoEmail: a demo account picked from the list (demo mode only).
+    async staffLogin(which, demoEmail) {
+      const setErr = m => { if (which === 'mentor') this.mErr = m; else this.aErr = m; };
+      setErr(''); this.req.kind = ''; this.req.status = '';
+      if (demoEmail) { ss.set('lg_demo', demoEmail); this.auth.on = true; }
+      else if (!this.auth.on && !(await this.authInit())) { if (this.auth.down) setErr('Sign-in is not available right now. Please try again in a few minutes.'); else this.signIn('in', { kind: 'staff', which }); return; }
+      try {
+        const r = await api('POST', '/api/' + which + '/clerk-login', {}, PAGE);
+        if (which === 'mentor') { this.mtoken = true; this.mName = r.name; this.loadMentor(false, true); }
+        else { this.atoken = true; this.loadAdmin(false, true); }
+      } catch (e) {
+        const q = e.data && e.data.request;
+        if (e.status === 403 && q) { Object.assign(this.req, { kind: which, status: q.status, email: e.data.email || '', retryAt: q.retryAt || 0, role: which === 'team' ? 'team' : 'mentor' }); this.reqFe = {}; this.reqErr = ''; }
+        else setErr(e.message);
+      }
+    },
+    async sendRequest() {
+      this.reqErr = ''; this.reqBusy = true; const q = this.req;
+      const body = { role: q.role, name: q.name, phone: q.phone };
+      if (q.role === 'mentor') Object.assign(body, { area: q.area, bio: q.bio, years: q.years === '' ? '' : Number(q.years) });
+      try { await api('POST', '/api/access-request', body, PAGE); this.reqFe = {}; q.status = 'pending'; this.dlg = 'reqsent'; }
+      catch (e) { this.reqErr = e.message; this.reqFe = e.fields || {}; }
+      finally { this.reqBusy = false; }
+    },
+    retryDay(t) { return new Date(t).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }); },
     feeText(n) { return n ? '₹' + n : this.demoPay ? 'Free' : 'Not set yet'; },
     bookable(m) { return this.payOpen && (this.demoPay || !!(m.fees.p10 || m.fees.p20)); },
     // Scrolls to the first field that has an error and puts the cursor in it.
@@ -2066,6 +2420,7 @@ const app = Vue.createApp({
         this.rsLast = r.submission; this.rsToken = r.accessToken; this._sent = { id: r.submission.id, file: body.file };
         this._who = { id: r.submission.id, prefill: { name: body.name, email: body.email, contact: '+91' + normPhone(body.phone) } };
         if (!r.order) this.rsStep = r.submission.pay === 'failed' ? 'failed' : 'done';
+        this.loadMe();
         const open = true; this._rsOn = false; this.rs = blankRs(); this.rs.open = open; this.rsFe = {};
         if (r.order) this.payStart('research', r.submission.id, r.accessToken, r.order);
       } catch (e) { this.rsStep = 'form'; this.rsErr = e.message; if (e.fields) this.rsFe = e.fields; this.loadChal('rs'); }
@@ -2076,6 +2431,7 @@ const app = Vue.createApp({
       catch (e) { if (!quiet || this.linkGone(e)) { this.rst.err = e.message; this.rst.res = null; } }
     },
     async rsRetry() {
+      if (!this.auth.on) return this.signIn('in');   // paying again needs the student who sent it; the tracking link stays in the address
       if (!this.demoPay) return this.payRetry('research', this.rst.id, this.rst.token);
       try { const r = await api('POST', '/api/research/retry', { id: this.rst.id, token: this.rst.token, simulateFail: this.failPay }); this.rst.res = r.submission; this.rsLast = r.submission; this.rsStep = 'done'; this.flash('Payment received. Your paper is in the review queue.'); this.go('rs-result'); this.sendAgain('research', r.submission, this.rst.token); }
       catch (e) { this.flash(e.message); }
@@ -2085,6 +2441,7 @@ const app = Vue.createApp({
     async loadSlots(first, page) { try { const r = await api('GET', '/api/slots', { mentor: this.sel.id }, { page }); this.days = r.days; if (first) { const i = r.days.findIndex(d => d.slots.some(s => s.state === 'open')); this.dayIdx = i > 0 ? i : 0; } } catch (e) { this.bookErr = e.message; } },
     backToList() { this.sel = null; this.step = 'form'; this.slot = null; this.agree = false; this.bookErr = ''; this.paper = null; },
     async pay() {
+      if (!this.auth.on) return this.signIn('in', { kind: 'book', mentorId: this.sel.id, dur: this.dur, slot: this.slot });
       this.bookErr = ''; this.feOn = true; this.fe = validateForm('booking', Object.assign({ duration: this.dur }, this.f));
       if (Object.keys(this.fe).length) { this.bookErr = 'Please fix the highlighted fields (' + Object.keys(this.fe).length + ').'; this.focusFirstError('#book'); return; }
       this.px = null; this.step = 'paying';
@@ -2098,7 +2455,7 @@ const app = Vue.createApp({
         else this.bookDone();
       } catch (e) { this.step = 'form'; this.bookErr = e.message; if (e.fields) this.fe = e.fields; if (e.status === 409) { this.slot = null; this.loadSlots(); } }
     },
-    bookDone() { this.step = 'done'; this.feOn = false; this.f = blankForm(); this.fe = {}; this.dur = 0; this.paper = null; this.loadSlots(); },
+    bookDone() { this.loadMe(); this.step = 'done'; this.feOn = false; this.f = blankForm(); this.fe = {}; this.dur = 0; this.paper = null; this.loadSlots(); },
     // ----- Razorpay -----
     // px is the payment being made now. This page only opens Checkout, passes on what it returned and asks the server for the result: the server alone decides what is paid.
     // px.why: open (the window is up), waiting (Razorpay took the payment, the server has not confirmed it), or why there is no payment: failed, closed, noload, expired.
@@ -2172,6 +2529,7 @@ const app = Vue.createApp({
       catch (e) {} finally { this._payPolling = false; }
     },
     async payRetry(kind, id, token) {
+      if (!this.auth.on) return this.signIn('in');   // paying again needs the student who made it
       if (this._retrying) return; this._retrying = true;
       const bk = kind === 'booking';
       try {
@@ -2248,16 +2606,6 @@ const app = Vue.createApp({
     },
     // ----- mentor -----
     async loadAccounts() { try { const r = await api('GET', '/api/mentor/demo-accounts'); this.mAccounts = r.accounts; } catch (e) {} },
-    async mSendOtp() {
-      this.mErr = '';
-      try { const r = await api('POST', '/api/mentor/otp', { email: this.mEmail.trim() }, PAGE); this.mOtpSent = true; this.mDemoCode = r.demoCode || ''; this.mSentMsg = r.message || ''; this.mCode = ''; }
-      catch (e) { this.mErr = e.message; }
-    },
-    async mLogin() {
-      this.mErr = '';
-      try { const r = await api('POST', '/api/mentor/login', { email: this.mEmail.trim(), code: this.mCode }, PAGE); this.mtoken = true; this.mName = r.name; this.mOtpSent = false; this.mDemoCode = ''; this.loadMentor(false, true); }
-      catch (e) { this.mErr = e.message; }
-    },
     mLogout(msg) {
       api('POST', '/api/logout', { as: 'mentor' }).catch(() => {});
       if (this.aViaMentor) { this.atoken = false; this.aViaMentor = false; ls.set('mb_team', ''); }   // that team console ran on this session
@@ -2304,8 +2652,6 @@ const app = Vue.createApp({
       catch (e) { this.aErr = e.message; }
     },
     async loadTeamAccounts() { try { const r = await api('GET', '/api/team/demo-accounts'); this.tAccounts = r.accounts; } catch (e) {} },
-    async tSendOtp() { this.aErr = ''; try { const r = await api('POST', '/api/team/otp', { email: this.tEmail.trim() }, PAGE); this.tOtpSent = true; this.tDemoCode = r.demoCode || ''; this.tSentMsg = r.message || ''; this.tCode = ''; } catch (e) { this.aErr = e.message; } },
-    async tLogin() { this.aErr = ''; try { const r = await api('POST', '/api/team/login', { email: this.tEmail.trim(), code: this.tCode }, PAGE); this.atoken = true; this.tOtpSent = false; this.tDemoCode = ''; this.loadAdmin(false, true); } catch (e) { this.aErr = e.message; } },
     aLogout(msg) {
       const viaMentor = this.aViaMentor;
       this.atoken = false; this.aViaMentor = false; ls.set('mb_team', ''); this.aLoaded = false; this.A = {}; this.modal = null;
@@ -2402,12 +2748,30 @@ const app = Vue.createApp({
     async savePerms() { try { const r = await api('POST', '/api/admin/mentors/' + this.modal.id + '/action', { action: 'perms', perms: this.permEdit }, PAGE); this.flash(r.msg); this.modal = null; await this.loadAdmin(); } catch (e) { this.flash(e.message); } },
     openTeamForm(s) { this.tf = s ? { id: s.id, name: s.name, title: s.title, phone: s.phone, email: s.email, perms: (s.perms || []).slice() } : { id: '', name: '', title: '', phone: '', email: '', perms: [] }; this.modal = { type: 'team' }; },
     async saveTeam() { try { const r = await api('POST', '/api/admin/team', this.tf, PAGE); this.flash(r.msg); this.modal = null; await this.loadAdmin(); } catch (e) { this.flash(e.message); } },
+    async accessAct(r, action) {
+      if (action === 'reject' && !this.arm('reject' + r.email)) return;
+      try { const x = await api('POST', '/api/admin/access-requests/' + encodeURIComponent(r.email) + '/action', { action }, PAGE); this.flash(x.msg); await this.loadAdmin(); this.refreshMentors(); } catch (e) { this.flash(e.message); }
+    },
+    async loadAccts() { this.acctErr = ''; try { this.accts = (await api('GET', '/api/admin/accounts', { q: this.acctQ.trim() }, PAGE)).accounts; } catch (e) { this.acctErr = e.message; } },
+    async acctAct(x, action) { try { const r = await api('POST', '/api/admin/accounts/' + x.id + '/action', { action }, PAGE); this.flash(r.msg); await this.loadAccts(); } catch (e) { this.flash(e.message); } },
+    // A second press within 4 seconds confirms, like the demo reset button.
+    arm(key) { if (this.armed === key) { this.armed = ''; return true; } this.armed = key; clearTimeout(this._arm); this._arm = setTimeout(() => { this.armed = ''; }, 4000); return false; },
+    confirmRemove(kind, x) {
+      if (!this.arm(kind + x.id)) return;
+      if (kind === 'mentor') this.mentorAct(x.id, 'remove'); else this.teamAct(x.id, 'remove');
+    },
     async teamAct(id, action) { try { const r = await api('POST', '/api/admin/team/' + id + '/action', { action }, PAGE); this.flash(r.msg); await this.loadAdmin(); } catch (e) { this.flash(e.message); } },
     async saveSettings() { try { await api('PUT', '/api/admin/settings', this.setf, PAGE); this._setDirty = false; this.flash('Settings saved'); await this.loadAdmin(); this.refreshMentors(); } catch (e) { this.flash(e.message); } },
     async refreshMentors(page) { try { const r = await api('GET', '/api/mentors', null, { page }); this.mentors = r.mentors; this.paths = r.paths; this.fees = r.fees; this.waGroup = r.waGroup || ''; if (this.sel) { const m = r.mentors.find(x => x.id === this.sel.id); if (m) this.sel = m; } } catch (e) {} }
   },
   created() {
     onProblem = kind => this.showProblem(kind);
+    // The sign-in expired and a fresh token did not help: keep their choices and ask them to sign in again.
+    onNeedSignIn = () => {
+      if (this._asking) return; this._asking = true; setTimeout(() => { this._asking = false; }, 3000);
+      const book = this.sel && this.step === 'form' ? { kind: 'book', mentorId: this.sel.id, dur: this.dur, slot: this.slot } : null;
+      this.signedOut(); this.flash('Please log in again to continue.'); this.signIn('in', book);
+    };
     onSignedOut = (path, msg) => { if (path.startsWith('/api/mentor/') && this.mtoken) this.mLogout(msg); else if (path.startsWith('/api/admin/') && this.atoken) this.aLogout(msg); };
   },
   async mounted() {

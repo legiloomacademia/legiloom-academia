@@ -8,7 +8,7 @@ import { razorpayClient } from '../functions/lib/razorpay.mjs';
 import { HOURS } from '../public/config.mjs';
 import { slotMs } from '../public/time.mjs';
 import { sqliteD1 } from './sqlite-d1.mjs';
-import { onlyDesktop, DEMO_ENV, MAIL_ENV, SEEDED, PAY_TEST, PAY_LIVE, paidReply, hookSign, fakeRazorpay, withMailApi, sessKey, student, paperBody } from './helpers.mjs';
+import { onlyDesktop, DEMO_ENV, MAIL_ENV, SEEDED, PAY_TEST, PAY_LIVE, paidReply, hookSign, fakeRazorpay, withMailApi, sessKey, student, paperBody, studentAuth, testClerk, STUDENT } from './helpers.mjs';
 
 onlyDesktop(test);
 
@@ -23,7 +23,7 @@ const later = async (ms, fn) => { const real = Date.now, t = real(); try { Date.
 // Staging with Razorpay test keys unless env says otherwise.
 async function site(env = { ...DEMO_ENV, ...PAY_TEST, SITE_URL: STAGING }, { lag = false } = {}) {
   const db = sqliteD1({ lag }), store = d1Store(db), rz = fakeRazorpay();
-  const core = createCore({ store, env: { ...KIT, ...env }, razorpay: rz });
+  const core = createCore({ store, env: { ...KIT, ...env }, razorpay: rz, clerk: testClerk() });
   await store.put(...SEEDED);
   const m = { name: 'Asha Rao', cat: 'litigation', active: true, fees: { p10: 199, p20: 349 }, avail };
   await store.put('mentor', 'm1', { ...m, id: 'm1', email: 'asha@example.com', phone: '9811100001' });
@@ -31,7 +31,7 @@ async function site(env = { ...DEMO_ENV, ...PAY_TEST, SITE_URL: STAGING }, { lag
   for (const [id, perms] of [['s1', ['payouts']], ['s2', ['bookings', 'transactions']], ['s3', ['research']]]) await store.put('staff', id, { id, name: 'Staff ' + id, email: id + '@example.com', active: true, perms });
   const exp = Date.now() + 400 * 86400000;
   for (const [tok, role, sub] of [['own', 'owner', 'x'], ['pay', 'staff', 's1'], ['desk', 'staff', 's2'], ['rsd', 'staff', 's3'], ['m1', 'mentor', 'm1'], ['m2', 'mentor', 'm2']]) await store.put('sess', sessKey(tok), { role, sub, exp });
-  const call = (method, path, body, tok = '', ip = '1.1.1.1') => core.handle(method, path, body || {}, ip, { admin: tok, mentor: tok });
+  const call = (method, path, body, tok = '', ip = '1.1.1.1') => core.handle(method, path, body || {}, ip, { admin: tok, mentor: tok }, undefined, studentAuth(method, path, (body && body.email) || STUDENT, false));   // the email a test types is the signed-in account
   const slots = (await call('GET', '/api/slots', { mentor: 'm1' })).data.days.flatMap(d => d.slots).filter(s => s.state === 'open' && slotMs(s.key) > Date.now() + 30 * 3600000).map(s => s.key);   // still open a few hours later
   let seq = 0;
   const s = {
@@ -39,12 +39,12 @@ async function site(env = { ...DEMO_ENV, ...PAY_TEST, SITE_URL: STAGING }, { lag
     // A started payment: { tbl, id, token, order, confirm(payment, reply) }.
     async book(x = {}) {
       const r = await call('POST', '/api/bookings', student({ mentorId: 'm1', slot: slots[0], phone: '98111' + String(10000 + seq++), ...x }));
-      return started('booking', r, r.data.booking);
+      return started('booking', r, r.data.booking, x.email || STUDENT);
     },
     async paper(x = {}) {
       const c = (await call('GET', '/api/challenge')).data, [a, b] = c.q.match(/\d+/g).map(Number);
       const r = await call('POST', '/api/research', paperBody({ phone: '98112' + String(10000 + seq++), file: { name: 'p.pdf', data: Buffer.from('%PDF-1.4 ' + 'x'.repeat(400)).toString('base64') }, chalId: c.id, chalAns: String(a + b), ...x }));
-      return started('research', r, r.data.submission);
+      return started('research', r, r.data.submission, x.email || paperBody().email);
     },
     start: kind => (kind === 'BK' ? s.book() : s.paper()),
     hook(event, payload, { id = 'evt_' + ++seq, secret = env.RAZORPAY_WEBHOOK_SECRET, sig } = {}) {
@@ -58,11 +58,12 @@ async function site(env = { ...DEMO_ENV, ...PAY_TEST, SITE_URL: STAGING }, { lag
     kinds: async (status = 'sent') => (await s.mails()).filter(m => m.status === status).map(m => m.kind).sort(),
     stateOf: async (slot, mentor = 'm1') => (await call('GET', '/api/slots', { mentor })).data.days.flatMap(d => d.slots).find(x => x.key === slot).state,
   };
-  const started = (tbl, r, rec) => ({ r, status: r.status, tbl, id: rec && rec.id, token: r.data.accessToken, order: r.data.order,
+  // who: the account that made the record; a payment retry must come from it
+  const started = (tbl, r, rec, who) => ({ r, status: r.status, tbl, id: rec && rec.id, token: r.data.accessToken, order: r.data.order,
     get: () => store.get(tbl, rec.id),
     look: async () => { const l = await call('POST', tbl === 'booking' ? '/api/bookings/lookup' : '/api/research/lookup', { id: rec.id, token: r.data.accessToken }); return l.data.booking || l.data.submission; },
     confirm: (p, reply) => call('POST', tbl === 'booking' ? `/api/bookings/${rec.id}/confirm` : '/api/research/confirm', { id: rec.id, token: r.data.accessToken, ...(reply || paidReply(r.data.order.id, p.id)) }),
-    retry: () => call('POST', tbl === 'booking' ? `/api/bookings/${rec.id}/retry` : '/api/research/retry', { id: rec.id, token: r.data.accessToken }),
+    retry: () => call('POST', tbl === 'booking' ? `/api/bookings/${rec.id}/retry` : '/api/research/retry', { id: rec.id, token: r.data.accessToken, email: who }),
   });
   return s;
 }
@@ -148,8 +149,13 @@ test('a paid research session keeps the attached paper', async () => {
   expect((await b.get()).paper.name).toBe('draft.pdf');
 });
 test('one network can start 30 session payments a day', async () => {
-  const s = await site(); for (let i = 0; i < 30; i++) expect((await s.book({ slot: s.slots[i % 20], mentorId: i < 20 ? 'm1' : 'm2' })).status, String(i)).toBe(200);
-  expect((await s.book({ slot: s.slots[25] })).status).toBe(429);
+  const s = await site(); for (let i = 0; i < 30; i++) expect((await s.book({ slot: s.slots[i % 20], mentorId: i < 20 ? 'm1' : 'm2', email: `s${i}@gmail.com` })).status, String(i)).toBe(200);
+  expect((await s.book({ slot: s.slots[25], email: 's99@gmail.com' })).status).toBe(429);
+});
+test('one account can start 10 session payments a day, from any network', async () => {
+  const s = await site(); for (let i = 0; i < 10; i++) expect((await s.call('POST', '/api/bookings', student({ mentorId: 'm1', slot: s.slots[i], phone: '98111' + (20000 + i) }), '', '10.0.0.' + i)).status, String(i)).toBe(200);
+  const r = await s.call('POST', '/api/bookings', student({ mentorId: 'm1', slot: s.slots[11], phone: '9811130000' }), '', '10.9.9.9');
+  expect(r.status).toBe(429); expect(r.data.error).toBe('Too many bookings were started from your account today. Please try again tomorrow.');
 });
 
 // ---- confirming ----
@@ -466,7 +472,7 @@ for (const kind of ['BK', 'RS']) test.describe(`${kind}, the attached file`, () 
 test('the files of all unpaid records together stop at 50 MB; paid records and requests without a file go on', async () => {
   const s = await site(); const big = pdf(4 * MB - 3), full = [];
   const early = await withFile(s, 'RS'); await failed(s, early); await early.confirm(s.rz.pay(early.order.id));   // paid, its file still to come
-  for (let i = 0; i < 12; i++) { full.push(await withFile(s, 'BK', { slot: s.slots[i], paper: big })); expect(full[i].status, String(i)).toBe(200); }
+  for (let i = 0; i < 12; i++) { full.push(await withFile(s, 'BK', { slot: s.slots[i], paper: big, email: `f${i}@gmail.com` })); expect(full[i].status, String(i)).toBe(200); }
   const orders = () => s.rz.calls.filter(c => c[0] === 'order').length, n = orders(), docs = t => s.db.rows(`SELECT id FROM docs WHERE tbl = '${t}'`).length, had = [docs('booking'), docs('research')];
   for (const r of [await withFile(s, 'BK', { slot: s.slots[12], paper: big }), await s.paper({ file: big })]) {
     expect(r.status).toBe(503); expect(r.r.data.error).toMatch(/try again in about 15 minutes/i); expect(r.r.data.error).toMatch(/nothing was charged/i);

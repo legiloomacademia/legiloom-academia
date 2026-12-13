@@ -97,7 +97,7 @@ export function createPayments({ store, now, env, rz, waitUntil, audit, mailAcce
       }
       const next = { ...prev, ...paidFields(tbl, prev, t), pay: 'paid', pid: p.id, createdAt: t };
       if (tbl === 'booking') {
-        const m = await store.get('mentor', prev.mentorId), works = m && m.active !== false; claimed = true;
+        const m = await store.get('mentor', prev.mentorId), works = m && m.active !== false && !m.hidden; claimed = true;
         // the mentor still needs time to answer
         if (works && slotMs(prev.slot) > t + REPLY_HOURS * 3600000 && (await claimSlot(prev.mentorId, prev.slot, id))) next.status = 'await';
         else Object.assign(next, { status: 'repick', payment_status: 'paid_needs_new_time', alts: works ? await offerSlots(prev.mentorId, (await altChoicesFor(prev.mentorId)).map(x => x.key), id, 4) : [] });

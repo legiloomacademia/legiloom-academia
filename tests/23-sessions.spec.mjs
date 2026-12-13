@@ -7,7 +7,7 @@ import { memoryStore } from './memory-store.mjs';
 
 onlyDesktop(test);
 
-// Each account may request 5 codes per 15 minutes, so the tests spread logins over three mentors.
+// Logins are spread over three mentors, as they were when each account had a code limit.
 const MEERA = 'meera.kulkarni@example.com', ROHAN = 'rohan.deshpande@example.com', SANA = 'sana.qureshi@example.com', RAHUL = 'rahul.verma@example.com';
 const attrs = maxAge => ['httponly', 'max-age=' + maxAge, 'path=/', 'samesite=strict', 'secure'];
 
@@ -33,10 +33,8 @@ function cookie(r, name) {
   return r.set['__Host-lg_' + name].value;
 }
 
-async function codeLogin(kind, email) {
-  const o = await api('POST', `/api/${kind}/otp`, { email });
-  return call('POST', `/api/${kind}/login`, { email, code: o.data.demoCode });
-}
+// A mentor or team login through Clerk's demo identity (demo mode only).
+const codeLogin = (kind, email) => call('POST', `/api/${kind}/clerk-login`, null, { bearer: 'demo:' + email });
 
 // The owner may log in 8 times per 15 minutes per IP, so most tests reuse this one owner session (as a token or as a cookie).
 let owner;
@@ -65,8 +63,8 @@ test('the cookie alone opens the console, and /api/session names who is in', asy
   expect((await call('GET', '/api/mentor/me')).status, 'no cookie, no token').toBe(401);
   const s = await call('GET', '/api/session', null, { cookies: { admin: a, mentor: m } });
   expect(s.status).toBe(200);
-  expect(s.data).toEqual({ admin: { name: 'Admin', owner: true }, mentor: { name: 'Adv. Meera Kulkarni' } });
-  expect((await call('GET', '/api/session')).data).toEqual({ admin: null, mentor: null });
+  expect(s.data).toEqual({ admin: { name: 'Admin', owner: true }, mentor: { name: 'Adv. Meera Kulkarni' }, accounts: 'demo', clerkKey: '' });
+  expect((await call('GET', '/api/session')).data).toEqual({ admin: null, mentor: null, accounts: 'demo', clerkKey: '' });
 });
 
 test('a mentor cookie without extra access gets 403 on /api/admin/data', async () => {
@@ -108,12 +106,11 @@ test('a mentor with extra access who logs out of one console keeps the other', a
 
 test('no sess row holds a token: each row is keyed by the SHA-256 of its token', async () => {
   const store = memoryStore(); const core = createCore({ store, env: DEMO_ENV });
-  const go = (m, path, body, cookies) => core.handle(m, path, body || {}, '1.1.1.1', cookies);
+  const go = (m, path, body, cookies, bearer) => core.handle(m, path, body || {}, '1.1.1.1', cookies, undefined, bearer);
   await go('GET', '/api/mentors');
   const toks = [cookieToken(await go('POST', '/api/admin/login', { email: 'admin@demo.in', password: 'Demo@2026' }))];
   for (const [kind, email] of [['mentor', MEERA], ['team', RAHUL]]) {
-    const o = await go('POST', `/api/${kind}/otp`, { email });
-    toks.push(cookieToken(await go('POST', `/api/${kind}/login`, { email, code: o.data.demoCode })));
+    toks.push(cookieToken(await go('POST', `/api/${kind}/clerk-login`, {}, {}, 'Bearer demo:' + email)));
   }
   expect(toks.every(t => typeof t === 'string' && t.length === 32), 'three logins gave tokens').toBe(true);
   const sess = JSON.parse(store.dump()).sess || {};
@@ -139,7 +136,7 @@ const oldKeys = page => page.evaluate(() => ['mb_atoken', 'mb_mtoken'].filter(k 
 test('after a UI login localStorage holds no token, the reply has none, and a reload stays signed in', async ({ page }) => {
   const errs = watchErrors(page);
   // mentor
-  const mReply = page.waitForResponse(r => r.url().endsWith('/api/mentor/login'));
+  const mReply = page.waitForResponse(r => r.url().endsWith('/api/mentor/clerk-login'));
   await mentorLoginUI(page, 'Vikram');
   expect.soft('token' in await (await mReply).json(), 'mentor login JSON carries no token').toBe(false);
   expect.soft(await oldKeys(page), 'mentor: no token in localStorage').toEqual([]);
@@ -208,10 +205,10 @@ test('owner sessions survive a demo reset; mentor sessions do not', async () => 
 /** A core on its own memory store, with owner / team / mentor login helpers. Tokens are returned, never printed. */
 async function freshCore() {
   const store = memoryStore(); const core = createCore({ store, env: DEMO_ENV });
-  const go = (m, path, body, cookies) => core.handle(m, path, body || {}, '1.1.1.1', cookies);
+  const go = (m, path, body, cookies, bearer) => core.handle(m, path, body || {}, '1.1.1.1', cookies, undefined, bearer);
   await go('GET', '/api/mentors');
   const owner = async () => cookieToken(await go('POST', '/api/admin/login', { email: 'admin@demo.in', password: 'Demo@2026' }));
-  const byCode = async (kind, email) => { const o = await go('POST', `/api/${kind}/otp`, { email }); return cookieToken(await go('POST', `/api/${kind}/login`, { email, code: o.data.demoCode })); };
+  const byCode = async (kind, email) => cookieToken(await go('POST', `/api/${kind}/clerk-login`, {}, {}, 'Bearer demo:' + email));
   const dump = () => JSON.parse(store.dump());
   return { go, owner, byCode, dump };
 }

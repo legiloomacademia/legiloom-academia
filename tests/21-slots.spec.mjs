@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { createCore, HOURS } from '../functions/lib/core.mjs';
 import { d1Store } from '../functions/lib/store.mjs';
 import { createSlots } from '../functions/lib/slots.mjs';
-import { onlyDesktop, api, resetData, firstOpenSlot, student, sessKey, DEMO_ENV, SEEDED } from './helpers.mjs';
+import { onlyDesktop, api, resetData, firstOpenSlot, student, sessKey, DEMO_ENV, SEEDED, studentAuth } from './helpers.mjs';
 import { memoryStore } from './memory-store.mjs';
 
 onlyDesktop(test);
@@ -127,7 +127,7 @@ const form = (slot, phone) => ({ name: 'Ananya Verma', phone, email: 'ananya@exa
 test('crash test: a failed save leaves no booking, and the slot frees up after 120 seconds', async () => {
   const store = memoryStore(); await store.put(...SEEDED); await store.put('mentor', 'm7', asha);
   const core = createCore({ store, env: { ...DEMO_ENV, SESSION_PEPPER: 'test-only-pepper' } });
-  const call = body => core.handle('POST', '/api/bookings', body, '1.1.1.1');
+  const call = body => core.handle('POST', '/api/bookings', body, '1.1.1.1', {}, undefined, studentAuth('POST', '/api/bookings'));
   const slot = (await core.handle('GET', '/api/slots', { mentor: 'm7' }, '1.1.1.1')).data.days.flatMap(d => d.slots).find(s => s.state === 'open').key;
   const save = store.saveBooked;
   store.saveBooked = async () => { throw new Error('worker died mid-save'); };
@@ -164,7 +164,7 @@ test('50 students book one slot at once, interleaved like D1 over the network: o
     const store = memoryStore({ lag: true }); await store.put(...SEEDED); await store.put('mentor', 'm7', asha);
     const core = createCore({ store, env: { ...DEMO_ENV, SESSION_PEPPER: 'test-only-pepper' } });
     const slot = (await core.handle('GET', '/api/slots', { mentor: 'm7' }, '1.1.1.1')).data.days.flatMap(d => d.slots).find(s => s.state === 'open').key;
-    oneWinner((await Promise.all(phones.map((p, i) => core.handle('POST', '/api/bookings', form(slot, p), '10.0.0.' + i)))).map(r => r.status));
+    oneWinner((await Promise.all(phones.map((p, i) => core.handle('POST', '/api/bookings', form(slot, p), '10.0.0.' + i, {}, undefined, studentAuth('POST', '/api/bookings'))))).map(r => r.status));
     expect((await real(store)).length, 'round ' + round).toBe(1);
   }
 });
@@ -185,7 +185,7 @@ async function desk() {
   const exp = Date.now() + 400 * 86400000;
   for (const [tok, role, sub] of [['own', 'owner', 'x'], ['tm7', 'mentor', 'm7']]) await store.put('sess', sessKey(tok), { role, sub, exp });
   const core = createCore({ store, env: { ...DEMO_ENV, SESSION_PEPPER: 'test-only-pepper' } });
-  const call = (method, path, body, tok = '') => core.handle(method, path, body, '1.1.1.1', { admin: tok, mentor: tok });
+  const call = (method, path, body, tok = '') => core.handle(method, path, body, '1.1.1.1', { admin: tok, mentor: tok }, undefined, studentAuth(method, path));
   const grid = async mentor => (await call('GET', '/api/slots', { mentor })).data.days.flatMap(d => d.slots);
   let n = 0;
   return {

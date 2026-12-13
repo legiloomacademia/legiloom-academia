@@ -4,9 +4,9 @@
 
 A working demo of the student–mentor booking platform. Everything runs on free plans.
 
-- **Student site**: career paths (Research & Publication first, Judiciary, Litigation, CS, CLAT, Moot Court, ADR, Internships, "Something else"), a detailed AI guide (Gemini), mentor booking with 10-minute and 20-minute sessions priced per mentor (no platform fee) and full form validation, research sessions with paper upload, a **plagiarism & AI-content check** (upload, consent, Razorpay payment, 48-hour result, tracking and report download), private **live chat** (new messages appear within ~3 seconds, phone/email masking) and a **Zoom link** the mentor adds to each booking, so phone numbers are never shared, session feedback, a WhatsApp help group link, an About section, Terms and Privacy pages, and real student reviews.
-- **Mentor portal** (`/#/mentor`): login with a one-time code sent by email, accept or offer other slots, decline warnings (1, 2, final, then auto-pause), live chat with unread badges, a Zoom link box with privacy tips, paper download and review, "mark session held", weekly availability, and a Team console when the admin grants extra access.
-- **Admin console** (`/#/admin`): owner login (email + password, works on several devices at once) and team login (one-time code by email). Role-based tabs: Bookings (with session verification for payouts), Transactions (the owner sees every payment and starts refunds; other staff with access see only the failed payments to call about), Research desk, Feedback, Payouts (weekly, the fees of verified sessions), Requests, Alerts, Emails (every email sent or scheduled), and owner-only Mentors (register, fees, pause, restore, extra access), Team & access (grant/revoke per section) and Settings (fees per mentor, research fees, WhatsApp help group, decline rules).
+- **Student site**: career paths (Research & Publication first, Judiciary, Litigation, CS, CLAT, Moot Court, ADR, Internships, "Something else"), a detailed AI guide (Gemini), mentor booking with 10-minute and 20-minute sessions priced per mentor (no platform fee) and full form validation, research sessions with paper upload, a **plagiarism & AI-content check** (upload, consent, Razorpay payment, 48-hour result, tracking and report download), private **live chat** (new messages appear within ~3 seconds, phone/email masking) and a **Zoom link** the mentor adds to each booking, so phone numbers are never shared, session feedback, a WhatsApp help group link, an About section, Terms and Privacy pages, and real student reviews. Browsing is open to everyone; booking and sending a paper need a student account (Google or email + password, through Clerk). Students see their own bookings and papers under **My bookings** and can delete their account.
+- **Mentor portal** (`/#/mentor`): login through Clerk with the email the owner registered (an unregistered email can ask for access), accept or offer other slots, decline warnings (1, 2, final, then auto-pause), live chat with unread badges, a Zoom link box with privacy tips, paper download and review, "mark session held", weekly availability, and a Team console when the admin grants extra access.
+- **Admin console** (`/#/admin`): owner login (email + password, works on several devices at once) and team login (through Clerk, with the registered email). Role-based tabs: Bookings (with session verification for payouts), Transactions (the owner sees every payment and starts refunds; other staff with access see only the failed payments to call about), Research desk, Feedback, Payouts (weekly, the fees of verified sessions), Requests, Alerts, Emails (every email sent or scheduled), and owner-only Mentors (register, fees, pause, restore, activate, remove, extra access), Team & access (grant/revoke per section), Access requests (approve or reject people who asked to be a mentor or team member), Accounts (find a student by email, block or unblock) and Settings (fees per mentor, research fees, WhatsApp help group, decline rules).
 - **Emails**: students get "payment received" (mentor replies within 12 hours), the meeting link when the mentor adds it, and a reminder 2 hours before. Mentors get "new request", up to 2 reply reminders while a request waits, "booking confirmed" and "session today". Reminders that are no longer needed are cancelled, and reminders stop first when the daily email limit is close (see "Email limits" below).
 
 All data lives in one Cloudflare D1 database, so every phone and laptop sees the same bookings.
@@ -16,15 +16,15 @@ All data lives in one Cloudflare D1 database, so every phone and laptop sees the
 | Feature | In this demo | At launch |
 |---|---|---|
 | Session and paper payment | Pretended while no Razorpay key is set (tick "Fail payment" in the bottom bar to show a failure). With test keys, real Razorpay test mode: see "Payments (Razorpay)" below. The sample research mentors have a fee of 0, so with test keys they cannot be booked until the owner sets a fee | Every session and paper is paid through Razorpay. Without live keys production shows "Opening soon" and takes no bookings or papers |
-| Mentor and team login code | Shown on screen and recorded in the admin's Emails tab | Sent by email only |
+| Student, mentor and team sign-in | Without Clerk keys: "Log in" asks for any email and signs in as it (no password), and the mentor and team logins list the sample accounts. With Clerk **test** keys on staging: real Clerk sign-in | Clerk with **live** keys: Google or email + password. See "Accounts (Clerk)" below |
 | Email notifications | Recorded in the admin's Emails tab, not delivered | Delivered through Brevo (see "Real email" below) |
 | About us team cards | None | Real names, roles, descriptions and photos from the client |
 | Terms and Privacy pages | Placeholder outline | Final text from Legiloom Academia |
-| Admin login | Email + password | Email one-time code (see below) |
+| Owner login | Email + password | The same. It never depends on Clerk, so it works while Clerk is down |
 
 ## Deploy
 
-The Cloudflare Pages projects are not connected to Git. On every push to `main`, GitHub Actions (`.github/workflows/deploy-staging.yml`) runs specs `01`, `02`, `08`, `09`, `14`, `16` and `17` (desktop, on the runner's own local database) and, if they pass, deploys `legiloom-staging`. No workflow deploys `legiloom` (production); production deploys are manual and come later.
+The Cloudflare Pages projects are not connected to Git. On every push to `main`, GitHub Actions (`.github/workflows/deploy-staging.yml`) runs specs `01`, `02`, `08`, `09`, `14`, `16`, `17`, `20`, `22` and `39` to `42` (desktop, on the runner's own local database) and, if they pass, deploys `legiloom-staging`. No workflow deploys `legiloom` (production); production deploys are manual and come later.
 
 The owner sets this up once, before the first staging deploy. Never share or commit these values.
 
@@ -34,7 +34,8 @@ The owner sets this up once, before the first staging deploy. Never share or com
 - `legiloom-staging`, Production environment variables: `ADMIN_EMAIL`, `ADMIN_PASSWORD` (as a secret), `GEMINI_MODEL`, `DEMO_MODE=true`. Never set `DEMO_MODE` or `DEMO_SHOW_OTP` on `legiloom`.
 - Demo settings count only when the host in `SITE_URL` is `localhost`, `127.0.0.1` or contains `staging` (without `SITE_URL`, the host of the request). On any other host, either setting with any value closes the site: every route answers 503, nothing is loaded or erased, and `/api/health` says why.
 - Also there: `SITE_URL` (the staging address). It takes effect for email links; until it is set, links use the address of the request.
-- Optional on `legiloom-staging`: `GEMINI_API_KEY` (a secret; without it the AI guide uses its built-in answers) and `DEMO_SHOW_OTP` (`false` stops showing mentor login codes on screen).
+- Optional on `legiloom-staging`: `GEMINI_API_KEY` (a secret; without it the AI guide uses its built-in answers) and `DEMO_SHOW_OTP` (`false` turns off the demo sign-in, so without Clerk keys nobody can sign in).
+- For real sign-in on staging: `CLERK_PUBLISHABLE_KEY` (text) and `CLERK_SECRET_KEY` (a secret the owner sets). Both must be the **test** keys of the development instance. See "Accounts (Clerk)" below.
 - The production branch of `legiloom-staging` is `main`.
 
 After a deploy, open `/api/health` on the staging address. Expected: `ok`, `db` and `demo` are all `true`. `db: false` means the database did not answer, or the `DB` binding was not used (the production branch is not `main`); the Cloudflare log says which.
@@ -105,7 +106,7 @@ Automated tests never call Razorpay: a stand-in replaces `functions/lib/razorpay
 
 ## Real email (Brevo)
 
-The site sends real email only when `DEMO_MODE` is off and the first, third and fourth variables below are set. In demo mode emails are only recorded in the admin's Emails tab. Outside demo mode without those variables, the tab marks them **Not sent** (they do not go out later), and mentor and team logins answer 503 instead of saying a code was sent. Set them on the Pages project's Production environment, then redeploy.
+The site sends real email only when `DEMO_MODE` is off and the first, third and fourth variables below are set. In demo mode emails are only recorded in the admin's Emails tab. Outside demo mode without those variables, the tab marks them **Not sent** (they do not go out later). Logins do not need email: they go through Clerk. Set them on the Pages project's Production environment, then redeploy.
 
 | Variable | Value |
 |---|---|
@@ -118,11 +119,11 @@ In the Brevo account:
 
 - Authenticate the domain `legiloom.org` (DNS records) and add the sender address. Brevo refuses unverified senders.
 - Settings, Security, Authorized IPs: keep blocking of unknown IP addresses **off** for API keys. Brevo can turn it on by itself after 30 days, and Cloudflare has no fixed address, so sending would then stop.
-- Brevo's own logs can show the text of delivered emails, login codes and student links included. Give few people access to the account.
+- Brevo's own logs can show the text of delivered emails, student links included. Give few people access to the account.
 
 Student links: only the first email (booking or paper received) and the email sent by "Replace student link" contain the link, because the site stores only a hash of it. Other emails point to the first one. The Emails tab shows the link masked.
 
-Check: `/api/health` shows `"mail": "brevo"` when sending is on, `"not configured"` when a variable is missing, and `"outbox"` in demo mode. It checks the settings, not the key, so also request a login code. An email that Brevo did not accept shows as **Failed** in the Emails tab with a short reason (`email provider answered 401` usually means a wrong key or a blocked IP address). Failed emails count toward the daily limit (`MAIL_DAILY_CAP`, default 280) and are not retried.
+Check: `/api/health` shows `"mail": "brevo"` when sending is on, `"not configured"` when a variable is missing, and `"outbox"` in demo mode. It checks the settings, not the key, so also send one access request (it emails the requester and the owner). An email that Brevo did not accept shows as **Failed** in the Emails tab with a short reason (`email provider answered 401` usually means a wrong key or a blocked IP address). Failed emails count toward the daily limit (`MAIL_DAILY_CAP`, default 280) and are not retried.
 
 ### Email limits
 
@@ -131,15 +132,13 @@ These keep anonymous visitors from using up the daily email limit. Days end at m
 | Limit | Number |
 |---|---|
 | All email in a day | 280 (`MAIL_DAILY_CAP`) |
-| Kept for login codes | the last 60 (a quarter when the limit is under 240). Other email stops at 220, reminders at 198 |
-| Login codes for one account | 1 a minute, 20 a day |
-| Login codes for one account from one network | 5 an hour, 8 a day |
-| Login-code requests from one network | 20 in 15 minutes (`OTP_IP_LIMIT`), 30 a day |
+| Kept for access-request emails | the last 60 (a quarter when the limit is under 240). Other email stops at 220, reminders at 198 |
+| Access requests from one network | 5 a day. At most 100 waiting at once; one open request per email; 7 days after a rejection before the same email can ask again |
 | Free bookings from one network (demo mode only) | 10 a day |
 | Research requests from one network | 10 a day |
 | "Replace student link" emails for records nobody has paid for | 20 a day. Staff still see the link and can send it themselves |
 
-Over an account limit no new code is sent, but the reply is the same as always, so it does not show which accounts exist. If a mentor or team member says no code arrives, the Emails tab shows how many were sent to them that day. The login-code limits apply only when real email is on, except the 20 in 15 minutes; demo mode allows 5 codes per account in 15 minutes.
+Sign-in limits (not email): 30 student sign-ins from one network in 15 minutes, 20 mentor or team logins from one network in 15 minutes (`OTP_IP_LIMIT`), and 5 tries a day to delete one account.
 
 A reminder that meets its limit is not dropped. The Emails tab shows it as **On hold** with the reason, and the site tries it again on every run until the session starts or the day ends, then marks it **Skipped**. The day's count only goes up, so a held reminder goes out the same day only if `MAIL_DAILY_CAP` is raised (and the site redeployed).
 
@@ -192,11 +191,24 @@ On the Workers Free plan one run can handle about 6 due emails, because Cloudfla
 
 Delete the Cron Trigger (the Worker's **Settings**, **Triggers**; it can take 15 minutes), or remove `CRON_SECRET` from the Pages project and redeploy, which refuses every call. Reminders then go out only when someone uses the site, as before. To stop all real email, login codes included, remove `BREVO_API_KEY` from the Pages project and redeploy.
 
+## Accounts (Clerk)
+
+Students, mentors and team members sign in through [Clerk](https://clerk.com) (free plan): Google, or email + password with at least 8 characters. The site's own database keeps a copy of each student account (`account` rows), made from the verified session token and Clerk's server API on every sign-in. It never takes an email or a user ID from the browser.
+
+- **Keys.** `CLERK_PUBLISHABLE_KEY` (text) and `CLERK_SECRET_KEY` (secret) on the Pages project. Test keys (`pk_test_`/`sk_test_`) work only on a staging or local address; live keys (`pk_live_`/`sk_live_`) only on production with an `https://` `SITE_URL`. Any other mix, or one key without the other, turns sign-in off: health says `"accounts": "not configured"`, and booking and papers are paused. There is no switch that turns the sign-in requirement off.
+- **Mentors and team.** Access depends only on a Clerk-verified email that equals the email the owner registered. It is checked at every login and again every 5 minutes while a session lasts. Pausing, revoking or removing someone ends their session at once.
+- **Unregistered emails** get a request form (name, mobile, mentor or team; mentors also give area, bio and years). The owner approves or rejects it in **Access requests**. An approved mentor starts hidden from the public site until the owner adds fees and payout details and presses **Activate**.
+- **Email changes.** The site matches people by their Clerk user ID and refreshes the email on each sign-in. A mentor or team member who changes their email in Clerk loses access until the owner updates the registered email to match.
+- **Clerk down.** Browsing keeps working; booking and papers show a message and wait. The owner login does not use Clerk.
+- **Logs** hold Clerk user IDs and masked emails only, never tokens or keys.
+- The page loads Clerk's script (`@clerk/ui@1` and `@clerk/clerk-js@6` from the instance's own host) only when someone signs in or was signed in before, never on a first visit. The site sets no Content-Security-Policy; if one is added, it must allow the Clerk frontend host in `script-src`, `connect-src`, `frame-src` and `img-src`.
+
 ## Logins in the demo
 
 - **Admin:** `/#/admin`, using `ADMIN_EMAIL` and `ADMIN_PASSWORD`. If you set no password, the demo uses `admin@demo.in` / `Demo@2026` and shows that hint on the login page.
-- **Mentor:** `/#/mentor`. Pick a mentor from the list (or type their email), then tap "Email me a code". In the demo the code also appears on screen.
-- **Team member:** `/#/admin`, "Team member" tab. Sample emails: rahul.verma@example.com (bookings/feedback/requests) and sneha.pillai@example.com (research desk/feedback).
+- **Student:** "Log in" in the header. Without Clerk keys it asks for any email and signs in as it.
+- **Mentor:** `/#/mentor`. Pick a mentor from the list to sign in as them, or "Log in with email or Google" for a real Clerk login.
+- **Team member:** `/#/admin`, "Team member" tab, the same way. Sample emails: rahul.verma@example.com (bookings/feedback/requests) and sneha.pillai@example.com (research desk/feedback).
 - Optional `SITE_URL` sets the address used in email links (if unset, links use the address of the request).
 - Sessions run on Zoom: the mentor creates a meeting (ideally from a Legiloom Academia Zoom account) and pastes the link on the confirmed booking. Only `zoom.us` links are accepted. No video API key is needed.
 - Optional `MAX_FILE_MB` sets the upload limit (default 4 MB).
@@ -237,11 +249,17 @@ Playwright starts a local server by itself (`wrangler pages dev` with a local da
 | `10-branding` | Legiloom Academia name, tagline and logo on every screen; the logo files load; the old name never appears |
 | `11-live-check-fixes` | Phone menu, 44px tap targets, demo bar, BNS/BNSS/BSA in the AI guide |
 | `12-showcase` | The demo-guide examples (BK-2001 to BK-2004, RS-2001, RS-2002) show their features, the actions work, and a reset restores them |
-| `13-new-requirements` | Hero layout, per-mentor 10/20-minute fees, validation, email notifications and email login, WhatsApp help group, About, Terms/Privacy, real reviews, two admin devices |
+| `13-new-requirements` | Hero layout, per-mentor 10/20-minute fees, validation, email notifications, WhatsApp help group, About, Terms/Privacy, real reviews, two admin devices |
 | `15-unavailable` | When the server cannot be reached the error screen replaces every screen, nothing is stored or polled, and "Try again" starts the page |
 | `16-workflows` | The only deploy in GitHub Actions goes to staging, from a push to `main`, after the tests; the Cloudflare secrets reach the deploy step only |
 | `17-health` | `/api/health` asks the database and answers before anything else uses it; a failed, slow or missing database gives 503, and the cause goes to the server log only |
 | `18-error-pages` | The not-found, "Something went wrong" and offline pages: which failed requests open one and which stay inline, "Try again" and "Go to the home page", and typed fields surviving, desktop and phone |
+| `22-clerk-login` | Mentor and team login by a Clerk-verified registered email: wrong role, unknown email, paused, rate limit, the 5-minute re-check |
+| `39-accounts` | Signed-in students are copied into the database from the verified token; the same verified email is the same account |
+| `40-clerk` | Session tokens checked with local keys (signature, issuer, expiry, authorized party), the key-mix rules, and no call to Clerk's servers |
+| `41-access-requests` | The request form's server checks, one open request per email, the 7-day cooldown, the cap, the emails, approve and reject by the owner only |
+| `42-account-admin` | Block and unblock a student, revoke and remove mentors and team, students deleting their own account and what is kept |
+| `43-sign-in-ui` | The page: Log in / Sign up, the booking gate keeping the mentor, length and time across sign-in, My bookings, the account menu, the request form and the owner's approval, desktop and phone |
 | `31-cron` | The scheduled reminder run: who may start it, due and not due, the mentor's 8 AM email, no duplicates, the daily limit, and no sending in demo mode; the cron Worker and its settings |
 | `37-payments` | Razorpay on the server, against real SQL: which keys open payments, signatures, amounts, the webhook, expiry, late payments, files of unpaid records and their 50 MB limit, no email before payment, refunds and who may start them, and that no secret or payment reference leaks |
 | `38-checkout` | Razorpay on the page, with a stand-in for Checkout: paying, failed, closed and waiting screens, tracking, Transactions, the refund dialog and the CSV, desktop and phone |
@@ -256,7 +274,8 @@ If your `.dev.vars` sets a different admin login, run with `ADMIN_EMAIL=... ADMI
 - `public/index.html`: the whole app (Vue 3, no build step)
 - `functions/lib/core.mjs`: builds the shared context and hands each request to a route file (the page imports its constants and form checks)
 - `functions/lib/payments.mjs`: payment states, signature checks, the webhook, expiry and refunds. `functions/lib/razorpay.mjs` is the only file that calls Razorpay
-- `functions/lib/routes/`: one file per area: `public`, `student`, `research`, `login`, `mentor`, `admin`. Each exports `handle(ctx, req)` and returns `null` for paths that are not its own
+- `functions/lib/clerk.mjs`: checks Clerk session tokens and is the only file that calls Clerk. `functions/lib/accounts.mjs`: student accounts, access-request checks and deleting an account
+- `functions/lib/routes/`: one file per area: `public`, `student`, `research`, `login`, `accounts`, `mentor`, `admin`. Each exports `handle(ctx, req)` and returns `null` for paths that are not its own
 - `functions/api/[[path]].js`: the Cloudflare Pages Function that serves `/api/*`, backed by D1
 - `workers/cron/`: the scheduled Worker that starts the due reminders, deployed by hand
 
