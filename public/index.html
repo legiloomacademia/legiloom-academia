@@ -722,7 +722,7 @@ body.noscroll{overflow:hidden}
             </div>
             <span style="font-size:13px;color:var(--mut);">Crossed-out slots are taken, outside the mentor's hours, or less than 24 hours away.</span>
           </div>
-          <div style="flex:1 1 420px;min-width:0;display:flex;flex-direction:column;gap:14px;">
+          <div id="book-details" style="flex:1 1 420px;min-width:0;display:flex;flex-direction:column;gap:14px;scroll-margin-top:16px;">
             <h3 class="disp" style="margin:0;font-size:20px;font-weight:800;">3. Tell your mentor about you</h3>
             <div v-if="!auth.on || !auth.me || gateMsg" class="gate" data-t="book-gate">
               <template v-if="gateMsg"><p style="margin:0;font-size:15px;color:var(--ink2);" role="status">{{ gateMsg }}</p><div v-if="auth.down"><button type="button" class="btn-ghost" :disabled="auth.busy" @click="retrySignIn">Try again</button></div></template>
@@ -2161,7 +2161,8 @@ const app = Vue.createApp({
       } catch (e) { this.auth.me = null; if (e.status === 503) this.auth.down = true; else if (e.status !== 401) this.flash(e.message); }
     },
     // Saves what the visitor was doing, so a sign-in that reloads the page (Google, the demo identity) can put it back.
-    savePending(kind, extra) { ss.set('lg_pending', JSON.stringify(Object.assign({ kind, at: Date.now() }, extra || {}))); },
+    // spot: the id of the section to land on afterwards; y: the scroll offset when they left.
+    savePending(kind, extra) { ss.set('lg_pending', JSON.stringify(Object.assign({ kind, at: Date.now(), y: Math.round(scrollY) }, kind === 'book' && { spot: 'book-details' }, extra || {}))); },
     async restorePending() {
       let p; try { p = JSON.parse(ss.get('lg_pending') || 'null'); } catch (e) { p = null; }
       ss.set('lg_pending', '');
@@ -2170,9 +2171,17 @@ const app = Vue.createApp({
         const m = this.mentors.find(x => x.id === p.mentorId); if (!m) return;
         await this.pickMentor(m); this.dur = p.dur || 0;
         if (p.slot) { if (this.days.some(d => d.slots.some(x => x.key === p.slot && x.state === 'open'))) this.slot = p.slot; else this.bookErr = 'That time was taken while you signed in. Please pick another.'; }
-        this.$nextTick(() => this.go('book'));
-      } else if (p.kind === 'paper') this.openPaper();
+        this.$nextTick(() => this.land(this.slot ? p.spot : 'dur-pick'));   // a taken time: back to the length and times
+      } else if (p.kind === 'spot') this.$nextTick(() => this.land(p.spot));
+      else if (p.kind === 'paper') this.openPaper();
       else if (p.kind === 'staff') { location.hash = p.which === 'team' ? '#/admin' : '#/mentor'; if (p.which === 'team') this.aMode = 'team'; this.staffLogin(p.which); }
+    },
+    // After the sign-in reload: jump to where they were (not smoothly, which a page still loading can cut short), then to the first empty field.
+    land(id) {
+      const el = typeof id === 'string' && document.getElementById(id); if (!el) return;
+      el.scrollIntoView({ block: 'start' });
+      const f = [...el.querySelectorAll('input:not([readonly]):not([type=file]),select,textarea')].find(x => !x.value);
+      if (f) f.focus({ preventScroll: true });
     },
     // A sign-in that did not reload the page (password in Clerk's window): the page already shows what they chose.
     afterSignIn() {
@@ -2206,7 +2215,7 @@ const app = Vue.createApp({
       let seen = !!document.querySelector('.cl-modalBackdrop');
       const obs = this._closeObs = new MutationObserver(() => {
         const open = !!document.querySelector('.cl-modalBackdrop'); seen = seen || open;
-        if (c.user) obs.disconnect(); else if (seen && !open) { obs.disconnect(); ls.set('lg_auth', ''); }
+        if (c.user) obs.disconnect(); else if (seen && !open) { obs.disconnect(); ls.set('lg_auth', ''); ss.set('lg_pending', ''); }
       });
       obs.observe(document.body, { childList: true, subtree: true });
     },
@@ -2461,7 +2470,7 @@ const app = Vue.createApp({
       catch (e) { if (!quiet || this.linkGone(e)) { this.rst.err = e.message; this.rst.res = null; } }
     },
     async rsRetry() {
-      if (!this.auth.on) return this.signIn('in');   // paying again needs the student who sent it; the tracking link stays in the address
+      if (!this.auth.on) return this.signIn('in', { kind: 'spot', spot: 'research' });   // paying again needs the student who sent it; the tracking link stays in the address
       if (!this.demoPay) return this.payRetry('research', this.rst.id, this.rst.token);
       try { const r = await api('POST', '/api/research/retry', { id: this.rst.id, token: this.rst.token, simulateFail: this.failPay }); this.rst.res = r.submission; this.rsLast = r.submission; this.rsStep = 'done'; this.flash('Payment received. Your paper is in the review queue.'); this.go('rs-result'); this.sendAgain('research', r.submission, this.rst.token); }
       catch (e) { this.flash(e.message); }
@@ -2559,7 +2568,7 @@ const app = Vue.createApp({
       catch (e) {} finally { this._payPolling = false; }
     },
     async payRetry(kind, id, token) {
-      if (!this.auth.on) return this.signIn('in');   // paying again needs the student who made it
+      if (!this.auth.on) return this.signIn('in', { kind: 'spot', spot: kind !== 'booking' ? 'research' : this.step === 'failed' && this.last && this.last.id === id ? 'book' : 'track' });   // paying again needs the student who made it
       if (this._retrying) return; this._retrying = true;
       const bk = kind === 'booking';
       try {

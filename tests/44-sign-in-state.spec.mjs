@@ -140,3 +140,76 @@ test('Delete account with Clerk signs out, clears the flag and stays signed out 
   await page.reload(); await page.waitForSelector('.mentor-btn');
   await expect(page.locator('[data-t="log-in"]')).toBeVisible();
 });
+
+// Where the page stands after the sign-in reload: the details heading in view, not under anything, and the first empty field focused.
+const landing = page => page.evaluate(() => {
+  const box = document.getElementById('book-details'), h = box && box.querySelector('h3'), r = h && h.getBoundingClientRect();
+  const empty = box && [...box.querySelectorAll('input:not([readonly]):not([type=file]),select,textarea')].find(x => !x.value);
+  return { y: scrollY, top: r ? Math.round(r.top) : null, onTop: !!r && r.top >= 0 && r.bottom <= innerHeight && h.contains(document.elementFromPoint(r.left + 4, r.top + r.height / 2)),
+    focused: document.activeElement && document.activeElement.dataset.t, firstEmpty: empty && empty.dataset.t, pending: sessionStorage.getItem('lg_pending') || '' };
+});
+
+test('after the sign-in reload from the booking gate the page lands on "Tell your mentor about you" with the first empty field focused, once', async ({ page, context }) => {
+  await resetData();
+  await browserClerk(context);
+  await page.goto('/'); await page.waitForSelector('.mentor-btn');
+  await chooseTime(page);
+  await page.click('[data-t="gate-login"]'); await page.waitForSelector('.cl-modalBackdrop');
+  expect(JSON.parse((await fake(page)).opened[0].pending)).toMatchObject({ kind: 'book', spot: 'book-details', y: expect.any(Number) });
+  await page.fill('[data-fake="email"]', 'land.student@gmail.com');
+  await page.evaluate(() => { history.scrollRestoration = 'manual'; });   // Clerk's redirect back is a fresh load at the top, not a reload
+  await Promise.all([page.waitForEvent('load'), page.click('[data-fake="done"]')]);
+  await page.waitForSelector('[data-t="name"]');
+  await expect.poll(async () => (await landing(page)).onTop).toBe(true);
+  const at = await landing(page);
+  expect(at.firstEmpty).toBeTruthy();
+  expect(at.focused).toBe(at.firstEmpty);
+  expect(at.pending).toBe('');
+  await page.reload(); await page.waitForSelector('[data-t="acct-btn"]');   // once: a plain reload afterwards does not jump
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => document.getElementById('book-details'))).toBeNull();
+});
+
+test('cancelling the Clerk window clears the saved position; a later reload does not scroll', async ({ page, context }) => {
+  await resetData();
+  await browserClerk(context);
+  await page.goto('/'); await page.waitForSelector('.mentor-btn');
+  await chooseTime(page);
+  await page.click('[data-t="gate-login"]'); await page.waitForSelector('.cl-modalBackdrop');
+  await page.click('[data-fake="cancel"]');
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('lg_pending') || '')).toBe('');
+  await page.evaluate(() => { history.scrollRestoration = 'manual'; scrollTo(0, 0); });
+  await page.reload(); await page.waitForSelector('.mentor-btn'); await page.waitForTimeout(500);
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+});
+
+test('an expired or broken saved position, or a missing section, leaves the page at the top and does not throw', async ({ page, context }) => {
+  await resetData();
+  await browserClerk(context);
+  const errors = []; page.on('pageerror', e => errors.push(e.message));
+  await page.goto('/'); await page.waitForSelector('.mentor-btn');
+  await page.evaluate(() => { localStorage.setItem('fake_clerk_email', 'old.student@gmail.com'); localStorage.setItem('lg_auth', '1'); history.scrollRestoration = 'manual'; });
+  await context.addCookies([{ name: '__client_uat', value: String(Math.floor(Date.now() / 1000)), url: page.url() }]);
+  for (const p of [{ kind: 'book', mentorId: 'm1', dur: 20, spot: 'book-details', y: 4000, at: Date.now() - 31 * 60000 },
+    { kind: 'spot', spot: 'no-such-section', y: 4000, at: Date.now() }, '{broken']) {
+    await page.evaluate(v => { scrollTo(0, 0); sessionStorage.setItem('lg_pending', typeof v === 'string' ? v : JSON.stringify(v)); }, p);
+    await page.reload(); await page.waitForSelector('[data-t="acct-btn"]'); await page.waitForTimeout(500);
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+    expect(await page.evaluate(() => sessionStorage.getItem('lg_pending') || '')).toBe('');
+  }
+  expect(errors).toEqual([]);
+});
+
+test('a student sent through sign-in from "Pay now" on a tracked booking comes back to the Track section', async ({ page, context }) => {
+  await resetData();
+  await browserClerk(context);
+  await page.goto('/'); await page.waitForSelector('.mentor-btn');
+  await page.evaluate(() => { history.scrollRestoration = 'manual'; document.getElementById('track').scrollIntoView(); });
+  await page.evaluate(() => document.querySelector('#app')._vnode.component.proxy.payRetry('booking', 'BK-X', 't'));
+  await page.waitForSelector('.cl-modalBackdrop');
+  expect(JSON.parse((await fake(page)).opened[0].pending)).toMatchObject({ kind: 'spot', spot: 'track' });
+  await page.evaluate(() => scrollTo(0, 0));
+  await Promise.all([page.waitForEvent('load'), page.click('[data-fake="done"]')]);
+  await page.waitForSelector('[data-t="acct-btn"]');
+  await expect.poll(() => page.evaluate(() => Math.abs(Math.round(document.getElementById('track').getBoundingClientRect().top)) < 40)).toBe(true);
+});
