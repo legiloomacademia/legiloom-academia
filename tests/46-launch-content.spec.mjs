@@ -5,6 +5,11 @@ import { browserClerk } from './fake-clerk.mjs';
 import { HELPLINE } from '../public/config.mjs';
 
 const fits = page => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+// The heading and the intro are separate blocks: the intro starts below the heading, with a gap.
+const apart = async g => {
+  const h = await g.locator('[data-t="g-head"]').boundingBox(), i = await g.locator('[data-t="g-intro"]').boundingBox();
+  expect(i.y).toBeGreaterThanOrEqual(h.y + h.height + 4);
+};
 const GUIDE = ['Prohibited Conduct', "The following activities may constitute a breach of the mentor's professional obligations:",
   'Sharing personal mobile numbers or private email addresses with students to facilitate off-platform mentorship.', 'Accepting direct payments for platform-related mentorship services.',
   'Encouraging students to bypass the official booking system.', 'Soliciting students for independent paid consultations using confidential platform information.',
@@ -39,7 +44,8 @@ test('the mentor portal has a Mentor guidelines area with the Prohibited Conduct
   await expect(page.locator('main')).toContainText('Mentor portal: Adv. Meera Kulkarni');
   await page.click('[data-t="m-guide-tab"]');
   const g = page.locator('[data-t="guidelines"]');
-  await expect(g.locator('b')).toHaveText(GUIDE[0]);
+  await expect(g.locator('[data-t="g-head"]')).toHaveText(GUIDE[0]);
+  await expect(g.locator('[data-t="g-intro"]')).toHaveText(GUIDE[1]); await apart(g);
   await expect(g).toContainText(GUIDE[1]);
   await expect(g.locator('li')).toHaveText(GUIDE.slice(2));
   expect(await fits(page)).toBe(true);
@@ -57,7 +63,8 @@ test('the mentor access request form shows the guidelines before sending, and no
   await expect(page.locator('[data-t="guidelines"]')).toHaveCount(0);   // only mentors are asked to read it
   await form.locator('input[value="mentor"]').check();
   const g = form.locator('[data-t="guidelines"]');
-  await expect(g.locator('b')).toHaveText(GUIDE[0]);
+  await expect(g.locator('[data-t="g-head"]')).toHaveText(GUIDE[0]);
+  await expect(g.locator('[data-t="g-intro"]')).toHaveText(GUIDE[1]); await apart(g);
   await expect(g.locator('li')).toHaveText(GUIDE.slice(2));
   await expect(form.locator('input[type="checkbox"]')).toHaveCount(0);
   expect(await fits(page)).toBe(true);
