@@ -192,7 +192,8 @@ export function createSeed({ store, now, env, fileRows, compose, grantAccess }) 
     const add = (kind, b, toStudent, at, status, cond) => {
       const c = ctx(b); const m = compose(kind, c);
       const to = toStudent ? { email: b.email, name: b.student, role: 'student' } : { email: ms[b.mentorId].email, name: ms[b.mentorId].name, role: 'mentor' };
-      out.push(['mail', 'ML' + at + rnd(4), { kind, to: to.email, toName: to.name, role: to.role, bookingId: b.id, created: Math.min(at, t), at, status, cond: cond || null, subject: m.subject, body: status === 'sent' ? m.body : undefined }]);
+      const id = 'ML' + at + rnd(4);   // the row keeps its id, as sendMail's do: cancelling or sending it later writes it back by id
+      out.push(['mail', id, { id, kind, to: to.email, toName: to.name, role: to.role, bookingId: b.id, created: Math.min(at, t), at, status, cond: cond || null, subject: m.subject, body: status === 'sent' ? m.body : undefined }]);
     };
     const by = id => S.bookings.find(b => b.id === id);
     const b1 = by('BK-2001'), b3 = by('BK-2003'), b4 = by('BK-2004');

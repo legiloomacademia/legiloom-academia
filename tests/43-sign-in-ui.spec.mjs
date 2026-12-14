@@ -97,7 +97,7 @@ test('the account menu logs out and deletes the account; Escape closes the dialo
   await page.keyboard.press('Escape');
   await expect(dlg).toHaveCount(0);
   await page.click('[data-t="acct-btn"]'); await page.click('[data-t="del-open"]');
-  await page.click('[data-t="del-go"]');
+  await Promise.all([page.waitForEvent('load'), page.click('[data-t="del-go"]')]);   // deleting logs out, which loads a fresh page
   await expect(page.locator('.toast')).toHaveText(/Your account is deleted|You are logged out/);
   await expect(page.locator('[data-t="log-in"]')).toBeVisible();
   expect((await api('GET', '/api/admin/data', null, await adminToken())).data.log.join('\n')).toMatch(/deleted by the student/);
@@ -137,6 +137,7 @@ test('an unregistered email asks for mentor access from the mentor login, and th
   const m = own.locator('.m-card', { hasText: 'Kavya Iyer' });
   await expect(m).toContainText('Not public yet');
   await expect(m).toContainText('ADR Guidance · Moot Court');
+  await api('GET', '/api/me', null, '', 'menu.student@gmail.com');   // a student account to list: opening the mentor login no longer makes one
   await own.click('[data-tab="accounts"]');
   await expect(own.locator('[data-acct]').first()).toBeVisible();
   await own.close();

@@ -63,10 +63,10 @@ test('after the sign-in reload the header is signed in with no click; refresh an
   await tab.close();
   await page.click('[data-t="acct-btn"]'); await page.click('text=Manage account');
   expect((await fake(page)).profile).toBe(1);
-  await page.click('[data-t="acct-btn"]'); await page.click('[data-t="log-out"]');
+  await page.click('[data-t="acct-btn"]'); await Promise.all([page.waitForEvent('load'), page.click('[data-t="log-out"]')]);   // Log out ends with a fresh page
   await expect(page.locator('[data-t="log-in"]')).toBeVisible();
   expect(await flag(page)).toBe('');
-  expect((await fake(page)).signOuts[0].redirectUrl).toBe(page.url());
+  expect(await page.evaluate(() => document.cookie)).toMatch(/(^|; )__client_uat=0(;|$)/);   // Clerk's session ended
   await page.reload(); await page.waitForSelector('.mentor-btn');
   await expect(page.locator('[data-t="log-in"]')).toBeVisible();
 });
@@ -133,10 +133,11 @@ test('Delete account with Clerk signs out, clears the flag and stays signed out 
   await browserClerk(context);
   await page.goto('/'); await page.waitForSelector('.mentor-btn');
   await signInThroughClerk(page, 'sign-up', 'delete.student@gmail.com');
-  await page.click('[data-t="acct-btn"]'); await page.click('[data-t="del-open"]'); await page.click('[data-t="del-go"]');
+  await page.click('[data-t="acct-btn"]'); await page.click('[data-t="del-open"]');
+  await Promise.all([page.waitForEvent('load'), page.click('[data-t="del-go"]')]);
   await expect(page.locator('[data-t="log-in"]')).toBeVisible();
   expect(await flag(page)).toBe('');
-  expect((await fake(page)).signOuts).toHaveLength(1);
+  expect(await page.evaluate(() => document.cookie)).toMatch(/(^|; )__client_uat=0(;|$)/);
   await page.reload(); await page.waitForSelector('.mentor-btn');
   await expect(page.locator('[data-t="log-in"]')).toBeVisible();
 });

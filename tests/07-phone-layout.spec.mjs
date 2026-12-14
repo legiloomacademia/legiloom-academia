@@ -43,7 +43,7 @@ for (const size of [{ width: 390, height: 844 }, { width: 360, height: 740 }]) {
       await page.locator('.row').first().click(); await page.waitForTimeout(400); await audit('mentor detail');
       await page.click('button:has-text("Can\'t make it")').catch(() => {}); await page.waitForTimeout(300); await audit('mentor decline');
       await page.click('button[aria-pressed]:has-text("My availability")'); await page.waitForTimeout(300); await audit('mentor availability');
-      await page.click('button:has-text("Log out")');
+      await Promise.all([page.waitForEvent('load'), page.click('button:has-text("Log out")')]);   // Log out ends with a fresh page
 
       await page.goto('/#/admin'); await page.waitForSelector('input[type=email]'); await audit('admin login');
       await page.fill('input[type=email]', ADMIN.email); await page.fill('input[type=password]', ADMIN.password); await page.click('main button:has-text("Log in")'); await page.waitForSelector('[data-tab]');
