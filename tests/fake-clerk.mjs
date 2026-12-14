@@ -45,6 +45,10 @@ export async function fakeClerk() {
 // the local server stays in demo mode: the fake's session token is 'demo:<email>', which the demo server accepts.
 // Its sign-in window has a backdrop (.cl-modalBackdrop, as Clerk's has) and two ways out:
 //   [data-fake="done"] signs in and reloads the page, as Google and the emailed-code step do; [data-fake="cancel"] closes it.
+// live: acts as live clerk-js (Clerk's production keys) does. Done reports "no user", fires clerk:beforeunload and sets location.href
+// to forceRedirectUrl, adding nothing to it: a same-URL hash address loads no page, and the user is then never reported (clerk-js
+// setActive skips that step once it thinks the page is leaving). The window stays up. Next removes the backdrop and adds it back,
+// as a step change could. [data-fake="google"] is a Google return: a full page load of forceRedirectUrl from another address.
 // [data-fake="next"] is Continue after typing an email, as @clerk/ui 1.x does it: an email with a Clerk account (browserClerk's
 // known) goes on to sign in; any other moves to sign-up with the email kept (data-step="sign-up") when the page opened the window
 // withSignUp, and otherwise stops at "Couldn't find your account" (data-step="not-found").
@@ -54,29 +58,48 @@ const FAKE_JS = `(() => {
   const uat = () => (document.cookie.match(/(?:^|; )__client_uat=([^;]*)/) || [])[1] || '';
   const email = () => localStorage.getItem('fake_clerk_email') || '';
   const who = () => uat() && uat() !== '0' && email() ? { id: 'user_fake', firstName: email().split('@')[0], primaryEmailAddress: { emailAddress: email() } } : null;
+  const live = window.__fakeClerkLive, back = props => new URL((props && props.forceRedirectUrl) || location.href, location.href).href;
   const subs = [], log = window.__fakeClerk = { tokens: [], opened: [], signOuts: [], profile: 0 };
   const emit = () => subs.forEach(f => f({ user: C.user }));
   const session = () => C.user ? { getToken: async o => { log.tokens.push(o || null); return 'demo:' + email(); } } : null;
   const C = window.Clerk = {
     user: null, session: null,
+    client: { get signedInSessions() { return who() ? [{ id: 'sess_fake' }] : []; } },
+    async setActive(o) { log.setActive = (log.setActive || 0) + 1; if (o && o.session && who()) { C.user = who(); C.session = session(); emit(); } },
+    // noLoad: a window that will not close, holding the page as Clerk's does (scroll lock, inert marks): the page must clear it.
+    closeSignIn() { log.closed = (log.closed || 0) + 1; if (!window.__fakeClerkNoLoad) document.querySelectorAll('.cl-modalBackdrop').forEach(e => e.remove()); },
+    closeSignUp() { C.closeSignIn(); },
     async load(opts) { log.loadOpts = opts; C.user = who(); C.session = session(); C.loaded = true; },
     addListener(f) { subs.push(f); return () => subs.splice(subs.indexOf(f), 1); },
     open(kind, props) {
       log.opened.push({ kind, props, flag: localStorage.getItem('lg_auth'), pending: sessionStorage.getItem('lg_pending') });
       emit();   // Clerk reports its state while the window works (no user yet)
       const d = document.createElement('div'); d.className = 'cl-modalBackdrop'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Fake Clerk ' + kind);
-      d.innerHTML = '<input data-fake="email"><button data-fake="next">Next</button><button data-fake="done">Continue</button><button data-fake="cancel">Close</button>';
+      d.innerHTML = '<input data-fake="email"><button data-fake="next">Next</button><button data-fake="done">Continue</button><button data-fake="google">Google</button><button data-fake="cancel">Close</button>';
       document.body.appendChild(d);
+      if (window.__fakeClerkNoLoad) { document.body.style.overflow = 'hidden'; const app = document.getElementById('app'); app.setAttribute('inert', ''); app.setAttribute('data-floating-ui-inert', ''); }
       d.querySelector('[data-fake="next"]').onclick = () => {
         const e = d.querySelector('[data-fake="email"]').value.trim().toLowerCase(), known = (window.__fakeClerkKnown || []).includes(e);
         d.dataset.step = kind === 'sign-up' || known ? kind : props && props.withSignUp ? 'sign-up' : 'not-found';
         log.steps = (log.steps || []).concat([{ step: d.dataset.step, email: e }]);
+        if (live) { d.remove(); setTimeout(() => document.body.appendChild(d), 50); }   // the backdrop goes and comes back between steps
       };
-      d.querySelector('[data-fake="cancel"]').onclick = () => d.remove();
-      d.querySelector('[data-fake="done"]').onclick = () => {
+      const signedIn = () => {
         localStorage.setItem('fake_clerk_email', d.querySelector('[data-fake="email"]').value || 'clerk.student@gmail.com');
         document.cookie = '__client_uat=' + Math.floor(Date.now() / 1000) + '; path=/';
+      };
+      d.querySelector('[data-fake="google"]').onclick = () => { signedIn(); location.href = '/__fake_oauth?to=' + encodeURIComponent(back(props)); };
+      d.querySelector('[data-fake="cancel"]').onclick = () => d.remove();
+      d.querySelector('[data-fake="done"]').onclick = () => {
+        signedIn();
         const ms = window.__fakeClerkInPage;
+        if (live) {
+          if (ms != null) { C.user = who(); C.session = session(); emit(); setTimeout(() => { location.href = back(props); }, ms); return; }   // the user shows first, window still up
+          C.user = null; C.session = null; emit();
+          window.dispatchEvent(new CustomEvent('clerk:beforeunload'));
+          if (!window.__fakeClerkNoLoad) location.href = back(props);
+          return;
+        }
         if (ms == null) { location.reload(); return; }   // the redirect back to forceRedirectUrl: a full page load
         // As clerk-js does on a staging instance: the user shows in this page first, then it goes to forceRedirectUrl with __clerk_db_jwt.
         C.user = who(); C.session = session(); d.remove(); emit();
@@ -92,10 +115,13 @@ const FAKE_JS = `(() => {
 /** Serves the fake clerk-js to every page of the context and tells the page it runs with Clerk.
  * broken: Clerk's script fails to load (until you call the returned fix()). known: emails with a Clerk account.
  * inPage: ms. Finishing sign-in shows the user in the page first and goes to forceRedirectUrl that much later, as clerk-js does.
+ * live: as live clerk-js (above). noLoad: with live, the redirect never happens, as if the browser kept the page.
  * Returns { seen, fix }: seen lists Clerk requests. */
-export async function browserClerk(context, { broken = false, known = [], inPage = null } = {}) {
+export async function browserClerk(context, { broken = false, known = [], inPage = null, live = false, noLoad = false } = {}) {
   const seen = []; let down = broken;
-  await context.addInitScript(([k, ms]) => { window.__fakeClerkKnown = k; window.__fakeClerkInPage = ms; }, [known, inPage]);   // emails that already have a Clerk account
+  await context.addInitScript(([k, ms, lv, nl]) => { window.__fakeClerkKnown = k; window.__fakeClerkInPage = ms; window.__fakeClerkLive = lv; window.__fakeClerkNoLoad = nl; }, [known, inPage, live, noLoad]);   // emails that already have a Clerk account
+  // Google's return: Clerk's servers send the browser back to forceRedirectUrl from their own address, so it is always a full load.
+  await context.route('**/__fake_oauth?*', r => r.fulfill({ contentType: 'text/html', body: '<script>location.replace(new URL(location.href).searchParams.get("to"))</script>' }));
   await context.route('**/api/session', async r => { const res = await r.fetch(); r.fulfill({ response: res, json: { ...(await res.json()), accounts: 'clerk', clerkKey: PK_TEST } }); });
   await context.route(u => u.host === CLERK_HOST, r => {
     seen.push(r.request().url());
