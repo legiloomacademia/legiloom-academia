@@ -215,7 +215,7 @@ button:disabled,input:disabled,select:disabled{cursor:not-allowed}a:hover{color:
 @media (max-width:520px){.kv{grid-template-columns:1fr}}
 .row{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;background:#FFFFFF;border:1.5px solid #E6F3FC;border-radius:14px;padding:12px;font:400 14px 'Nunito',sans-serif;color:var(--ink);cursor:pointer;min-height:44px}
 .row:hover{border-color:#8ACDF3}.row.on{border-color:var(--acc);box-shadow:0 0 0 2px #DFF1FC}
-.grid-av{display:grid;grid-template-columns:56px repeat(6,minmax(0,1fr));gap:6px;font-size:13px;align-items:center;min-width:520px}
+.grid-av{display:grid;grid-template-columns:64px repeat(7,minmax(0,1fr));gap:6px;font-size:13px;align-items:center;min-width:520px}
 .cell{border:1.5px solid var(--line2);background:#FFFFFF;border-radius:8px;min-height:36px;cursor:pointer;font:700 12px 'Nunito',sans-serif;color:var(--mut)}
 .cell.on{background:var(--acc);border-color:var(--acc);color:#FFFFFF}
 .kpi{padding:16px;text-align:left;cursor:pointer;font:inherit;color:inherit}
@@ -293,7 +293,7 @@ body.noscroll{overflow:hidden}
   .a-filters{flex-wrap:nowrap;overflow-x:auto;margin:0 -16px;padding:0 16px;scrollbar-width:none}
   .a-filters .pill{flex:0 0 auto;padding:7px 12px;font-size:13px;min-height:38px}
   .cbtn{min-height:34px;padding:6px 12px;font-size:13px}
-  .grid-av{min-width:0;grid-template-columns:40px repeat(6,minmax(0,1fr));gap:5px}
+  .grid-av{min-width:0;grid-template-columns:52px repeat(7,minmax(0,1fr));gap:5px}
   .grid-av .cell{min-height:40px;font-size:15px}
   .alt-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
   .alt-grid .chip{font-size:13px;padding:8px 4px;line-height:1.25}
@@ -669,8 +669,8 @@ body.noscroll{overflow:hidden}
 
     <p v-if="!payOpen" class="note" style="margin:0;" data-t="soon"><b>Booking opens soon.</b> You can already look at the mentors and their fees.</p>
     <div v-if="!sel" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr));gap:18px;">
-      <p v-if="!mentors.filter(x=>x.cat===cat).length" class="m-empty">No mentors in this category yet. Try another path or ask our AI guide.</p>
-      <article v-for="m in mentors.filter(x=>x.cat===cat)" class="card mcard" style="padding:20px;display:flex;flex-direction:column;gap:14px;">
+      <p v-if="!mentors.filter(x=>inPath(x,cat)).length" class="m-empty">No mentors in this category yet. Try another path or ask our AI guide.</p>
+      <article v-for="m in mentors.filter(x=>inPath(x,cat))" class="card mcard" style="padding:20px;display:flex;flex-direction:column;gap:14px;">
         <div style="display:flex;gap:14px;align-items:center;">
           <div aria-hidden="true" class="disp" style="width:64px;height:64px;border-radius:50%;background:#DFF1FC;color:#0B5A91;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800;flex:0 0 auto;border:3px solid #FFFFFF;box-shadow:0 0 0 2px #BFE3F8;">{{ initials(m.name) }}</div>
           <div style="display:flex;flex-direction:column;gap:2px;min-width:0;">
@@ -746,7 +746,7 @@ body.noscroll{overflow:hidden}
             </div>
             <label :class="['fld', fe.doubt?'bad':'']"><span>Your doubt in brief <span class="req">*</span></span><textarea v-model="f.doubt" maxlength="600" placeholder="What do you want to walk away knowing? Write at least one full sentence." data-t="doubt" :aria-invalid="!!fe.doubt"></textarea><small v-if="fe.doubt" class="ferr">{{ fe.doubt }}</small><small v-else>{{ f.doubt.trim().length }}/600 · at least 20 characters</small></label>
             <label :class="['fld', fe.challenge?'bad':'']">Current challenges or a specific topic (optional)<textarea v-model="f.challenge" maxlength="600" placeholder="e.g. can't decide which state judiciary to target"></textarea><small v-if="fe.challenge" class="ferr">{{ fe.challenge }}</small></label>
-            <div v-if="sel.cat==='research'" class="file-drop">
+            <div v-if="inPath(sel,'research')" class="file-drop">
               <div><b id="paper-file-label" style="font-size:14px;">Attach your paper for review (optional)</b><br><span style="font-size:13px;color:var(--mut);">PDF, DOC or DOCX · up to {{ maxMB }} MB · only your mentor sees it</span></div>
               <input type="file" accept=".pdf,.doc,.docx" @change="pickFile($event,'paper')" data-t="paper-file" aria-labelledby="paper-file-label">
               <span v-if="paper" class="tag t-ok">{{ paper.name }} · {{ kb(paper.size) }}</span>
@@ -1066,7 +1066,7 @@ body.noscroll{overflow:hidden}
           <label :class="['fld', reqFe.name?'bad':'']"><span>Full name</span><input type="text" v-model="req.name" maxlength="80" autocomplete="name" data-t="req-name"><small v-if="reqFe.name" class="ferr">{{ reqFe.name }}</small></label>
           <label :class="['fld', reqFe.phone?'bad':'']"><span>Mobile</span><input type="tel" v-model="req.phone" inputmode="numeric" maxlength="14" autocomplete="tel-national" placeholder="98765 43210" data-t="req-phone"><small v-if="reqFe.phone" class="ferr">{{ reqFe.phone }}</small></label>
           <template v-if="req.role === 'mentor'">
-            <label :class="['fld', reqFe.area?'bad':'']"><span>Area of practice</span><select v-model="req.area" data-t="req-area"><option value="" disabled>Choose…</option><option v-for="p in paths.filter(x => !x.other)" :value="p.id">{{ p.name }}</option></select><small v-if="reqFe.area" class="ferr">{{ reqFe.area }}</small></label>
+            <fieldset :class="['fld', reqFe.area?'bad':'']" style="border:0;padding:0;margin:0;" data-t="req-areas"><legend style="padding:0;margin-bottom:4px;">Career paths you would like to be listed under</legend><small style="color:var(--soft);margin-bottom:6px;">Choose one or more. The admin decides which ones you are listed under.</small><div class="perm-list"><label v-for="p in paths.filter(x => !x.other)"><input type="checkbox" :value="p.id" v-model="req.areas" :data-t="'req-area-' + p.id">{{ p.name }}</label></div><small v-if="reqFe.area" class="ferr">{{ reqFe.area }}</small></fieldset>
             <label :class="['fld', reqFe.bio?'bad':'']"><span>Short bio or qualification</span><textarea v-model="req.bio" maxlength="600" placeholder="Where you practise or teach, and what you can help students with" data-t="req-bio"></textarea><small v-if="reqFe.bio" class="ferr">{{ reqFe.bio }}</small></label>
             <label :class="['fld', reqFe.years?'bad':'']"><span>Years of experience</span><input type="number" min="0" max="60" step="1" v-model="req.years" inputmode="numeric" data-t="req-years"><small v-if="reqFe.years" class="ferr">{{ reqFe.years }}</small></label>
           </template>
@@ -1186,12 +1186,12 @@ body.noscroll{overflow:hidden}
           <p style="margin:4px 0 0;font-size:14px;color:var(--soft);">Tap a time to open or close it. Keeping this up to date avoids declines. {{ mAvail.length }} slots open per week.</p>
         </div>
         <div style="overflow-x:auto;">
-          <div class="grid-av">
+          <div class="grid-av" data-t="m-avail">
             <span></span>
-            <span v-for="h in hours" style="text-align:center;font-weight:800;color:var(--ink2);">{{ hShort(h) }}</span>
-            <template v-for="d in [1,2,3,4,5,6,0]">
-              <span style="font-weight:800;color:var(--ink2);">{{ dows[d] }}</span>
-              <button v-for="h in hours" type="button" :class="['cell', mAvail.includes(d+'-'+h)?'on':'']" :aria-pressed="mAvail.includes(d+'-'+h)" :aria-label="dows[d]+' '+hShort(h)" @click="toggleAvail(d+'-'+h)">{{ mAvail.includes(d+'-'+h) ? (isMobile ? '✓' : 'Open') : '' }}</button>
+            <span v-for="d in week" style="text-align:center;font-weight:800;color:var(--ink2);">{{ dows[d] }}</span>
+            <template v-for="h in hours">
+              <span style="font-weight:800;color:var(--ink2);white-space:nowrap;">{{ hShort(h) }}</span>
+              <button v-for="d in week" type="button" :class="['cell', mAvail.includes(d+'-'+h)?'on':'']" :aria-pressed="mAvail.includes(d+'-'+h)" :aria-label="dows[d]+' '+hShort(h)" @click="toggleAvail(d+'-'+h)">{{ mAvail.includes(d+'-'+h) ? (isMobile ? '✓' : 'Open') : '' }}</button>
             </template>
           </div>
         </div>
@@ -1259,7 +1259,7 @@ body.noscroll{overflow:hidden}
           <label :class="['fld', reqFe.name?'bad':'']"><span>Full name</span><input type="text" v-model="req.name" maxlength="80" autocomplete="name" data-t="req-name"><small v-if="reqFe.name" class="ferr">{{ reqFe.name }}</small></label>
           <label :class="['fld', reqFe.phone?'bad':'']"><span>Mobile</span><input type="tel" v-model="req.phone" inputmode="numeric" maxlength="14" autocomplete="tel-national" placeholder="98765 43210" data-t="req-phone"><small v-if="reqFe.phone" class="ferr">{{ reqFe.phone }}</small></label>
           <template v-if="req.role === 'mentor'">
-            <label :class="['fld', reqFe.area?'bad':'']"><span>Area of practice</span><select v-model="req.area" data-t="req-area"><option value="" disabled>Choose…</option><option v-for="p in paths.filter(x => !x.other)" :value="p.id">{{ p.name }}</option></select><small v-if="reqFe.area" class="ferr">{{ reqFe.area }}</small></label>
+            <fieldset :class="['fld', reqFe.area?'bad':'']" style="border:0;padding:0;margin:0;" data-t="req-areas"><legend style="padding:0;margin-bottom:4px;">Career paths you would like to be listed under</legend><small style="color:var(--soft);margin-bottom:6px;">Choose one or more. The admin decides which ones you are listed under.</small><div class="perm-list"><label v-for="p in paths.filter(x => !x.other)"><input type="checkbox" :value="p.id" v-model="req.areas" :data-t="'req-area-' + p.id">{{ p.name }}</label></div><small v-if="reqFe.area" class="ferr">{{ reqFe.area }}</small></fieldset>
             <label :class="['fld', reqFe.bio?'bad':'']"><span>Short bio or qualification</span><textarea v-model="req.bio" maxlength="600" placeholder="Where you practise or teach, and what you can help students with" data-t="req-bio"></textarea><small v-if="reqFe.bio" class="ferr">{{ reqFe.bio }}</small></label>
             <label :class="['fld', reqFe.years?'bad':'']"><span>Years of experience</span><input type="number" min="0" max="60" step="1" v-model="req.years" inputmode="numeric" data-t="req-years"><small v-if="reqFe.years" class="ferr">{{ reqFe.years }}</small></label>
           </template>
@@ -1538,14 +1538,15 @@ body.noscroll{overflow:hidden}
     <!-- MENTORS (owner) -->
     <template v-if="aTab==='mentors' && A.mentorsFull">
       <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;">
-        <span class="note" style="flex:1 1 300px;">Only the owner can register mentors. New mentors appear on the website straight away and log in with their email.</span>
-        <button type="button" class="btn" @click="openMentorForm()" data-t="add-mentor">+ Register a mentor</button>
+        <span class="note" style="flex:1 1 300px;">Only the owner can register mentors. New mentors appear on the website straight away and log in with their email. Every mentor starts with the default slots: 9 and 10 AM, and every half hour from 6:00 to 9:30 PM, every day.</span>
+        <span style="display:flex;flex-wrap:wrap;gap:10px;"><button type="button" class="btn-ghost" @click="applyDefaults" data-t="apply-defaults">{{ armed === 'defaults' ? 'Press again to apply to every mentor' : 'Apply default slots to all mentors' }}</button>
+        <button type="button" class="btn" @click="openMentorForm()" data-t="add-mentor">+ Register a mentor</button></span>
       </div>
       <div class="c-grid">
         <div v-for="m in A.mentorsFull" :class="['m-card', m.active?'':'dim']" :data-mentor="m.id">
           <div class="m-row"><span class="m-name">{{ m.name }}</span><span class="tag" :class="!m.active?'t-fail':m.hidden?'t-wait':'t-ok'">{{ !m.active ? 'Paused' : m.hidden ? 'Not public yet' : 'Active' }}</span></div>
           <div v-if="m.hidden && m.active" style="font-size:13px;color:var(--ink2);">Approved from a request. Add fees and payout details with Edit, then activate to show them on the website.</div>
-          <div class="m-meta">{{ pathName(m.cat) }} · {{ m.role }}<br><span class="mono">{{ m.phoneShown }}</span>{{ m.email ? ' · ' + m.email : '' }}</div>
+          <div class="m-meta">{{ pathNames(m) }} · {{ m.role }}<br><span class="mono">{{ m.phoneShown }}</span>{{ m.email ? ' · ' + m.email : '' }}</div>
           <div class="m-meta" style="font-size:13px;"><b>Fees:</b> {{ m.fees.p10===0 && m.fees.p20===0 ? 'free' : '10 min ₹' + m.fees.p10 + ' · 20 min ₹' + m.fees.p20 }}</div>
           <div class="m-meta" style="font-size:13px;">{{ m.sessions }} completed sessions · payout {{ m.payout.method==='upi' ? 'UPI ' + m.payout.upi : m.payout.method==='bank' ? m.payout.bank + ' ••' + String(m.payout.acc).slice(-4) : 'not added' }}</div>
           <div v-if="m.perms.length" style="display:flex;gap:4px;flex-wrap:wrap;"><span v-for="p in m.perms" class="tag t-purple">{{ permName(p) }}</span></div>
@@ -1592,7 +1593,7 @@ body.noscroll{overflow:hidden}
         <div v-for="r in A.accessRequests" :key="r.email" :class="['m-card', r.status==='pending'?'':'dim']" :data-req="r.email">
           <div class="m-row"><span class="m-name">{{ r.name }}</span><span class="tag" :class="r.status==='pending'?'t-wait':'t-grey'">{{ r.status==='pending' ? (r.role==='mentor' ? 'Mentor request' : 'Team request') : 'Rejected' }}</span></div>
           <div class="m-meta"><span style="overflow-wrap:anywhere;">{{ r.email }}</span> · <span class="mono">{{ r.phoneShown }}</span></div>
-          <template v-if="r.role==='mentor'"><div class="m-meta"><b>{{ r.areaName }}</b> · {{ r.years }} year{{ r.years===1?'':'s' }} of experience</div><div class="m-meta" style="font-size:14px;">"{{ r.bio }}"</div></template>
+          <template v-if="r.role==='mentor'"><div class="m-meta">Asks for: <b>{{ (r.areaNames || [r.areaName]).join(' · ') }}</b> · {{ r.years }} year{{ r.years===1?'':'s' }} of experience</div><div class="m-meta" style="font-size:14px;">"{{ r.bio }}"</div></template>
           <div class="m-meta" style="font-size:13px;color:var(--mut);">Asked {{ r.at }}<span v-if="r.decided"> · decided {{ r.decided }}</span></div>
           <div v-if="r.status==='pending'" class="a-actions">
             <button type="button" class="btn" @click="accessAct(r, 'approve')" :data-t="'approve-' + r.email">Approve</button>
@@ -1632,7 +1633,7 @@ body.noscroll{overflow:hidden}
             <tbody>
               <tr v-for="m in A.mentorsFull" :data-fee="m.id" style="vertical-align:middle;">
                 <td style="vertical-align:middle;"><b>{{ m.name }}</b><span v-if="!m.active" class="tag t-fail" style="margin-left:6px;">Paused</span></td>
-                <td>{{ pathName(m.cat) }}</td>
+                <td>{{ pathNames(m) }}</td>
                 <td><input type="number" :min="demoPay?0:1" step="1" inputmode="numeric" v-model.number="feeEdit[m.id].p10" @input="markFeeDirty" :aria-label="'10-minute fee for ' + m.name" style="width:110px;font:400 15px 'Nunito',sans-serif;border:1.5px solid var(--line2);border-radius:10px;padding:8px 10px;min-height:40px;" :data-t="'fee10-'+m.id"></td>
                 <td><input type="number" :min="demoPay?0:1" step="1" inputmode="numeric" v-model.number="feeEdit[m.id].p20" @input="markFeeDirty" :aria-label="'20-minute fee for ' + m.name" style="width:110px;font:400 15px 'Nunito',sans-serif;border:1.5px solid var(--line2);border-radius:10px;padding:8px 10px;min-height:40px;" :data-t="'fee20-'+m.id"></td>
               </tr>
@@ -1747,7 +1748,6 @@ body.noscroll{overflow:hidden}
         <template v-if="modal.type==='mentor'">
           <div class="grid2">
             <label class="fld">Full name *<input type="text" v-model="mf.name" data-t="mf-name"></label>
-            <label class="fld">Category *<select v-model="mf.cat" data-t="mf-cat"><option value="">Choose…</option><option v-for="p in A.paths" :value="p.id">{{ p.name }}</option></select></label>
             <label class="fld">Title / role<input type="text" v-model="mf.role" placeholder="e.g. Practising advocate, High Court"></label>
             <label class="fld">Experience<input type="text" v-model="mf.exp" placeholder="e.g. 6 yrs experience"></label>
             <label class="fld"><span>Email (used for login and notifications) <span class="req">*</span></span><input type="email" v-model="mf.email" data-t="mf-email"></label>
@@ -1756,7 +1756,22 @@ body.noscroll{overflow:hidden}
             <label class="fld"><span>20-minute session fee (₹) <span class="req">*</span></span><input type="number" :min="demoPay?0:1" step="1" v-model.number="mf.fees.p20" data-t="mf-p20"></label>
             <label class="fld">Languages<input type="text" v-model="mf.langs" placeholder="English · Hindi"></label>
           </div>
+          <fieldset style="border:0;padding:0;margin:0;display:flex;flex-direction:column;gap:6px;"><legend style="padding:0;margin-bottom:6px;font-weight:700;">Career paths * <span style="font-weight:400;font-size:13px;color:var(--soft);">The mentor is listed under each ticked path. Bookings are not affected.</span></legend>
+            <div class="perm-list" data-t="mf-cats"><label v-for="p in A.paths"><input type="checkbox" :value="p.id" v-model="mf.cats" :data-t="'mf-cat-' + p.id">{{ p.name }}</label></div></fieldset>
           <label class="fld">About (shown to students)<textarea v-model="mf.about" placeholder="What they help students with"></textarea></label>
+          <details class="more" data-t="mf-avail-box"><summary>Weekly availability ({{ mf.avail.length }} slots open)</summary>
+            <p style="margin:6px 0;font-size:13px;color:var(--soft);">Tap a time to open or close it. The mentor can also change this in My availability. Booked sessions are not affected.</p>
+            <div style="overflow-x:auto;">
+              <div class="grid-av" data-t="mf-avail">
+              <span></span>
+              <span v-for="d in week" style="text-align:center;font-weight:800;color:var(--ink2);">{{ dows[d] }}</span>
+              <template v-for="h in hours">
+                <span style="font-weight:800;color:var(--ink2);white-space:nowrap;">{{ hShort(h) }}</span>
+                <button v-for="d in week" type="button" :class="['cell', mf.avail.includes(d+'-'+h)?'on':'']" :aria-pressed="mf.avail.includes(d+'-'+h)" :aria-label="dows[d]+' '+hShort(h)" @click="toggleIn(mf.avail, d+'-'+h)">{{ mf.avail.includes(d+'-'+h) ? (isMobile ? '✓' : 'Open') : '' }}</button>
+              </template>
+            </div>
+            </div>
+          </details>
           <div style="border-top:1.5px dashed var(--line2);padding-top:12px;display:flex;flex-direction:column;gap:10px;">
             <b>Payout details (confidential, owner only)</b>
             <div class="seg"><button type="button" :class="mf.payout.method==='upi'?'on':''" @click="mf.payout.method='upi'">UPI</button><button type="button" :class="mf.payout.method==='bank'?'on':''" @click="mf.payout.method='bank'">Bank account</button><button type="button" :class="!mf.payout.method?'on':''" @click="mf.payout.method=''">Add later</button></div>
@@ -1782,6 +1797,13 @@ body.noscroll{overflow:hidden}
           <div class="perm-list"><label v-for="p in A.permList"><input type="checkbox" :value="p[0]" v-model="tf.perms">{{ p[1] }}</label></div>
           <span style="font-size:13px;color:var(--mut);">Mentor registration, team management and settings are owner-only and can't be shared.</span>
           <div class="a-actions"><button type="button" class="btn" @click="saveTeam" data-t="tf-save">{{ tf.id ? 'Save access' : 'Add team member' }}</button></div>
+        </template>
+        <!-- approve a mentor request: the admin picks the allowed paths -->
+        <template v-if="modal.type==='approve'">
+          <p style="margin:0;font-size:14px;color:var(--soft);">{{ modal.name }} asked for {{ (modal.r.areaNames || [modal.r.areaName]).join(', ') }}. Tick the paths they may be listed under. You can change them later with Edit.</p>
+          <fieldset style="border:0;padding:0;margin:0;"><legend class="sr-only">Allowed career paths</legend>
+            <div class="perm-list" data-t="ap-cats"><label v-for="p in A.paths"><input type="checkbox" :value="p.id" v-model="apCats" :data-t="'ap-cat-' + p.id">{{ p.name }}<span v-if="(modal.r.areas || [modal.r.area]).includes(p.id)" style="color:var(--mut);font-size:12px;">(asked)</span></label></div></fieldset>
+          <div class="a-actions"><button type="button" class="btn" :disabled="!apCats.length" @click="accessAct(modal.r, 'approve', { cats: apCats })" data-t="ap-save">Approve with {{ apCats.length }} path{{ apCats.length === 1 ? '' : 's' }}</button></div>
         </template>
         <!-- mentor extra perms -->
         <template v-if="modal.type==='perms'">
@@ -1834,7 +1856,7 @@ body.noscroll{overflow:hidden}
 
 <script src="/vue.global.prod.js"></script>
 <script type="module">
-import { PATHS, HOURS, DEGREES, SEMS, LANGS, PTYPES, REPLY_HOURS, HELPLINE, TERMS_VERSION, PRIVACY_VERSION } from '/config.mjs';
+import { PATHS, HOURS, DEFAULT_TIMES, DEGREES, SEMS, LANGS, PTYPES, REPLY_HOURS, HELPLINE, TERMS_VERSION, PRIVACY_VERSION } from '/config.mjs';
 import { slotLabel } from '/time.mjs';
 import { validateForm, normPhone, validEmail } from '/validate.mjs';
 
@@ -2026,18 +2048,18 @@ const app = Vue.createApp({
       // mentor
       mtoken: false, mName: '', menuOpen: false, mEmail: '', mFees: null, mLinkDraft: {}, mSeen: (() => { try { return JSON.parse(ls.get('mb_seen') || '{}') || {}; } catch (e) { return {}; } })(), _polling: false, mErr: '', mAccounts: [],
       mLoaded: false, mBookings: [], mAvail: [], mAltChoices: [], mSel: null, mDeclining: false, mPicked: [], mTab: 'req', mDeclines: null, mPerms: [], mChat: '', mReview: '',
-      hours: HOURS, dows: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+      hours: HOURS, week: [1, 2, 3, 4, 5, 6, 0], dows: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
       // admin
       atoken: false, aViaMentor: false, aMode: 'owner', aEmail: '', aPass: '', aErr: '', aHint: { show: false },
       tEmail: '', tAccounts: [], feeEdit: {}, mailFilter: 'all', mailQ: '',
       A: {}, aLoaded: false, aTab: 'bookings', aFilter: 'all', aSel: null, reassignTo: 'm2', txQ: '', txFilter: 'all', refundErr: '', refunding: false, proof: '', verified: false, resetArmed: false, vMentor: false, vStudent: false,
       rsFilter: 'open', modal: null, rf: { assign: '', plag: null, ai: null, summary: '', report: null, proof: '' },
-      mf: {}, tf: {}, permEdit: [], payRef: {}, wkIdx: 1, setf: {},
+      mf: {}, tf: {}, permEdit: [], apCats: [], payRef: {}, wkIdx: 1, setf: {},
       // sign-in. mode: what the server offers (clerk, demo or not configured). on: signed in. me: GET /api/me. down: Clerk did not load.
       auth: { mode: '', key: '', on: false, me: null, down: false, busy: false, menu: false },
       dlg: null, demoEmail: '', demoErr: '', delErr: '', deleting: false,
       // mentor and team login through Clerk: the access request form and where a request stands
-      req: { kind: '', status: '', email: '', retryAt: 0, role: 'mentor', name: '', phone: '', area: '', bio: '', years: '' }, reqFe: {}, reqErr: '', reqBusy: false,
+      req: { kind: '', status: '', email: '', retryAt: 0, role: 'mentor', name: '', phone: '', areas: [], bio: '', years: '' }, reqFe: {}, reqErr: '', reqBusy: false,
       acctQ: '', accts: null, acctErr: '', armed: ''
     };
   },
@@ -2108,7 +2130,7 @@ const app = Vue.createApp({
     },
     mailCur() { return this.modal && this.modal.type === 'mail' ? (this.A.mail || []).find(x => x.id === this.modal.id) : null; },
     bkMails() { const c = this.aCur; return c ? (this.A.mail || []).filter(x => x.bookingId === c.id).sort((x, y) => x.ts - y.ts) : []; },
-    modalTitle() { const m = this.modal; if (!m) return ''; return m.type === 'mail' ? 'Email' : m.type === 'refund' ? 'Refund ' + m.id : m.type === 'research' ? 'Research submission' : m.type === 'mentor' ? (this.mf.id ? 'Edit mentor' : 'Register a mentor') : m.type === 'team' ? (this.tf.id ? 'Edit team member' : 'Add team member') : 'Extra access for ' + m.name; },
+    modalTitle() { const m = this.modal; if (!m) return ''; return m.type === 'mail' ? 'Email' : m.type === 'refund' ? 'Refund ' + m.id : m.type === 'research' ? 'Research submission' : m.type === 'mentor' ? (this.mf.id ? 'Edit mentor' : 'Register a mentor') : m.type === 'team' ? (this.tf.id ? 'Edit team member' : 'Add team member') : m.type === 'approve' ? 'Approve ' + m.name : 'Extra access for ' + m.name; },
     sheetOpen() { return !this.problem && ((this.isMobile && this.screen === 'admin' && this.aTab === 'bookings' && !!this.aCur) || !!this.modal); }
   },
   watch: {
@@ -2325,7 +2347,7 @@ const app = Vue.createApp({
     async sendRequest() {
       this.reqErr = ''; this.reqBusy = true; const q = this.req;
       const body = { role: q.role, name: q.name, phone: q.phone };
-      if (q.role === 'mentor') Object.assign(body, { area: q.area, bio: q.bio, years: q.years === '' ? '' : Number(q.years) });
+      if (q.role === 'mentor') Object.assign(body, { areas: q.areas, bio: q.bio, years: q.years === '' ? '' : Number(q.years) });
       try { await api('POST', '/api/access-request', body, PAGE); this.reqFe = {}; q.status = 'pending'; this.dlg = 'reqsent'; }
       catch (e) { this.reqErr = e.message; this.reqFe = e.fields || {}; }
       finally { this.reqBusy = false; }
@@ -2338,7 +2360,7 @@ const app = Vue.createApp({
     async loadReviews() { try { this.rv = await api('GET', '/api/reviews'); } catch (e) {} },
     icon(id) { return ICONS[id] || ICONS.other; },
     initials(n) { const p = n.replace(/^(Adv\.|CS|Dr\.)\s+/, '').split(' '); return (p[0][0] + (p[1] ? p[1][0] : '')).toUpperCase(); },
-    hShort(h) { const hh = h % 12 === 0 ? 12 : h % 12; return hh + (h < 12 ? 'am' : 'pm'); },
+    hShort(h) { const H = Math.floor(h), hh = H % 12 === 0 ? 12 : H % 12; return hh + (h % 1 ? ':30' : '') + (H < 12 ? 'am' : 'pm'); },
     slotText(k) { return slotLabel(k); },
     kb(n) { return n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; },
     slotTitle(s) { return { taken: 'Already booked', closed: "Outside the mentor's hours", soon: 'Less than 24 hours away', open: 'Available' }[s]; },
@@ -2362,6 +2384,10 @@ const app = Vue.createApp({
     isFail(b) { return b.pay === 'failed' || b.pay === 'pending'; },
     hasPerm(p) { return this.me.owner || (this.me.perms || []).includes(p); },
     pathName(id) { return (PATHS.find(p => p.id === id) || {}).name || id; },
+    // A mentor's allowed paths (cats); an older reply has only cat.
+    catsOf(m) { return m && m.cats && m.cats.length ? m.cats : m && m.cat ? [m.cat] : []; },
+    inPath(m, id) { return this.catsOf(m).includes(id); },
+    pathNames(m) { return this.catsOf(m).map(c => this.pathName(c)).join(' · '); },
     permName(p) { return ((this.A.permList || []).find(x => x[0] === p) || [p, p])[1]; },
     waLink(b) {
       const msg = this.isFail(b)
@@ -2729,7 +2755,8 @@ const app = Vue.createApp({
       catch (e) { this.flash(e.message); }
     },
     async saveReview() { try { await api('POST', '/api/mentor/bookings/' + this.mCur.id + '/review', { text: this.mReview }, PAGE); this.flash('Review saved. The student can see it now.'); await this.loadMentor(true); } catch (e) { this.flash(e.message); } },
-    toggleAvail(k) { this._availDirty = true; const i = this.mAvail.indexOf(k); i >= 0 ? this.mAvail.splice(i, 1) : this.mAvail.push(k); },
+    toggleIn(list, k) { const i = list.indexOf(k); i >= 0 ? list.splice(i, 1) : list.push(k); },
+    toggleAvail(k) { this._availDirty = true; this.toggleIn(this.mAvail, k); },
     async saveAvail() { try { await api('PUT', '/api/mentor/availability', { avail: this.mAvail }, PAGE); this._availDirty = false; this.flash('Availability saved. Students see the new slots now.'); } catch (e) { this.flash(e.message); } },
     openTeamConsole() { this.atoken = true; this.aViaMentor = true; ls.set('mb_team', '1'); this.A = {}; this.aLoaded = false; location.hash = '#/admin'; },
     // ----- admin -----
@@ -2825,19 +2852,23 @@ const app = Vue.createApp({
     markSetDirty() { this._setDirty = true; },
     async saveFees() { try { const r = await api('PUT', '/api/admin/fees', { fees: this.feeEdit }, PAGE); this._feeDirty = false; this.flash(r.msg); await this.loadAdmin(); this.refreshMentors(); } catch (e) { this.flash(e.message); } },
     openMentorForm(m) {
-      this.mf = m ? { id: m.id, name: m.name, cat: m.cat, role: m.role, exp: m.exp, phone: m.phone, email: m.email, langs: m.langs, about: m.about, fees: { p10: m.fees.p10, p20: m.fees.p20 }, payout: Object.assign({ method: '', upi: '', holder: '', bank: '', acc: '', ifsc: '' }, m.payout || {}) }
-        : { id: '', name: '', cat: '', role: '', exp: '', phone: '', email: '', langs: 'English · Hindi', about: '', fees: { p10: 199, p20: 349 }, payout: { method: 'upi', upi: '', holder: '', bank: '', acc: '', ifsc: '' } };
+      this.mf = m ? { id: m.id, name: m.name, cats: this.catsOf(m).slice(), avail: (m.avail || []).slice(), role: m.role, exp: m.exp, phone: m.phone, email: m.email, langs: m.langs, about: m.about, fees: { p10: m.fees.p10, p20: m.fees.p20 }, payout: Object.assign({ method: '', upi: '', holder: '', bank: '', acc: '', ifsc: '' }, m.payout || {}) }
+        : { id: '', name: '', cats: [], avail: this.week.flatMap(d => DEFAULT_TIMES.map(h => d + '-' + h)), role: '', exp: '', phone: '', email: '', langs: 'English · Hindi', about: '', fees: { p10: 199, p20: 349 }, payout: { method: 'upi', upi: '', holder: '', bank: '', acc: '', ifsc: '' } };
       this.modal = { type: 'mentor' };
     },
     async saveMentor() { try { const r = await api('POST', '/api/admin/mentors', this.mf, PAGE); this.flash(r.msg); this.modal = null; await this.loadAdmin(); this.refreshMentors(); } catch (e) { this.flash(e.message); } },
+    // Sets every mentor's weekly times to the defaults; bookings stay. A second press within 4 seconds confirms.
+    async applyDefaults() { if (!this.arm('defaults')) return; try { const r = await api('POST', '/api/admin/mentors/default-slots', {}, PAGE); this.flash(r.msg); await this.loadAdmin(); this.refreshMentors(); } catch (e) { this.flash(e.message); } },
     async mentorAct(id, action) { try { const r = await api('POST', '/api/admin/mentors/' + id + '/action', { action }, PAGE); this.flash(r.msg); await this.loadAdmin(); this.refreshMentors(); } catch (e) { this.flash(e.message); } },
     openPerms(kind, m) { this.permEdit = (m.perms || []).slice(); this.modal = { type: 'perms', kind, id: m.id, name: m.name }; },
     async savePerms() { try { const r = await api('POST', '/api/admin/mentors/' + this.modal.id + '/action', { action: 'perms', perms: this.permEdit }, PAGE); this.flash(r.msg); this.modal = null; await this.loadAdmin(); } catch (e) { this.flash(e.message); } },
     openTeamForm(s) { this.tf = s ? { id: s.id, name: s.name, title: s.title, phone: s.phone, email: s.email, perms: (s.perms || []).slice() } : { id: '', name: '', title: '', phone: '', email: '', perms: [] }; this.modal = { type: 'team' }; },
     async saveTeam() { try { const r = await api('POST', '/api/admin/team', this.tf, PAGE); this.flash(r.msg); this.modal = null; await this.loadAdmin(); } catch (e) { this.flash(e.message); } },
-    async accessAct(r, action) {
+    async accessAct(r, action, extra) {
       if (action === 'reject' && !this.arm('reject' + r.email)) return;
-      try { const x = await api('POST', '/api/admin/access-requests/' + encodeURIComponent(r.email) + '/action', { action }, PAGE); this.flash(x.msg); await this.loadAdmin(); this.refreshMentors(); } catch (e) { this.flash(e.message); }
+      // a mentor's approval first opens the tick-list of allowed paths, with the requested ones ticked
+      if (action === 'approve' && r.role === 'mentor' && !extra) { this.apCats = (r.areas || [r.area]).slice(); this.modal = { type: 'approve', r, name: r.name }; return; }
+      try { const x = await api('POST', '/api/admin/access-requests/' + encodeURIComponent(r.email) + '/action', { action, ...extra }, PAGE); if (extra) this.modal = null; this.flash(x.msg); await this.loadAdmin(); this.refreshMentors(); } catch (e) { this.flash(e.message); }
     },
     async loadAccts() { this.acctErr = ''; try { this.accts = (await api('GET', '/api/admin/accounts', { q: this.acctQ.trim() }, PAGE)).accounts; } catch (e) { this.acctErr = e.message; } },
     async acctAct(x, action) { try { const r = await api('POST', '/api/admin/accounts/' + x.id + '/action', { action }, PAGE); this.flash(r.msg); await this.loadAccts(); } catch (e) { this.flash(e.message); } },

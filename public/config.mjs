@@ -36,7 +36,10 @@ export const DEGREES = ['BA LLB', 'BBA LLB', 'B.Com LLB', 'LLB (3-year)', 'LLM',
 export const SEMS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'Graduated', 'Not applicable'];
 export const LANGS = ['English', 'Hindi', 'Marathi', 'Other'];
 export const PTYPES = ['Journal article', 'Seminar paper', 'Dissertation / thesis chapter', 'Conference paper', 'Other'];
-export const HOURS = [10, 12, 15, 17, 19, 21];
+// The times a mentor can open, IST; 18.5 = 6:30 PM. 12, 3 and 5 PM stay so no time a mentor opened before disappears.
+export const HOURS = [9, 10, 12, 15, 17, 18, 18.5, 19, 19.5, 20, 20.5, 21, 21.5];
+// Every mentor's starting week: 9 and 10 AM, then every half hour from 6:00 to 9:30 PM, every day.
+export const DEFAULT_TIMES = [9, 10, 18, 18.5, 19, 19.5, 20, 20.5, 21, 21.5];
 export const BLOCKING = ['await', 'confirmed', 'done'];
 // Demo settings count only when the host in SITE_URL is local or staging. Anywhere else demo mode stays off, and while
 // either setting is present (whatever its value) core.mjs refuses every request, so real data is never replaced.

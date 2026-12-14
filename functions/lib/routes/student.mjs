@@ -2,7 +2,7 @@
 import { DAY, slotMs } from '../../../public/time.mjs';
 import { consentOf } from '../consent.mjs';
 import { rnd, digits, clean, oneLine, num, maskContact, network } from '../util.mjs';
-import { mentorFees } from '../bookings.mjs';
+import { mentorFees, catsOf } from '../bookings.mjs';
 import { FULL, PAY_HOLD_MS, paidFields, paymentStatus } from '../payments.mjs';
 import { owns } from '../accounts.mjs';
 import { validateForm, normPhone, txt } from '../../../public/validate.mjs';
@@ -29,7 +29,7 @@ export async function handle(ctx, req) {
       if (free && payments.real) return err(400, 'This mentor cannot be booked yet. Please pick another.');   // every session is paid; the owner has not set this fee
       if (!PEPPER) return err(503, 'Booking is not set up yet.');   // the access token is hashed with SESSION_PEPPER
       let paper = null;
-      if ((free || m.cat === 'research') && body.paper && body.paper.data) { const c = checkFile(body.paper, 'paper'); if (c.error) return err(400, c.error); paper = c.file; }
+      if ((free || catsOf(m).includes('research')) && body.paper && body.paper.data) { const c = checkFile(body.paper, 'paper'); if (c.error) return err(400, c.error); paper = c.file; }
       if (!(await isOpen(m.id, body.slot))) return err(409, TAKEN);
       if (free && !(await take('book-net:' + network(ip), 10, DAY))) return err(429, 'Too many free bookings from your network today. Please try again tomorrow.');
       // an unpaid request holds a time for 10 minutes, so one network cannot fill a mentor's week

@@ -243,7 +243,7 @@ If an email does not arrive, open Admin, Emails. **Failed** with `email provider
 
 For a deploy without the Razorpay variables. With them, use section 4.2 instead.
 
-- [ ] Admin, Mentors, **+ Register a mentor**: name "Test Mentor", your second email and mobile, any category, both fees `0`. It is refused: every fee must be ₹1 or more. Enter `1` and `1`. The mentor is public at once.
+- [ ] Admin, Mentors, **+ Register a mentor**: name "Test Mentor", your second email and mobile, one or more career paths, both fees `0`. It is refused: every fee must be ₹1 or more. Enter `1` and `1`. The mentor is public at once.
 - [ ] On the site, Test Mentor shows both fees and the button says **Opening soon** and cannot be pressed. A line above says "Booking opens soon."
 - [ ] Under Research & Publication, the paper button also says **Opening soon**.
 - [ ] Log in at `/#/mentor` through Clerk with the second email. The portal opens with no bookings.
@@ -252,7 +252,15 @@ For a deploy without the Razorpay variables. With them, use section 4.2 instead.
 
 A full booking, with its emails and meeting link, cannot be tested on production until payments are open (section 4.2). Until then, test it on staging.
 
-Real mentors are added the same way, or by approving their request in **Access requests**. An approved mentor stays off the public site until you add fees and payout details and press **Activate**. They log in at `/#/mentor` through Clerk with the exact email you registered; another address, even their own, gets the request form instead. Team members see only the sections you tick.
+Real mentors are added the same way, or by approving their request in **Access requests**, where you tick the career paths they may be listed under (the ones they asked for come ticked). An approved mentor stays off the public site until you add fees and payout details and press **Activate**. They log in at `/#/mentor` through Clerk with the exact email you registered; another address, even their own, gets the request form instead. Team members see only the sections you tick.
+
+### 3.5a Default slots for mentors added before Task 32b
+
+Mentors added before Task 32b keep their old weekly times until you apply the defaults once. Nobody types SQL.
+
+- [ ] Admin, Mentors, **Apply default slots to all mentors**, then press it again within 4 seconds to confirm. The message says how many mentors changed.
+- [ ] What it changes: each mentor's weekly times only (the `avail` field), to 9:00 and 10:00 AM and every half hour from 6:00 to 9:30 PM, every day. Times a mentor opened or closed themselves are replaced. Bookings, booked times, fees, paths and access are not touched. A session already booked at another time stays booked.
+- [ ] Running it again is safe: mentors that already have the defaults are left as they are, and the message says nothing changed.
 
 ### 3.6 Public text
 

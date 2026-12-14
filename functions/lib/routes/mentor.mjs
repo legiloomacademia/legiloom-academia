@@ -1,7 +1,8 @@
 // Mentor portal routes.
 import { DAY, slotMs, stamp } from '../../../public/time.mjs';
 import { rnd, clean, maskContact } from '../util.mjs';
-import { CHANGED, mentorFees } from '../bookings.mjs';
+import { CHANGED, mentorFees, catsOf } from '../bookings.mjs';
+import { cleanAvail } from '../slots.mjs';
 
 export async function handle(ctx, req) {
   const { store, now, MAIL_OFF, ok, err, audit, bookingMails, actor, settings, bookings, declinesThisMonth, msgsFor, mentorView, altChoicesFor, takenSet, offerSlots, cleanLink, loadFile } = ctx;
@@ -16,9 +17,9 @@ export async function handle(ctx, req) {
         const mine = (await bookings()).filter(b => b.mentorId === m.id && (b.pay === 'paid' || b.pay === 'manual' || b.pay === 'free') && b.status !== 'cancelled' && b.payment_status !== 'paid_needs_new_time');   // that one reaches the mentor once the student picks a time
         const ids = new Set(mine.map(b => b.id)); const mm = {};
         (await store.all('msg')).filter(x => ids.has(x.b)).sort((x, y) => x.at - y.at).forEach(x => { (mm[x.b] = mm[x.b] || []).push({ from: x.from, text: x.text, at: stamp(x.at), ts: x.at }); });
-        return ok({ name: m.name, cat: m.cat, fees: mentorFees(m), avail: m.avail || [], perms: a.perms, bookings: mine.map(b => mentorView(b, fb, mm, sets)), altChoices: await altChoicesFor(m.id), declines: await declines() });
+        return ok({ name: m.name, cat: m.cat, cats: catsOf(m), fees: mentorFees(m), avail: m.avail || [], perms: a.perms, bookings: mine.map(b => mentorView(b, fb, mm, sets)), altChoices: await altChoicesFor(m.id), declines: await declines() });
       }
-      if (p1 === 'availability' && method === 'PUT') { m.avail = (body.avail || []).filter(k => /^[0-6]-\d{1,2}$/.test(k)).slice(0, 60); await store.put('mentor', m.id, m); return ok({ saved: true }); }
+      if (p1 === 'availability' && method === 'PUT') { m.avail = cleanAvail(body.avail); await store.put('mentor', m.id, m); return ok({ saved: true }); }
       if (p1 === 'files' && p2 && method === 'GET') {
         const f = await loadFile(p2); if (!f || !f.owner || f.owner.type !== 'booking') return err(404, 'File not found');
         const b = await store.get('booking', f.owner.id); if (!b || b.mentorId !== m.id) return err(404, 'File not found');
@@ -56,7 +57,7 @@ export async function handle(ctx, req) {
           const act = body.action; let warn = null;
           if (act === 'accept' && b.status === 'await') b.status = 'confirmed';
           else if (act === 'decline' && b.status === 'await') {
-            const taken = await takenSet(m.id, b.id); const asked = [...new Set((body.alts || []).filter(k => /^\d{4}-\d\d-\d\d@\d\d$/.test(k) && slotMs(k) >= now() + DAY - 3600000 && k !== b.slot && !taken.has(k)))];
+            const taken = await takenSet(m.id, b.id); const asked = [...new Set((body.alts || []).filter(k => /^\d{4}-\d\d-\d\d@\d\d(:30)?$/.test(k) && slotMs(k) >= now() + DAY - 3600000 && k !== b.slot && !taken.has(k)))];
             const few = () => err(400, 'Pick at least 2 free slots that are at least 24 hours away.');
             if (asked.length < 2) return few();
             // Claim each time before the booking offers it, so no other student can book it; a time lost meanwhile is dropped.

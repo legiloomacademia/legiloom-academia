@@ -3,6 +3,9 @@ import { HOURS, BLOCKING } from '../../public/config.mjs';
 import { DAY, nextDays, slotKey, slotMs, hourLabel, slotLabel } from '../../public/time.mjs';
 
 export const HOLD_MS = 120000;   // a new booking holds its time this long while it is being written
+// A weekly pattern as sent by a mentor or the admin: only real day-time keys ('1-18.5' = Monday 6:30 PM), each once.
+const AVAIL_KEYS = new Set([0, 1, 2, 3, 4, 5, 6].flatMap(d => HOURS.map(h => d + '-' + h)));
+export const cleanAvail = list => [...new Set(Array.isArray(list) ? list : [])].filter(k => AVAIL_KEYS.has(k));
 
 export function createSlots({ store, now, bookings }) {
   async function slotsFor(mentorId) {
