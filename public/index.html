@@ -1047,6 +1047,7 @@ body.noscroll{overflow:hidden}
       <label v-if="mAccounts.length" class="fld">Demo: log in as
         <select v-model="mEmail" data-t="m-demo" @change="mEmail && staffLogin('mentor', mEmail)"><option value="">Choose a mentor…</option><option v-for="a in mAccounts" :value="a.email">{{ a.name }} ({{ a.email }})</option></select>
       </label>
+      <p style="margin:0;font-size:14px;color:var(--soft);" data-t="m-first">First time logging in? You will be asked for a code sent to your registered email.</p>
       <button v-if="req.kind !== 'mentor'" type="button" class="btn" :disabled="auth.busy" @click="staffLogin('mentor')" data-t="m-login">Log in with email or Google</button>
       <!-- Not registered yet: the access request form, or where an earlier request stands. -->
       <template v-if="req.kind === 'mentor'">
@@ -1235,6 +1236,7 @@ body.noscroll{overflow:hidden}
       <template v-else>
         <p style="margin:0;font-size:14px;color:var(--soft);">Log in with the email the owner registered for you, using Google or an email and password. You'll only see the sections the admin has given you access to.</p>
         <label v-if="tAccounts.length" class="fld">Demo: log in as<select v-model="tEmail" data-t="t-demo" @change="tEmail && staffLogin('team', tEmail)"><option value="">Choose a team member…</option><option v-for="a in tAccounts" :value="a.email">{{ a.name }} ({{ a.email }})</option></select></label>
+        <p style="margin:0;font-size:14px;color:var(--soft);" data-t="t-first">First time logging in? You will be asked for a code sent to your registered email.</p>
         <button v-if="req.kind !== 'team'" type="button" class="btn" :disabled="auth.busy" @click="staffLogin('team')" data-t="t-login">Log in with email or Google</button>
         <!-- Not registered yet: the access request form, or where an earlier request stands. -->
       <template v-if="req.kind === 'team'">
@@ -2204,7 +2206,8 @@ const app = Vue.createApp({
         // Set before the window opens: Google and the emailed-code step end with a full page load, which must load Clerk again.
         ls.set('lg_auth', '1');
         const back = { forceRedirectUrl: location.href, signUpForceRedirectUrl: location.href, signInForceRedirectUrl: location.href };
-        how === 'up' ? c.openSignUp(back) : c.openSignIn(back);
+        // withSignUp: an email with no Clerk account moves on to sign-up with the email kept (@clerk/ui 1.x), not "Couldn't find your account".
+        how === 'up' ? c.openSignUp(back) : c.openSignIn(Object.assign({ withSignUp: true }, back));
         this.watchClose(c);
       } catch (e) { this.auth.down = true; }
       finally { this.auth.busy = false; }
