@@ -22,10 +22,12 @@ export function checkRequest(f) {
   const out = { role, name, phone };
   if (role === 'mentor') {
     const bio = txt(f.bio).replace(/\s+/g, ' '), years = Number(f.years), words = new Set(bio.toLowerCase().split(/\W+/).filter(Boolean));
-    if (!PATHS.some(p => p.id === f.area && !p.other)) e.area = 'Choose your area of practice.';
+    // areas: the paths the mentor asks to be listed under, only a request; an older page sends one area
+    const asked = Array.isArray(f.areas) ? f.areas : [f.area], areas = [...new Set(asked)].filter(id => PATHS.some(p => p.id === id && !p.other));
+    if (!areas.length || areas.length !== new Set(asked).size) e.area = 'Choose at least one career path.';
     if (!sensible(bio, 20, 4) || words.size < 4 || bio.length > 600) e.bio = 'Describe your work or qualification in a few real sentences (20 to 600 characters).';
     if (f.years === '' || f.years === null || !Number.isInteger(years) || years < 0 || years > 60) e.years = 'Enter your years of experience as a whole number from 0 to 60.';
-    Object.assign(out, { area: f.area, bio, years });
+    Object.assign(out, { area: areas[0], areas, bio, years });
   }
   return Object.keys(e).length ? { fields: e } : out;
 }

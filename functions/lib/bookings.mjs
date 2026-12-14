@@ -13,6 +13,11 @@ export function mentorFees(m) {
   return { p10: Number.isFinite(f.p10) ? f.p10 : d[0], p20: Number.isFinite(f.p20) ? f.p20 : d[1] };
 }
 
+// A mentor's allowed career paths: cats, set only by the admin. A mentor saved before Task 32b has only cat.
+export const catsOf = m => (m && Array.isArray(m.cats) && m.cats.length ? m.cats : m && m.cat ? [m.cat] : []);
+// Paths sent by a form: real ones (not "Something else"), each once, in the order given.
+export const cleanCats = list => [...new Set(Array.isArray(list) ? list : [])].filter(id => PATHS.some(p => p.id === id && !p.other));
+
 export function createBookings({ store, now, can }) {
   // Sessions run on Zoom: the mentor pastes a Zoom meeting link on the confirmed booking; only the booked student sees it.
   const LINK_HOSTS = /^([a-z0-9-]+\.)?zoom\.us$/i;
@@ -37,7 +42,7 @@ export function createBookings({ store, now, can }) {
   async function bookings() { return (await store.all('booking')).filter(b => !b.reserved).sort((a, b) => b.createdAt - a.createdAt); }
   async function pathsLive(ms) {
     ms = ms || await mentors(); const live = (await store.get('meta', 'live')) || {};
-    return PATHS.map(p => Object.assign({}, p, { avail: !p.other && (p.avail || !!live[p.id] || ms.some(m => m.cat === p.id && m.active !== false && !m.hidden)) }));
+    return PATHS.map(p => Object.assign({}, p, { avail: !p.other && (p.avail || !!live[p.id] || ms.some(m => catsOf(m).includes(p.id) && m.active !== false && !m.hidden)) }));
   }
 
   async function newId(tbl, metaKey, prefix, start) {

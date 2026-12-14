@@ -66,6 +66,6 @@ test('the mentor access request form shows the guidelines before sending, and no
   await expect(g.locator('[data-t="g-head"]')).toHaveText(GUIDE[0]);
   await expect(g.locator('[data-t="g-intro"]')).toHaveText(GUIDE[1]); await apart(g);
   await expect(g.locator('li')).toHaveText(GUIDE.slice(2));
-  await expect(form.locator('input[type="checkbox"]')).toHaveCount(0);
+  await expect(form.locator('input[type="checkbox"]:not([data-t^="req-area-"])')).toHaveCount(0);   // only the career-path choices (Task 32b)
   expect(await fits(page)).toBe(true);
 });

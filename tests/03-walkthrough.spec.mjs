@@ -172,11 +172,12 @@ test('full walkthrough: research desk, free booking, chat, Zoom link, feedback, 
     await p.click('[data-tab="requests"]'); await sleep(300);
     T('"something else" request listed with its price', /₹750/.test(await p.textContent('.a-main')));
     await p.click('[data-tab="mentors"]'); await p.click('[data-t="add-mentor"]'); await p.waitForSelector('.modal');
-    await p.fill('[data-t="mf-name"]', 'Adv. Sameer Khan'); await p.selectOption('[data-t="mf-cat"]', 'adr'); await p.fill('[data-t="mf-phone"]', '9811199999');
+    await p.fill('[data-t="mf-name"]', 'Adv. Sameer Khan'); await p.check('[data-t="mf-cat-adr"]'); await p.check('[data-t="mf-cat-moot"]'); await p.fill('[data-t="mf-phone"]', '9811199999');
     await p.fill('[data-t="mf-email"]', 'sameer.khan@example.com'); await p.fill('[data-t="mf-p10"]', '249'); await p.fill('[data-t="mf-p20"]', '449');
     await p.fill('.modal input[placeholder="name@okaxis"]', 'sameer@okaxis');
     await p.click('[data-t="mf-save"]'); await sleep(900);
     T('mentor registered with fees', /Sameer Khan/.test(await p.textContent('.a-main')) && /₹249 · 20 min ₹449/.test(await p.textContent('[data-mentor="m13"]')) && !(await p.$('.modal')), await toast());
+    T('mentor registered under both paths', /ADR Guidance · Moot Court/.test(await p.textContent('[data-mentor="m13"]')));
     await p.click('[data-tab="team"]'); await p.click('[data-t="add-team"]'); await p.waitForSelector('.modal');
     await p.fill('[data-t="tf-name"]', 'Priya Publications'); await p.fill('[data-t="tf-phone"]', '9000000199'); await p.fill('[data-t="tf-email"]', 'priya.pub@example.com');
     await p.locator('.modal .perm-list label', { hasText: /research/i }).locator('input').check();
