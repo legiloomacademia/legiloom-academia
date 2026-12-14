@@ -45,6 +45,9 @@ export async function fakeClerk() {
 // the local server stays in demo mode: the fake's session token is 'demo:<email>', which the demo server accepts.
 // Its sign-in window has a backdrop (.cl-modalBackdrop, as Clerk's has) and two ways out:
 //   [data-fake="done"] signs in and reloads the page, as Google and the emailed-code step do; [data-fake="cancel"] closes it.
+// [data-fake="next"] is Continue after typing an email, as @clerk/ui 1.x does it: an email with a Clerk account (browserClerk's
+// known) goes on to sign in; any other moves to sign-up with the email kept (data-step="sign-up") when the page opened the window
+// withSignUp, and otherwise stops at "Couldn't find your account" (data-step="not-found").
 // The signed-in state lives where Clerk keeps it: the __client_uat cookie (a timestamp, '0' signed out), plus the email (test only).
 export const CLERK_HOST = 'test-app.clerk.accounts.dev';
 const FAKE_JS = `(() => {
@@ -61,8 +64,13 @@ const FAKE_JS = `(() => {
       log.opened.push({ kind, props, flag: localStorage.getItem('lg_auth'), pending: sessionStorage.getItem('lg_pending') });
       emit();   // Clerk reports its state while the window works (no user yet)
       const d = document.createElement('div'); d.className = 'cl-modalBackdrop'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Fake Clerk ' + kind);
-      d.innerHTML = '<input data-fake="email"><button data-fake="done">Continue</button><button data-fake="cancel">Close</button>';
+      d.innerHTML = '<input data-fake="email"><button data-fake="next">Next</button><button data-fake="done">Continue</button><button data-fake="cancel">Close</button>';
       document.body.appendChild(d);
+      d.querySelector('[data-fake="next"]').onclick = () => {
+        const e = d.querySelector('[data-fake="email"]').value.trim().toLowerCase(), known = (window.__fakeClerkKnown || []).includes(e);
+        d.dataset.step = kind === 'sign-up' || known ? kind : props && props.withSignUp ? 'sign-up' : 'not-found';
+        log.steps = (log.steps || []).concat([{ step: d.dataset.step, email: e }]);
+      };
       d.querySelector('[data-fake="cancel"]').onclick = () => d.remove();
       d.querySelector('[data-fake="done"]').onclick = () => {
         localStorage.setItem('fake_clerk_email', d.querySelector('[data-fake="email"]').value || 'clerk.student@gmail.com');
@@ -77,9 +85,10 @@ const FAKE_JS = `(() => {
 })();`;
 
 /** Serves the fake clerk-js to every page of the context and tells the page it runs with Clerk.
- * broken: Clerk's script fails to load (until you call the returned fix()). Returns { seen, fix }: seen lists Clerk requests. */
-export async function browserClerk(context, { broken = false } = {}) {
+ * broken: Clerk's script fails to load (until you call the returned fix()). known: emails with a Clerk account. Returns { seen, fix }: seen lists Clerk requests. */
+export async function browserClerk(context, { broken = false, known = [] } = {}) {
   const seen = []; let down = broken;
+  await context.addInitScript(k => { window.__fakeClerkKnown = k; }, known);   // emails that already have a Clerk account
   await context.route('**/api/session', async r => { const res = await r.fetch(); r.fulfill({ response: res, json: { ...(await res.json()), accounts: 'clerk', clerkKey: PK_TEST } }); });
   await context.route(u => u.host === CLERK_HOST, r => {
     seen.push(r.request().url());
