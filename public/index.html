@@ -113,6 +113,8 @@ button[aria-busy="true"]::after{content:'';display:inline-block;width:.85em;heig
 .acct-menu a,.acct-menu button{display:flex;align-items:center;min-height:44px;padding:0 12px;border:0;background:none;border-radius:10px;font:700 15px 'Nunito',sans-serif;color:var(--ink2);text-decoration:none;cursor:pointer;text-align:left}
 .acct-menu a:hover,.acct-menu button:hover{background:var(--bg2);color:var(--acc)}
 .acct-menu .danger{color:#991B1B}
+/* Phones: the name button sits at the left of the header row, so its menu opens under the button's left edge, never off-screen. */
+@media (max-width:760px){.acct-menu{left:0;right:auto;max-width:calc(100vw - 32px)}}
 .gate{border:1.5px dashed var(--line2);border-radius:18px;padding:20px;display:flex;flex-direction:column;gap:12px;background:var(--bg2)}
 .legal-line{margin:0;font-size:13px;color:var(--mut)}
 .ro-note{font-size:12px;color:var(--mut)}
@@ -2196,6 +2198,8 @@ const app = Vue.createApp(oneAtATime({
   methods: {
     // Runs on load and from "Try again". Past the health check it runs only once, when the server answers.
     async start() {
+      // signIn() marks Clerk's return address so it loads a page; take the mark off again.
+      const back = new URL(location.href); if (back.searchParams.has('signedin')) { back.searchParams.delete('signedin'); history.replaceState(history.state, '', back.href); }
       const h = await detect();
       if (!h.ok) {
         this.offline = navigator.onLine === false;
@@ -2256,12 +2260,14 @@ const app = Vue.createApp(oneAtATime({
           if (!this._clerkWatch) this._clerkWatch = c.addListener(({ user }) => {
             // Never cleared here: Clerk reports "no user yet" while its window works, and the flag must survive the reload after it.
             const was = this.auth.on; this.auth.on = !!user; if (user) ls.set('lg_auth', '1');
-            if (user && !was) { this.loadMe(); this.afterSignIn(); }
+            if (user && !was) { this.loadMe(); this.afterSignIn(); setTimeout(this.unstick, 4000); }
             if (!user && was) this.signedOut();
             // An email changed in Manage account: copy it to our account now. Only on a change, so token refreshes cost nothing.
             const mail = user && user.primaryEmailAddress && user.primaryEmailAddress.emailAddress;
             if (user && was && this.auth.me && mail && mail.toLowerCase() !== this.auth.me.account.email) this.loadMe();
           });
+          // clerk-js fires this as it sets location.href, and then never reports the user to this page (it expects a page load).
+          if (!this._clerkLeave) window.addEventListener('clerk:beforeunload', this._clerkLeave = () => { this._clerkLeft = true; setTimeout(this.unstick, 4000); });
         } catch (e) { this.auth.down = true; this.auth.on = false; return false; }   // keeps lg_auth: a failed load is not a sign-out
       }
       ls.set('lg_auth', this.auth.on ? '1' : '');
@@ -2313,7 +2319,22 @@ const app = Vue.createApp(oneAtATime({
       let p; try { p = JSON.parse(ss.get('lg_pending') || 'null'); } catch (e) { p = null; }
       ss.set('lg_pending', '');
       if (p && p.kind === 'paper') this.openPaper();
-      if (p && p.kind === 'staff') this.staffLogin(p.which);
+      if (p && p.kind === 'staff') { this.closeClerk(); this.staffLogin(p.which); }   // the portal opens now, not under Clerk's window
+    },
+    closeClerk() { const c = window.Clerk; try { c.closeSignIn(); c.closeSignUp(); } catch (e) {} },
+    // Clerk left for forceRedirectUrl, or reported the user, 4 s ago and this page is still here, under its window: close the window
+    // and report Clerk's session, so the listener finishes the pending login on this page. The server checks the token as always.
+    async unstick() {
+      const c = window.Clerk, s = c && c.client && (c.client.signedInSessions || [])[0];
+      if (!this._opened || !c || !(c.user || s)) return;   // a signed-out Clerk (Use a different account) keeps its new window
+      this._opened = false; this.closeClerk();
+      if (!c.user) await c.setActive({ session: s.id }).catch(() => {});
+      setTimeout(() => {   // still there: Clerk's own close did not run. Take it away with its scroll lock and the marks that block this page.
+        const left = document.querySelectorAll('.cl-modalBackdrop'); if (!left.length) return;
+        left.forEach(e => e.remove());
+        document.querySelectorAll('[data-floating-ui-inert]').forEach(e => { e.removeAttribute('inert'); e.removeAttribute('data-floating-ui-inert'); });
+        Object.assign(document.body.style, { overflow: '', position: '', top: '', left: '', right: '', paddingRight: '' });
+      }, 500);
     },
     // how: 'in' or 'up'. pending: what to put back afterwards ({ kind, ... }), saved before any Clerk screen opens.
     async signIn(how, pending) {
@@ -2328,7 +2349,11 @@ const app = Vue.createApp(oneAtATime({
         if (this.auth.on) { this.afterSignIn(); return; }   // Clerk already had a session: nothing to open
         // Set before the window opens: Google and the emailed-code step end with a full page load, which must load Clerk again.
         ls.set('lg_auth', '1');
-        const back = { forceRedirectUrl: location.href, signUpForceRedirectUrl: location.href, signInForceRedirectUrl: location.href };
+        // Live clerk-js goes to this address with nothing added. One that differs from this page only by its hash loads no page, and
+        // Clerk then never reports the user: its window stays up, dim. The query makes it a page load; start() removes it.
+        const u = new URL(location.href); u.searchParams.set('signedin', Date.now());
+        const back = { forceRedirectUrl: u.href, signUpForceRedirectUrl: u.href, signInForceRedirectUrl: u.href };
+        this._opened = true; this._clerkLeft = false;
         // withSignUp: an email with no Clerk account moves on to sign-up with the email kept (@clerk/ui 1.x), not "Couldn't find your account".
         how === 'up' ? c.openSignUp(back) : c.openSignIn(Object.assign({ withSignUp: true }, back));
         this.watchClose(c);
@@ -2338,10 +2363,14 @@ const app = Vue.createApp(oneAtATime({
     // Clerk's window has no close event: once its backdrop has shown and gone with nobody signed in, the sign-in was cancelled.
     watchClose(c) {
       if (this._closeObs) this._closeObs.disconnect();
-      let seen = !!document.querySelector('.cl-modalBackdrop');
+      let seen = !!document.querySelector('.cl-modalBackdrop'), t = 0;
+      const open = () => !!document.querySelector('.cl-modalBackdrop');
+      const signedIn = () => c.user || this._clerkLeft || (c.client && (c.client.signedInSessions || []).length);
+      // A backdrop gone for a moment (a step change) or closed by Clerk on its way to forceRedirectUrl is not a cancel.
       const obs = this._closeObs = new MutationObserver(() => {
-        const open = !!document.querySelector('.cl-modalBackdrop'); seen = seen || open;
-        if (c.user) obs.disconnect(); else if (seen && !open) { obs.disconnect(); ls.set('lg_auth', ''); ss.set('lg_pending', ''); }
+        seen = seen || open(); clearTimeout(t);
+        if (signedIn()) obs.disconnect();
+        else if (seen && !open()) t = setTimeout(() => { if (open() || signedIn()) return; obs.disconnect(); ls.set('lg_auth', ''); ss.set('lg_pending', ''); }, 1000);
       });
       obs.observe(document.body, { childList: true, subtree: true });
     },

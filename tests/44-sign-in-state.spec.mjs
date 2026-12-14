@@ -40,7 +40,7 @@ test('starting sign-in sets the flag before the window opens and keeps it while 
   const o = (await fake(page)).opened[0];
   expect(o.kind).toBe('sign-up');
   expect(o.flag).toBe('1');
-  expect(o.props.forceRedirectUrl).toBe(page.url());
+  expect(o.props.forceRedirectUrl.replace(/\?signedin=\d+/, '')).toBe(page.url());   // marked so Clerk's return loads a page (Task 31g)
   expect(await flag(page)).toBe('1');   // still set after Clerk reported "no user yet"
   const opts = (await fake(page)).loadOpts;
   expect(opts.appearance.options.termsPageUrl).toMatch(/\/#\/terms$/);
