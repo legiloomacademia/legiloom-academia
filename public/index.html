@@ -108,6 +108,7 @@ button[aria-busy="true"]::after{content:'';display:inline-block;width:.85em;heig
 .nav-staff{display:none}
 .acct{position:relative}
 .acct-down{font:700 14px 'Nunito',sans-serif;color:#991B1B}
+.acct-wait{font:700 14px 'Nunito',sans-serif;color:var(--soft)}
 .acct-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:45;background:#FFFFFF;border:1.5px solid var(--line2);border-radius:14px;box-shadow:0 18px 30px -20px rgba(14,42,63,.45);min-width:210px;padding:6px;display:flex;flex-direction:column}
 .acct-menu a,.acct-menu button{display:flex;align-items:center;min-height:44px;padding:0 12px;border:0;background:none;border-radius:10px;font:700 15px 'Nunito',sans-serif;color:var(--ink2);text-decoration:none;cursor:pointer;text-align:left}
 .acct-menu a:hover,.acct-menu button:hover{background:var(--bg2);color:var(--acc)}
@@ -377,6 +378,13 @@ body.noscroll{overflow:hidden}
         <button type="button" class="btn-ghost" :disabled="!!auth.busy" :aria-busy="auth.busy === 'in' ? 'true' : null" @click="signIn('in')" @pointerenter="warmClerk" @focus="warmClerk" data-t="log-in">{{ auth.busy === 'in' ? 'Opening sign-in…' : 'Log in' }}</button>
         <button type="button" class="btn" :disabled="!!auth.busy" :aria-busy="auth.busy === 'up' ? 'true' : null" @click="signIn('up')" @pointerenter="warmClerk" @focus="warmClerk" data-t="sign-up">{{ auth.busy === 'up' ? 'Opening sign-up…' : 'Sign up' }}</button>
       </template>
+      <!-- Signed in to Clerk, but our account did not load: say so, never a silent header. -->
+      <template v-else-if="auth.err">
+        <span class="acct-down" role="alert" data-t="me-err">{{ auth.err }}</span>
+        <button type="button" class="btn-ghost" :disabled="auth.wait" :aria-busy="auth.wait ? 'true' : null" @click="loadMe" data-t="me-retry">Try again</button>
+        <button type="button" class="btn-ghost" :disabled="leaving" :aria-busy="leaving ? 'true' : null" @click="logout()" data-t="me-out">{{ leaving ? 'Logging out…' : 'Log out' }}</button>
+      </template>
+      <span v-else-if="auth.wait && !auth.me" class="acct-wait" role="status" data-t="me-wait">Signing you in…</span>
       <div v-else class="acct">
         <button type="button" class="btn-ghost" aria-haspopup="true" aria-controls="acct-menu" :aria-expanded="auth.menu ? 'true' : 'false'" @click="auth.menu = !auth.menu" data-t="acct-btn">{{ firstName }} <span aria-hidden="true">▾</span></button>
         <div v-if="auth.menu" id="acct-menu" class="acct-menu">
@@ -1051,18 +1059,18 @@ body.noscroll{overflow:hidden}
   <main v-if="!mtoken" class="login">
     <div class="card" style="padding:28px;display:flex;flex-direction:column;gap:16px;">
       <h1 class="disp" style="margin:0;font-size:28px;font-weight:800;">Mentor login</h1>
-      <p style="margin:0;font-size:15px;color:var(--soft);">Log in with the email the Legiloom Academia admin registered for you, using Google or an email and password. New here? Log in first, then ask for access.</p>
+      <p style="margin:0;font-size:15px;color:var(--soft);">Log in with the exact email the Legiloom Academia admin registered for you, using Google or an email and password. New here? Log in first, then ask for access.</p>
       <label v-if="mAccounts.length" class="fld">Demo: log in as
         <select v-model="mEmail" data-t="m-demo" @change="mEmail && staffLogin('mentor', mEmail)"><option value="">Choose a mentor…</option><option v-for="a in mAccounts" :value="a.email">{{ a.name }} ({{ a.email }})</option></select>
       </label>
       <p style="margin:0;font-size:14px;color:var(--soft);" data-t="m-first">First time logging in? You will be asked for a code sent to your registered email.</p>
-      <button v-if="req.kind !== 'mentor'" type="button" class="btn" :disabled="!!auth.busy" :aria-busy="auth.busy ? 'true' : null" @click="staffLogin('mentor')" data-t="m-login">{{ auth.busy ? (auth.on ? 'Logging in…' : 'Opening sign-in…') : 'Log in with email or Google' }}</button>
+      <button v-if="req.kind !== 'mentor'" type="button" class="btn" :disabled="!!auth.busy || !!sx.wait" :aria-busy="auth.busy || sx.wait ? 'true' : null" @click="staffLogin('mentor')" data-t="m-login">{{ sx.wait === 'mentor' ? 'Signing you in…' : auth.busy ? 'Opening sign-in…' : sx.which === 'mentor' ? 'Try again' : 'Log in with email or Google' }}</button>
       <!-- Not registered yet: the access request form, or where an earlier request stands. -->
       <template v-if="req.kind === 'mentor'">
         <div v-if="req.status === 'pending'" class="note" role="status" data-t="req-pending">Your request for <b>{{ req.email }}</b> is waiting for admin approval. We email you when it is decided.</div>
         <div v-else-if="req.status === 'rejected'" class="note" role="status" data-t="req-rejected">Your earlier request was not approved. You can ask again on {{ retryDay(req.retryAt) }}.</div>
         <form v-else class="gate" @submit.prevent="sendRequest" data-t="req-form" novalidate>
-          <p style="margin:0;font-size:15px;color:var(--ink2);"><b>{{ req.email }}</b> is not registered yet. Ask the team for access. Your email comes from your sign-in.</p>
+          <p style="margin:0;font-size:15px;color:var(--ink2);">You signed in as <b>{{ req.email }}</b>. This email is not registered as a mentor. Request access below, or log out and use the email the admin registered.</p>
           <fieldset style="border:0;padding:0;margin:0;display:flex;gap:18px;"><legend style="padding:0;margin-bottom:6px;font-weight:700;">I am joining as</legend>
             <label style="display:inline-flex;gap:8px;align-items:center;cursor:pointer;"><input type="radio" value="mentor" v-model="req.role"> A mentor</label>
             <label style="display:inline-flex;gap:8px;align-items:center;cursor:pointer;"><input type="radio" value="team" v-model="req.role"> A team member</label></fieldset>
@@ -1080,6 +1088,11 @@ body.noscroll{overflow:hidden}
         </form>
       </template>
       <p v-if="mErr" class="err" role="alert">{{ mErr }}</p>
+      <!-- After a failed attempt: who Clerk signed in, and two ways out of a wrong account. -->
+      <div v-if="sx.which === 'mentor'" data-t="m-who" style="display:flex;flex-direction:column;gap:10px;">
+        <p v-if="sx.email && req.kind !== 'mentor'" style="margin:0;font-size:15px;color:var(--ink2);">You signed in as <b>{{ sx.email }}</b>.</p>
+        <div style="display:flex;flex-wrap:wrap;gap:10px;"><button type="button" class="btn-ghost" :disabled="leaving" @click="switchAccount('mentor')" data-t="m-switch">Use a different account</button><button type="button" class="btn-ghost" :disabled="leaving" :aria-busy="leaving ? 'true' : null" @click="logout()" data-t="m-out">{{ leaving ? 'Logging out…' : 'Log out' }}</button></div>
+      </div>
       <a href="#/admin" style="font-size:14px;" @click="aMode = 'team'">Team member? Log in to the admin console</a>
     </div>
   </main>
@@ -1246,16 +1259,16 @@ body.noscroll{overflow:hidden}
         <button type="button" class="btn" @click="aLogin">Log in</button>
       </template>
       <template v-else>
-        <p style="margin:0;font-size:14px;color:var(--soft);">Log in with the email the owner registered for you, using Google or an email and password. You'll only see the sections the admin has given you access to.</p>
+        <p style="margin:0;font-size:14px;color:var(--soft);">Log in with the exact email the admin registered for you, using Google or an email and password. You'll only see the sections the admin has given you access to.</p>
         <label v-if="tAccounts.length" class="fld">Demo: log in as<select v-model="tEmail" data-t="t-demo" @change="tEmail && staffLogin('team', tEmail)"><option value="">Choose a team member…</option><option v-for="a in tAccounts" :value="a.email">{{ a.name }} ({{ a.email }})</option></select></label>
         <p style="margin:0;font-size:14px;color:var(--soft);" data-t="t-first">First time logging in? You will be asked for a code sent to your registered email.</p>
-        <button v-if="req.kind !== 'team'" type="button" class="btn" :disabled="!!auth.busy" :aria-busy="auth.busy ? 'true' : null" @click="staffLogin('team')" data-t="t-login">{{ auth.busy ? (auth.on ? 'Logging in…' : 'Opening sign-in…') : 'Log in with email or Google' }}</button>
+        <button v-if="req.kind !== 'team'" type="button" class="btn" :disabled="!!auth.busy || !!sx.wait" :aria-busy="auth.busy || sx.wait ? 'true' : null" @click="staffLogin('team')" data-t="t-login">{{ sx.wait === 'team' ? 'Signing you in…' : auth.busy ? 'Opening sign-in…' : sx.which === 'team' ? 'Try again' : 'Log in with email or Google' }}</button>
         <!-- Not registered yet: the access request form, or where an earlier request stands. -->
       <template v-if="req.kind === 'team'">
         <div v-if="req.status === 'pending'" class="note" role="status" data-t="req-pending">Your request for <b>{{ req.email }}</b> is waiting for admin approval. We email you when it is decided.</div>
         <div v-else-if="req.status === 'rejected'" class="note" role="status" data-t="req-rejected">Your earlier request was not approved. You can ask again on {{ retryDay(req.retryAt) }}.</div>
         <form v-else class="gate" @submit.prevent="sendRequest" data-t="req-form" novalidate>
-          <p style="margin:0;font-size:15px;color:var(--ink2);"><b>{{ req.email }}</b> is not registered yet. Ask the team for access. Your email comes from your sign-in.</p>
+          <p style="margin:0;font-size:15px;color:var(--ink2);">You signed in as <b>{{ req.email }}</b>. This email is not registered as a team member. Request access below, or log out and use the email the admin registered.</p>
           <fieldset style="border:0;padding:0;margin:0;display:flex;gap:18px;"><legend style="padding:0;margin-bottom:6px;font-weight:700;">I am joining as</legend>
             <label style="display:inline-flex;gap:8px;align-items:center;cursor:pointer;"><input type="radio" value="mentor" v-model="req.role"> A mentor</label>
             <label style="display:inline-flex;gap:8px;align-items:center;cursor:pointer;"><input type="radio" value="team" v-model="req.role"> A team member</label></fieldset>
@@ -1273,7 +1286,12 @@ body.noscroll{overflow:hidden}
         </form>
       </template>
       </template>
-      <p v-if="aErr" class="err">{{ aErr }}</p>
+      <p v-if="aErr" class="err" role="alert">{{ aErr }}</p>
+      <!-- After a failed attempt: who Clerk signed in, and two ways out of a wrong account. -->
+      <div v-if="sx.which === 'team'" data-t="t-who" style="display:flex;flex-direction:column;gap:10px;">
+        <p v-if="sx.email && req.kind !== 'team'" style="margin:0;font-size:15px;color:var(--ink2);">You signed in as <b>{{ sx.email }}</b>.</p>
+        <div style="display:flex;flex-wrap:wrap;gap:10px;"><button type="button" class="btn-ghost" :disabled="leaving" @click="switchAccount('team')" data-t="t-switch">Use a different account</button><button type="button" class="btn-ghost" :disabled="leaving" :aria-busy="leaving ? 'true' : null" @click="logout()" data-t="t-out">{{ leaving ? 'Logging out…' : 'Log out' }}</button></div>
+      </div>
     </div>
   </main>
 
@@ -1958,6 +1976,10 @@ async function api(method, path, body, { page = false, retried = false } = {}) {
   if (!r.ok) { const er = new Error(j.error || 'Something went wrong'); er.status = r.status; er.fields = j.fields || null; er.data = j; if (r.status === 401 && !auth) onSignedOut(path, er.message); throw r.status === 500 ? fail('broken', er) : er; }
   return j;
 }
+// One more try, a moment later, after a network or server failure. A refusal (a 4xx) is the answer and is never retried.
+const again = f => f().catch(async e => { if (e.status < 500) throw e; await new Promise(r => setTimeout(r, 800)); return f(); });
+// The email Clerk (or the demo identity) signed in, to show after a failed mentor or team login.
+const clerkEmail = () => { const u = window.Clerk && window.Clerk.user; return (u && u.primaryEmailAddress && u.primaryEmailAddress.emailAddress) || demoWho(); };
 const ls = { get(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }, set(k, v) { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (e) {} } };
 
 const I = (d, c) => '<svg width="52" height="52" viewBox="0 0 64 64" fill="none" stroke="' + (c || '#0B6CAD') + '" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
@@ -2076,10 +2098,11 @@ const app = Vue.createApp(oneAtATime({
       rsFilter: 'open', modal: null, rf: { assign: '', plag: null, ai: null, summary: '', report: null, proof: '' },
       mf: {}, tf: {}, permEdit: [], apCats: [], payRef: {}, wkIdx: 1, setf: {},
       // sign-in. mode: what the server offers (clerk, demo or not configured). on: signed in. me: GET /api/me. down: Clerk did not load.
-      auth: { mode: '', key: '', on: false, me: null, down: false, busy: false, menu: false },   // busy: 'in' or 'up' while Clerk's window opens, true during a mentor or team login
+      auth: { mode: '', key: '', on: false, me: null, down: false, busy: false, menu: false, wait: false, err: '' },   // wait/err: GET /api/me is running / failed. busy: 'in' or 'up' while Clerk's window opens, true during a mentor or team login
       acting: false, leaving: false,   // an action button's request is running; Log out is running
       dlg: null, demoEmail: '', demoErr: '', delErr: '', deleting: false,
       // mentor and team login through Clerk: the access request form and where a request stands
+      sx: { wait: '', which: '', email: '' },   // mentor or team login: wait while the server is asked; which/email after it refused
       req: { kind: '', status: '', email: '', retryAt: 0, role: 'mentor', name: '', phone: '', areas: [], bio: '', years: '' }, reqFe: {}, reqErr: '', reqBusy: false,
       acctQ: '', accts: null, acctErr: '', armed: ''
     };
@@ -2195,7 +2218,9 @@ const app = Vue.createApp(oneAtATime({
       window.addEventListener('hashchange', this.route); this.route();
       const mentors = this.screen === 'main' ? this.refreshMentors(true) : null;
       // Signed in, or back from a sign-in that reloaded the page: load the sign-in alongside the mentor list, then put back what they had chosen.
-      if (demoWho() || ls.get('lg_auth') === '1' || (this.auth.mode === 'clerk' && clerkCookie())) { await Promise.all([mentors, this.authInit()]); this.restorePending(); }
+      if (demoWho() || ls.get('lg_auth') === '1' || (this.auth.mode === 'clerk' && clerkCookie())) {
+        try { const p = JSON.parse(ss.get('lg_pending') || 'null'); if (p && p.kind === 'staff') this.sx.wait = p.which; } catch (e) {}   // back from Clerk: no bare login screen meanwhile
+        await Promise.all([mentors, this.authInit()]); this.restorePending(); }
       else await mentors;
       if (this.screen === 'main') { this.loadReviews(); this.loadChal('oth'); }
       setInterval(this.refresh, 15000);
@@ -2246,19 +2271,26 @@ const app = Vue.createApp(oneAtATime({
     // The student's account and records: only the home page shows them (a mentor or team login needs none of it).
     async loadMe() {
       if (this.screen !== 'main') return;
+      this.auth.err = ''; this.auth.wait = true;
       try {
-        const r = await api('GET', '/api/me'); this.auth.me = r;
+        const r = await again(() => api('GET', '/api/me')); this.auth.me = r;
         const a = r.account; this.f.email = a.email; this.rs.email = a.email;
         if (!this.f.name) this.f.name = a.name; if (!this.rs.name) this.rs.name = a.name;
         if (!this.f.phone) this.f.phone = a.phone; if (!this.rs.phone) this.rs.phone = a.phone;
-      } catch (e) { this.auth.me = null; if (e.status === 503) this.auth.down = true; else if (e.status !== 401) this.flash(e.message); }
+      } catch (e) { this.auth.me = null; if (e.status === 503) this.auth.down = true; if (e.status !== 401) this.auth.err = e.message; }
+      finally { this.auth.wait = false; }
     },
     // Saves what the visitor was doing, so a sign-in that reloads the page (Google, the demo identity) can put it back.
     // spot: the id of the section to land on afterwards; y: the scroll offset when they left.
     savePending(kind, extra) { ss.set('lg_pending', JSON.stringify(Object.assign({ kind, at: Date.now(), y: Math.round(scrollY) }, kind === 'book' && { spot: 'book-details' }, extra || {}))); },
     async restorePending() {
       let p; try { p = JSON.parse(ss.get('lg_pending') || 'null'); } catch (e) { p = null; }
-      ss.set('lg_pending', '');
+      ss.set('lg_pending', ''); this.sx.wait = '';
+      // A mentor or team login the server answered just before Clerk reloaded the page: show that answer, and ask nothing again.
+      let o; try { o = JSON.parse(ss.get('lg_staff') || 'null'); } catch (e) { o = null; }
+      ss.set('lg_staff', '');
+      if (o && this.auth.on && Date.now() - o.at < 10000) { this.staffFail(o); return; }   // Clerk's reload comes at once; a later reload asks afresh
+      if (p && p.kind === 'staff' && !this.auth.on && Date.now() - p.at < 30 * 60000) { this.staffFail({ which: p.which, error: 'Sign-in did not finish. Please try again.' }); return; }
       if (!p || Date.now() - p.at > 30 * 60000 || !this.auth.on) return;
       if (p.kind === 'book') {
         const m = this.mentors.find(x => x.id === p.mentorId); if (!m) return;
@@ -2338,7 +2370,7 @@ const app = Vue.createApp(oneAtATime({
         }
       } catch (e) {}   // Clerk not reachable: our own sessions still end below
       try { await api('POST', '/api/logout', { as: 'all' }); } catch (e) {}
-      ss.set('lg_demo', ''); ss.set('lg_pending', ''); ls.set('lg_auth', ''); ls.set('mb_team', '');
+      ss.set('lg_demo', ''); ss.set('lg_pending', ''); ss.set('lg_staff', ''); ls.set('lg_auth', ''); ls.set('mb_team', '');
       ls.set('lg_out', String(Date.now())); ls.set('lg_out', '');   // the storage event reloads the other tabs
       ss.set('lg_bye', typeof msg === 'string' ? msg : 'You are logged out.');
       location.reload();
@@ -2370,18 +2402,35 @@ const app = Vue.createApp(oneAtATime({
     async staffLogin(which, demoEmail) {
       if (this.auth.busy) return;
       const setErr = m => { if (which === 'mentor') this.mErr = m; else this.aErr = m; };
-      setErr(''); this.req.kind = ''; this.req.status = ''; this.auth.busy = true;
+      setErr(''); this.req.kind = ''; this.req.status = ''; this.sx.which = ''; ss.set('lg_staff', ''); this.auth.busy = true;
       try {
         if (demoEmail) { ss.set('lg_demo', demoEmail); this.auth.on = true; }
         else if (!this.auth.on && !(await this.authInit())) { if (this.auth.down) setErr('Sign-in is not available right now. Please try again in a few minutes.'); else { this.auth.busy = false; await this.signIn('in', { kind: 'staff', which }); } return; }
-        const r = await api('POST', '/api/' + which + '/clerk-login', {}, PAGE);
+        // Kept until the server answers: if Clerk reloads the page first, the new page asks again.
+        this.savePending('staff', { which }); this.sx.wait = which;
+        const r = await again(() => api('POST', '/api/' + which + '/clerk-login', {}));
+        ss.set('lg_pending', '');
         if (which === 'mentor') { this.mtoken = true; this.mName = r.name; this.loadMentor(false, true); }
         else { this.atoken = true; this.loadAdmin(false, true); }
       } catch (e) {
-        const q = e.data && e.data.request;
-        if (e.status === 403 && q) { Object.assign(this.req, { kind: which, status: q.status, email: e.data.email || '', retryAt: q.retryAt || 0, role: which === 'team' ? 'team' : 'mentor' }); this.reqFe = {}; this.reqErr = ''; }
-        else setErr(e.message);
-      } finally { this.auth.busy = false; }
+        // Kept for one page load: Clerk often reloads the page just after this answer, and the new page shows it.
+        const o = { which, at: Date.now(), status: e.status || 0, error: e.message, request: (e.data && e.data.request) || null, email: (e.data && e.data.email) || clerkEmail() };
+        ss.set('lg_pending', ''); if (this.auth.mode === 'clerk') ss.set('lg_staff', JSON.stringify(o)); this.staffFail(o);
+      } finally { this.auth.busy = false; this.sx.wait = ''; }
+    },
+    // A refused or failed mentor or team login: the request form for an unregistered email, else the message; with who Clerk signed in.
+    staffFail(o) {
+      this.sx.which = o.which; this.sx.email = o.email || ''; if (o.which === 'team') this.aMode = 'team';
+      const q = o.request;
+      if (o.status === 403 && q) { Object.assign(this.req, { kind: o.which, status: q.status, email: o.email || '', retryAt: q.retryAt || 0, role: o.which === 'team' ? 'team' : 'mentor' }); this.reqFe = {}; this.reqErr = ''; }
+      else if (o.which === 'mentor') this.mErr = o.error; else this.aErr = o.error;
+    },
+    // Out of Clerk only (a refused login opened no session of ours), then Clerk's window again for another account.
+    async switchAccount(which) {
+      ss.set('lg_staff', ''); ss.set('lg_demo', ''); this.sx.which = ''; this.req.kind = ''; this.mErr = ''; this.aErr = '';
+      try { const c = window.Clerk; if (c && (c.user || c.session)) await c.signOut({ redirectUrl: location.href.split('#')[0] + (location.hash || '#') }); }
+      catch (e) { this.staffFail({ which, error: 'Could not sign out of that account. Please use Log out.' }); return; }
+      this.signedOut(); this.staffLogin(which);
     },
     async sendRequest() {
       this.reqErr = ''; this.reqBusy = true; const q = this.req;
@@ -2926,8 +2975,9 @@ const app = Vue.createApp(oneAtATime({
   created() {
     onProblem = kind => this.showProblem(kind);
     // The sign-in expired and a fresh token did not help: keep their choices and ask them to sign in again.
-    onNeedSignIn = () => {
-      if (this._asking) return; this._asking = true; setTimeout(() => { this._asking = false; }, 3000);
+    onNeedSignIn = path => {
+      if (this._asking || /clerk-login/.test(path)) return;   // a mentor or team login shows its own message
+      this._asking = true; setTimeout(() => { this._asking = false; }, 3000);
       const book = this.sel && this.step === 'form' ? { kind: 'book', mentorId: this.sel.id, dur: this.dur, slot: this.slot } : null;
       this.signedOut(); this.flash('Please log in again to continue.'); this.signIn('in', book);
     };

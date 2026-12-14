@@ -56,9 +56,10 @@ const FAKE_JS = `(() => {
   const who = () => uat() && uat() !== '0' && email() ? { id: 'user_fake', firstName: email().split('@')[0], primaryEmailAddress: { emailAddress: email() } } : null;
   const subs = [], log = window.__fakeClerk = { tokens: [], opened: [], signOuts: [], profile: 0 };
   const emit = () => subs.forEach(f => f({ user: C.user }));
+  const session = () => C.user ? { getToken: async o => { log.tokens.push(o || null); return 'demo:' + email(); } } : null;
   const C = window.Clerk = {
     user: null, session: null,
-    async load(opts) { log.loadOpts = opts; C.user = who(); C.session = C.user ? { getToken: async o => { log.tokens.push(o || null); return 'demo:' + email(); } } : null; C.loaded = true; },
+    async load(opts) { log.loadOpts = opts; C.user = who(); C.session = session(); C.loaded = true; },
     addListener(f) { subs.push(f); return () => subs.splice(subs.indexOf(f), 1); },
     open(kind, props) {
       log.opened.push({ kind, props, flag: localStorage.getItem('lg_auth'), pending: sessionStorage.getItem('lg_pending') });
@@ -75,7 +76,11 @@ const FAKE_JS = `(() => {
       d.querySelector('[data-fake="done"]').onclick = () => {
         localStorage.setItem('fake_clerk_email', d.querySelector('[data-fake="email"]').value || 'clerk.student@gmail.com');
         document.cookie = '__client_uat=' + Math.floor(Date.now() / 1000) + '; path=/';
-        location.reload();   // the redirect back to forceRedirectUrl: a full page load
+        const ms = window.__fakeClerkInPage;
+        if (ms == null) { location.reload(); return; }   // the redirect back to forceRedirectUrl: a full page load
+        // As clerk-js does on a staging instance: the user shows in this page first, then it goes to forceRedirectUrl with __clerk_db_jwt.
+        C.user = who(); C.session = session(); d.remove(); emit();
+        setTimeout(() => { const u = new URL((props && props.forceRedirectUrl) || location.href); u.searchParams.set('__clerk_db_jwt', 'dvb_fake'); location.href = u.href; }, ms);
       };
     },
     openSignIn(p) { C.open('sign-in', p); }, openSignUp(p) { C.open('sign-up', p); },
@@ -85,10 +90,12 @@ const FAKE_JS = `(() => {
 })();`;
 
 /** Serves the fake clerk-js to every page of the context and tells the page it runs with Clerk.
- * broken: Clerk's script fails to load (until you call the returned fix()). known: emails with a Clerk account. Returns { seen, fix }: seen lists Clerk requests. */
-export async function browserClerk(context, { broken = false, known = [] } = {}) {
+ * broken: Clerk's script fails to load (until you call the returned fix()). known: emails with a Clerk account.
+ * inPage: ms. Finishing sign-in shows the user in the page first and goes to forceRedirectUrl that much later, as clerk-js does.
+ * Returns { seen, fix }: seen lists Clerk requests. */
+export async function browserClerk(context, { broken = false, known = [], inPage = null } = {}) {
   const seen = []; let down = broken;
-  await context.addInitScript(k => { window.__fakeClerkKnown = k; }, known);   // emails that already have a Clerk account
+  await context.addInitScript(([k, ms]) => { window.__fakeClerkKnown = k; window.__fakeClerkInPage = ms; }, [known, inPage]);   // emails that already have a Clerk account
   await context.route('**/api/session', async r => { const res = await r.fetch(); r.fulfill({ response: res, json: { ...(await res.json()), accounts: 'clerk', clerkKey: PK_TEST } }); });
   await context.route(u => u.host === CLERK_HOST, r => {
     seen.push(r.request().url());
