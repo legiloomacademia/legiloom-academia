@@ -19,6 +19,10 @@ a{color:var(--acc)}
 button:not(:disabled),a[href],summary,select,label[for],input[type=checkbox],input[type=radio],input[type=file]{cursor:pointer}
 button:disabled,input:disabled,select:disabled{cursor:not-allowed}a:hover{color:var(--acc2)}
 .disp{font-family:'Baloo 2','Nunito',sans-serif}
+button[aria-busy="true"]{cursor:progress;pointer-events:none;opacity:.8}
+button[aria-busy="true"]::after{content:'';display:inline-block;width:.85em;height:.85em;margin-left:.45em;vertical-align:-.1em;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){button[aria-busy="true"]::after{animation:none}}
 @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
 @keyframes ring{0%{transform:scale(.92);opacity:.65}100%{transform:scale(1.32);opacity:0}}
 @keyframes wave{0%,100%{transform:rotate(0deg)}50%{transform:rotate(-20deg)}}
@@ -370,8 +374,8 @@ body.noscroll{overflow:hidden}
         <button type="button" class="btn-ghost" :disabled="auth.busy" @click="retrySignIn" data-t="auth-retry">Retry</button>
       </template>
       <template v-else-if="!auth.on">
-        <button type="button" class="btn-ghost" :disabled="auth.busy" @click="signIn('in')" data-t="log-in">Log in</button>
-        <button type="button" class="btn" :disabled="auth.busy" @click="signIn('up')" data-t="sign-up">Sign up</button>
+        <button type="button" class="btn-ghost" :disabled="!!auth.busy" :aria-busy="auth.busy === 'in' ? 'true' : null" @click="signIn('in')" @pointerenter="warmClerk" @focus="warmClerk" data-t="log-in">{{ auth.busy === 'in' ? 'Opening sign-in…' : 'Log in' }}</button>
+        <button type="button" class="btn" :disabled="!!auth.busy" :aria-busy="auth.busy === 'up' ? 'true' : null" @click="signIn('up')" @pointerenter="warmClerk" @focus="warmClerk" data-t="sign-up">{{ auth.busy === 'up' ? 'Opening sign-up…' : 'Sign up' }}</button>
       </template>
       <div v-else class="acct">
         <button type="button" class="btn-ghost" aria-haspopup="true" aria-controls="acct-menu" :aria-expanded="auth.menu ? 'true' : 'false'" @click="auth.menu = !auth.menu" data-t="acct-btn">{{ firstName }} <span aria-hidden="true">▾</span></button>
@@ -379,7 +383,7 @@ body.noscroll{overflow:hidden}
           <a href="#my" @click="auth.menu = false">My bookings</a>
           <button type="button" @click="manageAccount">Manage account</button>
           <button type="button" class="danger" @click="auth.menu = false; delErr = ''; dlg = 'delete'" data-t="del-open">Delete account</button>
-          <button type="button" @click="signOut" data-t="log-out">Log out</button>
+          <button type="button" :disabled="leaving" :aria-busy="leaving ? 'true' : null" @click="logout()" data-t="log-out">{{ leaving ? 'Logging out…' : 'Log out' }}</button>
         </div>
       </div>
       <a class="staff-link" href="#/mentor">Mentor / Team login</a>
@@ -730,7 +734,7 @@ body.noscroll{overflow:hidden}
               <template v-else>
                 <p style="margin:0;font-size:16px;font-weight:700;color:var(--ink);">Log in or sign up to book this time</p>
                 <p style="margin:0;font-size:14px;color:var(--soft);">Your session length and time stay chosen while you sign in.</p>
-                <div style="display:flex;flex-wrap:wrap;gap:10px;"><button type="button" class="btn" :disabled="auth.busy" @click="signIn('in', { kind: 'book', mentorId: sel.id, dur, slot })" data-t="gate-login">Log in</button><button type="button" class="btn-ghost" :disabled="auth.busy" @click="signIn('up', { kind: 'book', mentorId: sel.id, dur, slot })">Sign up</button></div>
+                <div style="display:flex;flex-wrap:wrap;gap:10px;"><button type="button" class="btn" :disabled="!!auth.busy" :aria-busy="auth.busy === 'in' ? 'true' : null" @click="signIn('in', { kind: 'book', mentorId: sel.id, dur, slot })" @pointerenter="warmClerk" @focus="warmClerk" data-t="gate-login">Log in</button><button type="button" class="btn-ghost" :disabled="!!auth.busy" :aria-busy="auth.busy === 'up' ? 'true' : null" @click="signIn('up', { kind: 'book', mentorId: sel.id, dur, slot })" @pointerenter="warmClerk" @focus="warmClerk">Sign up</button></div>
                 <p class="legal-line">By signing up you agree to the <a href="#/terms" target="_blank" rel="noopener">Terms</a> and <a href="#/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</p>
               </template>
             </div>
@@ -1039,7 +1043,7 @@ body.noscroll{overflow:hidden}
       <div v-if="mtoken" style="display:flex;align-items:center;gap:10px;font-size:14px;color:var(--soft);flex-wrap:wrap;">
         <span>Signed in as <b style="color:var(--ink);">{{ mName }}</b></span>
         <button v-if="mPerms.length" type="button" class="btn-ghost" @click="openTeamConsole">Team console</button>
-        <button type="button" class="btn-ghost" @click="mLogout">Log out</button>
+        <button type="button" class="btn-ghost" :disabled="leaving" :aria-busy="leaving ? 'true' : null" @click="logout()">{{ leaving ? 'Logging out…' : 'Log out' }}</button>
       </div>
     </div>
   </header>
@@ -1052,7 +1056,7 @@ body.noscroll{overflow:hidden}
         <select v-model="mEmail" data-t="m-demo" @change="mEmail && staffLogin('mentor', mEmail)"><option value="">Choose a mentor…</option><option v-for="a in mAccounts" :value="a.email">{{ a.name }} ({{ a.email }})</option></select>
       </label>
       <p style="margin:0;font-size:14px;color:var(--soft);" data-t="m-first">First time logging in? You will be asked for a code sent to your registered email.</p>
-      <button v-if="req.kind !== 'mentor'" type="button" class="btn" :disabled="auth.busy" @click="staffLogin('mentor')" data-t="m-login">Log in with email or Google</button>
+      <button v-if="req.kind !== 'mentor'" type="button" class="btn" :disabled="!!auth.busy" :aria-busy="auth.busy ? 'true' : null" @click="staffLogin('mentor')" data-t="m-login">{{ auth.busy ? (auth.on ? 'Logging in…' : 'Opening sign-in…') : 'Log in with email or Google' }}</button>
       <!-- Not registered yet: the access request form, or where an earlier request stands. -->
       <template v-if="req.kind === 'mentor'">
         <div v-if="req.status === 'pending'" class="note" role="status" data-t="req-pending">Your request for <b>{{ req.email }}</b> is waiting for admin approval. We email you when it is decided.</div>
@@ -1225,7 +1229,7 @@ body.noscroll{overflow:hidden}
       <div v-if="atoken" class="a-head-actions">
         <span class="hide-sm" style="font-size:13px;color:#CFE2EF;">{{ me.name }}{{ me.owner ? ' (owner)' : me.kind==='mentor' ? ' (mentor)' : ' (team)' }}</span>
         <button v-if="me.owner && demo" type="button" class="hbtn" @click="aReset">{{ resetArmed ? 'Tap again to reset' : (isMobile ? 'Reset data' : 'Reset demo data') }}</button>
-        <button type="button" class="hbtn" @click="aLogout">Log out</button>
+        <button type="button" class="hbtn" :disabled="leaving" :aria-busy="leaving ? 'true' : null" @click="aViaMentor ? aLogout() : logout()">{{ leaving ? 'Logging out…' : 'Log out' }}</button>
       </div>
     </div>
   </header>
@@ -1233,7 +1237,7 @@ body.noscroll{overflow:hidden}
   <main v-if="!atoken" class="login">
     <div class="card" style="padding:28px;display:flex;flex-direction:column;gap:16px;">
       <h1 class="disp" style="margin:0;font-size:28px;font-weight:800;">Admin login</h1>
-      <div class="seg" role="group" aria-label="Log in as"><button type="button" :aria-pressed="aMode==='owner'" :class="aMode==='owner'?'on':''" @click="aMode='owner';aErr=''">Owner</button><button type="button" :aria-pressed="aMode==='team'" :class="aMode==='team'?'on':''" @click="aMode='team';aErr='';loadTeamAccounts()" data-t="team-tab">Team member</button></div>
+      <div class="seg" role="group" aria-label="Log in as"><button type="button" :aria-pressed="aMode==='owner'" :class="aMode==='owner'?'on':''" @click="aMode='owner';aErr=''">Owner</button><button type="button" :aria-pressed="aMode==='team'" :class="aMode==='team'?'on':''" @click="aMode='team';aErr='';loadTeamAccounts();warmClerk()" data-t="team-tab">Team member</button></div>
       <template v-if="aMode==='owner'">
         <!-- Demo login hint: the server returns it only when DEMO_MODE is exactly 'true'. -->
         <div v-if="aHint.show" class="hint">Demo login: <b class="mono">{{ aHint.email }}</b> / <b class="mono">{{ aHint.password }}</b><br>The owner login works on two or more devices at the same time (for example the founder and co-founder).</div>
@@ -1245,7 +1249,7 @@ body.noscroll{overflow:hidden}
         <p style="margin:0;font-size:14px;color:var(--soft);">Log in with the email the owner registered for you, using Google or an email and password. You'll only see the sections the admin has given you access to.</p>
         <label v-if="tAccounts.length" class="fld">Demo: log in as<select v-model="tEmail" data-t="t-demo" @change="tEmail && staffLogin('team', tEmail)"><option value="">Choose a team member…</option><option v-for="a in tAccounts" :value="a.email">{{ a.name }} ({{ a.email }})</option></select></label>
         <p style="margin:0;font-size:14px;color:var(--soft);" data-t="t-first">First time logging in? You will be asked for a code sent to your registered email.</p>
-        <button v-if="req.kind !== 'team'" type="button" class="btn" :disabled="auth.busy" @click="staffLogin('team')" data-t="t-login">Log in with email or Google</button>
+        <button v-if="req.kind !== 'team'" type="button" class="btn" :disabled="!!auth.busy" :aria-busy="auth.busy ? 'true' : null" @click="staffLogin('team')" data-t="t-login">{{ auth.busy ? (auth.on ? 'Logging in…' : 'Opening sign-in…') : 'Log in with email or Google' }}</button>
         <!-- Not registered yet: the access request form, or where an earlier request stands. -->
       <template v-if="req.kind === 'team'">
         <div v-if="req.status === 'pending'" class="note" role="status" data-t="req-pending">Your request for <b>{{ req.email }}</b> is waiting for admin approval. We email you when it is decided.</div>
@@ -1898,7 +1902,8 @@ let onNeedSignIn = () => {};
 const PAGE = { page: true };
 
 // ---------- sign-in: Clerk, or the demo identity on local and staging ----------
-// Clerk's scripts load only when someone signs in, or is signed in: lg_auth, or Clerk's own cookie. A first visit loads nothing from Clerk.
+// Clerk's scripts load when someone is signed in (lg_auth, or Clerk's own cookie), on the mentor and team login screens, and when a Log in
+// button is hovered or focused (warmClerk). A first visit to the home page loads nothing from Clerk.
 // Pinned majors, as in Clerk's own script-tag instructions: @clerk/ui@1 draws the screens, @clerk/clerk-js@6 is the client.
 const CLERK_SCRIPTS = host => ['https://' + host + '/npm/@clerk/ui@1/dist/ui.browser.js', 'https://' + host + '/npm/@clerk/clerk-js@6/dist/clerk.browser.js'];
 const ss = { get(k) { try { return sessionStorage.getItem(k) || ''; } catch (e) { return ''; } }, set(k, v) { try { v ? sessionStorage.setItem(k, v) : sessionStorage.removeItem(k); } catch (e) {} } };
@@ -2023,7 +2028,22 @@ const LEGAL = {
 };
 function blankRs() { return { adult: null, guardian: { name: '', email: '', agree: false }, open: false, name: '', phone: '', email: '', college: '', title: '', ptype: 'Journal article', service: 'check', notes: '', file: null, agree: false }; }
 
-const app = Vue.createApp({
+// Action buttons: one action at a time. A repeat click while one runs is ignored, and the clicked button shows it is working (aria-busy).
+let clicked = null;
+document.addEventListener('click', e => { clicked = e.target.closest ? e.target.closest('button') : null; setTimeout(() => { clicked = null; }); }, true);
+const ACTIONS = ['mAction', 'saveReview', 'mSaveLink', 'saveAvail', 'aLogin', 'aAction', 'aReset', 'aLaunch', 'newAccessLink', 'rsAct', 'markPaid', 'saveFees', 'saveSettings', 'saveMentor', 'applyDefaults', 'mentorAct', 'savePerms', 'saveTeam', 'accessAct', 'acctAct', 'teamAct'];
+function oneAtATime(options) {
+  for (const k of ACTIONS) {
+    const fn = options.methods[k];
+    options.methods[k] = async function (...a) {
+      if (this.acting) return;
+      const btn = clicked; this.acting = true; if (btn) btn.setAttribute('aria-busy', 'true');
+      try { return await fn.apply(this, a); } finally { this.acting = false; if (btn) btn.removeAttribute('aria-busy'); }
+    };
+  }
+  return options;
+}
+const app = Vue.createApp(oneAtATime({
   data() {
     return {
       brand: BRAND, tagline: TAGLINE, helpline: HELPLINE, support: SUPPORT_EMAIL, PROBLEMS, problem: null, offline: false, down: false, checking: false, retryFailed: false, demo: false, payments: '', px: null, aiOn: false, mailOn: false, screen: 'main', toast: '', failPay: false, again: null, attaching: false, isMobile: false,
@@ -2056,7 +2076,8 @@ const app = Vue.createApp({
       rsFilter: 'open', modal: null, rf: { assign: '', plag: null, ai: null, summary: '', report: null, proof: '' },
       mf: {}, tf: {}, permEdit: [], apCats: [], payRef: {}, wkIdx: 1, setf: {},
       // sign-in. mode: what the server offers (clerk, demo or not configured). on: signed in. me: GET /api/me. down: Clerk did not load.
-      auth: { mode: '', key: '', on: false, me: null, down: false, busy: false, menu: false },
+      auth: { mode: '', key: '', on: false, me: null, down: false, busy: false, menu: false },   // busy: 'in' or 'up' while Clerk's window opens, true during a mentor or team login
+      acting: false, leaving: false,   // an action button's request is running; Log out is running
       dlg: null, demoEmail: '', demoErr: '', delErr: '', deleting: false,
       // mentor and team login through Clerk: the access request form and where a request stands
       req: { kind: '', status: '', email: '', retryAt: 0, role: 'mentor', name: '', phone: '', areas: [], bio: '', years: '' }, reqFe: {}, reqErr: '', reqBusy: false,
@@ -2162,20 +2183,21 @@ const app = Vue.createApp({
       this.down = false; this.demo = h.demo; this.payments = h.pay; this.aiOn = h.ai; this.mailOn = h.mail;
       // Sessions live in HttpOnly cookies; the server says who is signed in. Older versions kept tokens in localStorage.
       ls.set('mb_atoken', ''); ls.set('mb_mtoken', ''); ls.set('mb_mname', '');
-      try {
-        const s = await api('GET', '/api/session');
+      const bye = ss.get('lg_bye'); if (bye) { ss.set('lg_bye', ''); this.flash(bye); }   // the message from the Log out that loaded this page
+      const s = await api('GET', '/api/session').catch(() => null);
+      if (s) {
         this.auth.mode = s.accounts || ''; this.auth.key = s.clerkKey || '';
         this.mtoken = !!s.mentor; this.mName = s.mentor ? s.mentor.name : '';
         // mb_team: this browser had a mentor's team console open, which runs on the mentor session.
         this.aViaMentor = !s.admin && !!s.mentor && ls.get('mb_team') === '1'; this.atoken = !!s.admin || this.aViaMentor;
-      } catch (e) {}
+      }
+      // route() sets the screen, and the screen watcher loads what that screen needs (onScreen).
       window.addEventListener('hashchange', this.route); this.route();
-      await this.refreshMentors(true);
-      // Signed in, or back from a sign-in that reloaded the page: load the sign-in now and put back what they had chosen.
-      if (demoWho() || ls.get('lg_auth') === '1' || (this.auth.mode === 'clerk' && clerkCookie())) { await this.authInit(); this.restorePending(); }
-      this.loadReviews();
-      this.loadChal('oth');
-      this.onScreen();
+      const mentors = this.screen === 'main' ? this.refreshMentors(true) : null;
+      // Signed in, or back from a sign-in that reloaded the page: load the sign-in alongside the mentor list, then put back what they had chosen.
+      if (demoWho() || ls.get('lg_auth') === '1' || (this.auth.mode === 'clerk' && clerkCookie())) { await Promise.all([mentors, this.authInit()]); this.restorePending(); }
+      else await mentors;
+      if (this.screen === 'main') { this.loadReviews(); this.loadChal('oth'); }
       setInterval(this.refresh, 15000);
       setInterval(this.pollChat, 3000);
       setInterval(this.payPoll, 4000);
@@ -2221,7 +2243,9 @@ const app = Vue.createApp({
       if (this.auth.on) await this.loadMe();
       return this.auth.on;
     },
+    // The student's account and records: only the home page shows them (a mentor or team login needs none of it).
     async loadMe() {
+      if (this.screen !== 'main') return;
       try {
         const r = await api('GET', '/api/me'); this.auth.me = r;
         const a = r.account; this.f.email = a.email; this.rs.email = a.email;
@@ -2265,7 +2289,7 @@ const app = Vue.createApp({
       if (pending) this.savePending(pending.kind, pending);
       if (this.auth.mode === 'demo') { this.demoEmail = ''; this.demoErr = ''; this.dlg = 'demo'; this.$nextTick(() => { const el = document.getElementById('demo-email'); if (el) el.focus(); }); return; }
       if (this.auth.mode !== 'clerk') { this.flash('Sign-in is not set up yet.'); return; }
-      this.auth.busy = true;
+      this.auth.busy = how;
       try {
         const c = await loadClerk(this.auth.key); this.auth.down = false;
         if (!this._clerkWatch) await this.authInit();
@@ -2299,12 +2323,25 @@ const app = Vue.createApp({
       if (!validEmail(e)) { this.demoErr = 'Enter a valid email address.'; return; }
       ss.set('lg_demo', e); ls.set('lg_auth', '1'); location.reload();
     },
-    async signOut() {
-      this.auth.menu = false;
-      const clerkUser = !demoWho() && window.Clerk && window.Clerk.user;
-      ss.set('lg_demo', ''); this.signedOut();   // first, so a reload from Clerk's sign-out cannot keep lg_auth
-      if (clerkUser) { try { await window.Clerk.signOut({ redirectUrl: location.href }); } catch (e) {} }
-      this.flash('You are logged out.');
+    // Starts loading Clerk before the click, so its window opens at once: on the mentor and team login screens, and when a Log in button
+    // is hovered or focused. A first visit to the home page still loads nothing from Clerk.
+    warmClerk() { if (this.auth.mode === 'clerk' && this.auth.key) loadClerk(this.auth.key).catch(() => {}); },
+    // One Log out ends everything, each step after the one before, so a reload cannot cut one short: the Clerk session, our mentor and
+    // admin cookies on the server, what this browser keeps about the sign-in, then a fresh page. Other tabs reload too.
+    async logout(msg) {
+      if (this.leaving) return; this.leaving = true; this.auth.menu = false;
+      try {
+        if (this.auth.mode === 'clerk' && (window.Clerk || clerkCookie() || ls.get('lg_auth') === '1')) {
+          const c = await Promise.race([loadClerk(this.auth.key), new Promise((_, no) => setTimeout(() => no(new Error('Sign-in did not load')), 8000))]);
+          // Clerk goes to redirectUrl afterwards: this address with a fragment changes nothing, so the steps below still run.
+          if (c.user || c.session) await c.signOut({ redirectUrl: location.href.split('#')[0] + (location.hash || '#') });
+        }
+      } catch (e) {}   // Clerk not reachable: our own sessions still end below
+      try { await api('POST', '/api/logout', { as: 'all' }); } catch (e) {}
+      ss.set('lg_demo', ''); ss.set('lg_pending', ''); ls.set('lg_auth', ''); ls.set('mb_team', '');
+      ls.set('lg_out', String(Date.now())); ls.set('lg_out', '');   // the storage event reloads the other tabs
+      ss.set('lg_bye', typeof msg === 'string' ? msg : 'You are logged out.');
+      location.reload();
     },
     signedOut() { ls.set('lg_auth', ''); this.auth.on = false; this.auth.me = null; this.f = blankForm(); this.rs.email = ''; },
     manageAccount() {
@@ -2314,7 +2351,7 @@ const app = Vue.createApp({
     },
     async deleteAccount() {
       this.delErr = ''; this.deleting = true;
-      try { await api('POST', '/api/me/delete', {}); this.dlg = null; await this.signOut(); this.flash('Your account is deleted.'); }
+      try { await api('POST', '/api/me/delete', {}); this.dlg = null; await this.logout('Your account is deleted.'); }
       catch (e) { this.delErr = e.message; }
       finally { this.deleting = false; }
     },
@@ -2329,12 +2366,14 @@ const app = Vue.createApp({
     },
     // ----- mentor and team login through Clerk -----
     // which: 'mentor' or 'team'. demoEmail: a demo account picked from the list (demo mode only).
+    // Busy from the click until the console opens or Clerk's window does, so a second click does nothing.
     async staffLogin(which, demoEmail) {
+      if (this.auth.busy) return;
       const setErr = m => { if (which === 'mentor') this.mErr = m; else this.aErr = m; };
-      setErr(''); this.req.kind = ''; this.req.status = '';
-      if (demoEmail) { ss.set('lg_demo', demoEmail); this.auth.on = true; }
-      else if (!this.auth.on && !(await this.authInit())) { if (this.auth.down) setErr('Sign-in is not available right now. Please try again in a few minutes.'); else this.signIn('in', { kind: 'staff', which }); return; }
+      setErr(''); this.req.kind = ''; this.req.status = ''; this.auth.busy = true;
       try {
+        if (demoEmail) { ss.set('lg_demo', demoEmail); this.auth.on = true; }
+        else if (!this.auth.on && !(await this.authInit())) { if (this.auth.down) setErr('Sign-in is not available right now. Please try again in a few minutes.'); else { this.auth.busy = false; await this.signIn('in', { kind: 'staff', which }); } return; }
         const r = await api('POST', '/api/' + which + '/clerk-login', {}, PAGE);
         if (which === 'mentor') { this.mtoken = true; this.mName = r.name; this.loadMentor(false, true); }
         else { this.atoken = true; this.loadAdmin(false, true); }
@@ -2342,7 +2381,7 @@ const app = Vue.createApp({
         const q = e.data && e.data.request;
         if (e.status === 403 && q) { Object.assign(this.req, { kind: which, status: q.status, email: e.data.email || '', retryAt: q.retryAt || 0, role: which === 'team' ? 'team' : 'mentor' }); this.reqFe = {}; this.reqErr = ''; }
         else setErr(e.message);
-      }
+      } finally { this.auth.busy = false; }
     },
     async sendRequest() {
       this.reqErr = ''; this.reqBusy = true; const q = this.req;
@@ -2457,8 +2496,10 @@ const app = Vue.createApp({
     async onScreen() {
       if (this.screen !== 'main') window.scrollTo(0, 0);
       if (this.screen === 'main' && this.track.res) this.lookup(true);
-      if (this.screen === 'mentor') { if (this.mtoken) this.loadMentor(false, true); else this.loadAccounts(); }
-      if (this.screen === 'admin') { if (this.atoken) this.loadAdmin(false, true); else { try { this.aHint = await api('GET', '/api/admin/hint'); } catch (e) {} } }
+      // The home page's own data, when the page opened on a console: only now that it is needed.
+      if (this.screen === 'main') { if (!this.mentors.length) this.refreshMentors(); if (!this.chal.oth) { this.loadReviews(); this.loadChal('oth'); } if (this.auth.on && !this.auth.me) this.loadMe(); }
+      if (this.screen === 'mentor') { if (this.mtoken) this.loadMentor(false, true); else { this.loadAccounts(); this.warmClerk(); } }
+      if (this.screen === 'admin') { if (this.atoken) this.loadAdmin(false, true); else { if (this.aMode === 'team') this.warmClerk(); try { this.aHint = await api('GET', '/api/admin/hint'); } catch (e) {} } }
     },
     refresh() {
       if (document.hidden) return;
@@ -2895,9 +2936,12 @@ const app = Vue.createApp({
   async mounted() {
     try { const mq = window.matchMedia('(max-width: 760px)'); this.isMobile = mq.matches; (mq.addEventListener ? mq.addEventListener('change', e => { this.isMobile = e.matches; }) : mq.addListener(e => { this.isMobile = e.matches; })); } catch (e) {}
     window.addEventListener('popstate', () => { if (this.aSel && this.isMobile) this.aSel = null; });
+    // Back to a page the browser kept in memory, or another tab logged out: load it fresh, so it shows who is signed in now.
+    window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
+    window.addEventListener('storage', e => { if (e.key === 'lg_out' && e.newValue) { ss.set('lg_demo', ''); ss.set('lg_pending', ''); location.reload(); } });   // sessionStorage is per tab
     await this.start();
   }
-});
+}));
 app.mount('#app');
 </script>
 </body>

@@ -14,7 +14,7 @@ const DEMAND_BASE = { corporate: { count: 15, price: '₹299' } };   // demo mod
 const nextId = (rows, prefix) => prefix + (rows.reduce((mx, x) => Math.max(mx, parseInt(x.id.slice(1)) || 0), 0) + 1);
 
 export async function handle(ctx, req) {
-  const { store, env, now, DEMO, MAIL_OFF, ok, err, take, audit, endSessionsOf, reissueAccess, sendMail, bookingMails, newSession, endSession, actor, can, settings, settingsFor, mentors, bookings, pathsLive, payments, paidView, adminView, altChoicesFor, holdSlot, offerSlots, mailCtx, compose, MAIL_LABEL, MAIL_CAP, seedOnce, loadFile, checkFile, saveFile, SHOW_OTP, ADMIN_EMAIL, ADMIN_PASSWORD, sessionCookie } = ctx;
+  const { store, env, now, DEMO, MAIL_OFF, ok, err, take, audit, endSessionsOf, reissueAccess, sendMail, bookingMails, later, newSession, endSession, actor, can, settings, settingsFor, mentors, bookings, pathsLive, payments, paidView, adminView, altChoicesFor, holdSlot, offerSlots, mailCtx, compose, MAIL_LABEL, MAIL_CAP, seedOnce, loadFile, checkFile, saveFile, SHOW_OTP, ADMIN_EMAIL, ADMIN_PASSWORD, sessionCookie } = ctx;
   const { method, seg, body, ip, cookies } = req;
   const p0 = seg[0], p1 = seg[1], p2 = seg[2], p3 = seg[3];
     if (p0 === 'admin' && p1 === 'login' && method === 'POST') {
@@ -147,9 +147,8 @@ export async function handle(ctx, req) {
         if (save) { if (!(await store.saveBooked(b, prev))) return err(409, 'That time was just taken. Please try again.'); }
         else if (!(await store.swap('booking', b.id, prev, b))) return err(409, CHANGED);   // a payment or refund event arrived meanwhile
         await audit(a.name, b.id + ' ' + msg);
-        if (mailEv === 'resend') { const c = await mailCtx(b.id); await sendMail('student_link', { email: b.email, name: b.student, role: 'student' }, c); await sendMail('mentor_confirmed', { email: c.m.email, name: c.m.name, role: 'mentor' }, c); }
-        else if (mailEv === 'resendreq') { const c = await mailCtx(b.id); await sendMail('student_paid', { email: b.email, name: b.student, role: 'student' }, c); await sendMail('mentor_request', { email: c.m.email, name: c.m.name, role: 'mentor' }, c); }
-        else await bookingMails(mailEv || 'changed', b.id);
+        const resend = async (toStudent, toMentor) => { const c = await mailCtx(b.id); await sendMail(toStudent, { email: b.email, name: b.student, role: 'student' }, c); await sendMail(toMentor, { email: c.m.email, name: c.m.name, role: 'mentor' }, c); };
+        await later(mailEv === 'resend' ? resend('student_link', 'mentor_confirmed') : mailEv === 'resendreq' ? resend('student_paid', 'mentor_request') : bookingMails(mailEv || 'changed', b.id));
         return ok({ done: true, msg });
       }
 
@@ -331,7 +330,10 @@ export async function handle(ctx, req) {
       // An access request: approve makes the mentor (hidden until activated) or team member (no sections); reject starts the 7-day wait.
       if (p1 === 'access-requests' && p2 && p3 === 'action' && method === 'POST') {
         let em; try { em = decodeURIComponent(p2).toLowerCase(); } catch { return err(404, 'Request not found'); }
-        const r = await store.get('accessreq', em); if (!r) return err(404, 'Request not found');
+        const r = await store.get('accessreq', em);
+        // A repeated approve (a double click, a second tab) finds the request gone and the email registered: the same answer, no second email.
+        // shortcut: two approves at the very same moment can both pass; the page sends one at a time. Claim the row first if two admins ever race.
+        if (!r) return body.action === 'approve' && (await emailTaken(em)) ? ok({ done: true, msg: 'This email already has access.' }) : err(404, 'Request not found');
         if (r.status !== 'pending') return err(409, 'This request was already decided.');
         const what = (r.role === 'mentor' ? 'mentor' : 'team') + ' access for ' + maskEmail(em);
         if (body.action === 'approve') {
@@ -347,13 +349,13 @@ export async function handle(ctx, req) {
             await store.put('staff', id, { id, name: r.name, phone: r.phone, email: em, title: 'Team member', perms: [], active: true, joined: now() });
           }
           await store.del('accessreq', em); await audit(a.name, 'approved ' + what);
-          await sendMail('access_approved', { email: em, name: r.name, role: r.role }, { q: r });
+          await later(sendMail('access_approved', { email: em, name: r.name, role: r.role }, { q: r }));
           return ok({ done: true, msg: r.name + ' approved.' + (r.role === 'mentor' ? ' Add their fees and payout details, then activate them.' : ' Give them the sections they need in Team.') });
         }
         if (body.action === 'reject') {
           await store.put('accessreq', em, { ...r, status: 'rejected', decidedAt: now(), decidedBy: a.name, why: clean(body.reason, 200) });
           await audit(a.name, 'rejected ' + what);
-          await sendMail('access_rejected', { email: em, name: r.name, role: r.role }, { q: r });
+          await later(sendMail('access_rejected', { email: em, name: r.name, role: r.role }, { q: r }));
           return ok({ done: true, msg: r.name + ' rejected. They can ask again after 7 days.' });
         }
         return err(400, 'Unknown action');

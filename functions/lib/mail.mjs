@@ -7,7 +7,7 @@ import { oneLine, rnd } from './util.mjs';
 export const MASK = '••••••';   // what the outbox shows in place of an access token
 const OVER = 'daily email limit reached', OVER_UNPAID = 'daily limit for emails about unpaid records reached', WAITING = 'waiting: the daily email limit for reminders is reached';
 
-export function createMail({ store, now, env, settings, MAIL_TICK }) {
+export function createMail({ store, now, env, settings, MAIL_TICK, waitUntil }) {
   // ----- email: every notification and confirmation goes by email (sign-in emails are Clerk's) -----
   // Each email is recorded in an outbox the admin can read. With MAIL_LIVE, Brevo also delivers it. In demo mode
   // nothing leaves the site. With MAIL_OFF (a mail setting is missing) emails are marked held: not sent, and not sent later either. Reminders are scheduled and checked when they fall due; if the booking
@@ -189,5 +189,9 @@ export function createMail({ store, now, env, settings, MAIL_TICK }) {
     return done;
   }
 
-  return { mailCtx, compose, sendMail, bookingMails, processMail, MAIL_CAP, MAIL_LABEL, MAIL_LIVE, MAIL_OFF };
+  // Email work runs after the reply where the platform allows it (waitUntil), so a click never waits on the email provider. Only with real
+  // email: in demo mode nothing leaves the site, it is a few database writes, and specs read the outbox straight after. A failure is logged, never shown.
+  const later = job => { const p = Promise.resolve(job).catch(() => console.error('An email step failed.')); if (!(waitUntil && MAIL_LIVE)) return p; waitUntil(p); };
+
+  return { mailCtx, compose, sendMail, bookingMails, processMail, later, MAIL_CAP, MAIL_LABEL, MAIL_LIVE, MAIL_OFF };
 }

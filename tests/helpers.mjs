@@ -120,9 +120,10 @@ export async function mentorLoginUI(page, nameContains) {
   await page.waitForSelector('.row');
 }
 
-/** Signs the page in as a student with the demo identity, before it loads (and again on every reload). Call before page.goto. */
+/** Signs the page in as a student with the demo identity, before its first load. Call before page.goto.
+ * Once per tab: the tab keeps the sign-in across reloads itself, and a Log out (which reloads the page) must stay logged out. */
 export async function signInAs(page, email = STUDENT) {
-  await page.addInitScript(e => { try { sessionStorage.setItem('lg_demo', e); localStorage.setItem('lg_auth', '1'); } catch (x) {} }, email);
+  await page.addInitScript(e => { try { if (sessionStorage.getItem('lg_seeded')) return; sessionStorage.setItem('lg_seeded', '1'); sessionStorage.setItem('lg_demo', e); localStorage.setItem('lg_auth', '1'); } catch (x) {} }, email);
 }
 
 /** True when the toast shows text matching `re` within 5 s. */

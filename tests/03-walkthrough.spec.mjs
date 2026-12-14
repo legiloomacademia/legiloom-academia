@@ -119,7 +119,7 @@ test('full walkthrough: research desk, free booking, chat, Zoom link, feedback, 
     T('mentor email masked in chat', !/kavita@gmail/.test(await p.textContent('#m-detail .chatlog')));
     await p.click('#m-detail button:has-text("Mark session held")'); await sleep(800);
     T('marked held, waiting for admin verification', /admin will confirm/i.test(await p.textContent('#m-detail')));
-    await p.click('button:has-text("Log out")');
+    await Promise.all([p.waitForEvent('load'), p.click('button:has-text("Log out")')]);   // Log out ends with a fresh page
   });
 
   await test.step('student: review, feedback, "something else" form', async () => {
@@ -190,7 +190,7 @@ test('full walkthrough: research desk, free booking, chat, Zoom link, feedback, 
     await p.click('[data-tab="mail"]'); await sleep(300);
     const mails = await p.textContent('.a-main');
     T('Emails tab lists the walkthrough\'s emails', /kriti@college\.edu/.test(mails) && /Meeting link/.test(mails) && /Payment received|Request received/.test(mails) && /Report ready/.test(mails), mails.slice(0, 300));
-    await p.click('.a-head button:has-text("Log out")'); await sleep(500);
+    await Promise.all([p.waitForEvent('load'), p.click('.a-head button:has-text("Log out")')]);   // Log out ends with a fresh page
   });
 
   await test.step('team member sees only the granted section', async () => {
@@ -202,7 +202,7 @@ test('full walkthrough: research desk, free booking, chat, Zoom link, feedback, 
     // Task 24 (F27): research staff also get the research mails in the Emails tab
     T('team member sees only the research desk and its emails', ttabs.join() === 'research,mail', ttabs.join());
     T('team member has no reset button', !(await p.$('.a-head button:has-text("Reset")')));
-    await p.click('.a-head button:has-text("Log out")');
+    await Promise.all([p.waitForEvent('load'), p.click('.a-head button:has-text("Log out")')]);   // Log out ends with a fresh page
   });
 
   await test.step('mentor decline warning', async () => {
