@@ -1,6 +1,6 @@
 // The sample data for the demo and staging sites, and the code that loads it.
 import { MASK } from './mail.mjs';
-import { DEFAULT_SETTINGS, HOURS, BLOCKING, demoMode, TERMS_VERSION, PRIVACY_VERSION } from '../../public/config.mjs';
+import { DEFAULT_SETTINGS, DEFAULT_TIMES, HOURS, BLOCKING, demoMode, TERMS_VERSION, PRIVACY_VERSION } from '../../public/config.mjs';
 import { IST, DAY, istParts, dateKey, slotKey, slotMs, slotLabel, monthStart, weekKey } from '../../public/time.mjs';
 import { rnd, digits, maskContact } from './util.mjs';
 
@@ -36,7 +36,7 @@ const STAFF = [
   { id: 's1', name: 'Rahul Verma', title: 'Operations', phone: '9000000101', email: 'rahul.verma@example.com', perms: ['bookings', 'transactions', 'feedback', 'requests'] },
   { id: 's2', name: 'Sneha Pillai', title: 'Publications desk', phone: '9000000102', email: 'sneha.pillai@example.com', perms: ['research', 'feedback'] }
 ];
-export function defaultAvail() { const a = []; [1, 2, 3, 4, 5].forEach(d => [10, 12, 17, 19].forEach(h => a.push(d + '-' + h))); [10, 12, 15].forEach(h => a.push('6-' + h)); [12, 17].forEach(h => a.push('0-' + h)); return a; }
+export const defaultAvail = () => [0, 1, 2, 3, 4, 5, 6].flatMap(d => DEFAULT_TIMES.map(h => d + '-' + h));
 
 // status: await = waiting for mentor reply, confirmed, repick = student choosing a new time, done = completed
 // done rows: v = 'both' (admin verified with mentor and student) | 'mentor' (only mentor marked held) ; fb = feedback rating
@@ -192,7 +192,8 @@ export function createSeed({ store, now, env, fileRows, compose, grantAccess }) 
     const add = (kind, b, toStudent, at, status, cond) => {
       const c = ctx(b); const m = compose(kind, c);
       const to = toStudent ? { email: b.email, name: b.student, role: 'student' } : { email: ms[b.mentorId].email, name: ms[b.mentorId].name, role: 'mentor' };
-      out.push(['mail', 'ML' + at + rnd(4), { kind, to: to.email, toName: to.name, role: to.role, bookingId: b.id, created: Math.min(at, t), at, status, cond: cond || null, subject: m.subject, body: status === 'sent' ? m.body : undefined }]);
+      const id = 'ML' + at + rnd(4);   // the row keeps its id, as sendMail's do: cancelling or sending it later writes it back by id
+      out.push(['mail', id, { id, kind, to: to.email, toName: to.name, role: to.role, bookingId: b.id, created: Math.min(at, t), at, status, cond: cond || null, subject: m.subject, body: status === 'sent' ? m.body : undefined }]);
     };
     const by = id => S.bookings.find(b => b.id === id);
     const b1 = by('BK-2001'), b3 = by('BK-2003'), b4 = by('BK-2004');

@@ -6,9 +6,11 @@ export function d1Store(db) {
     async ping() { await db.prepare('SELECT 1').first(); },
     async init() {
       if (ready) return;
-      await db.prepare('CREATE TABLE IF NOT EXISTS docs (tbl TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (tbl, id))').run();
-      await db.prepare("CREATE TABLE IF NOT EXISTS slots (mentor_id TEXT NOT NULL, slot TEXT NOT NULL, booking_id TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('held','booked','offered')), expires_at INTEGER, PRIMARY KEY (mentor_id, slot))").run();
-      await db.prepare('CREATE INDEX IF NOT EXISTS slots_booking ON slots (booking_id)').run();
+      await db.batch([   // one round trip on a fresh server instance
+        db.prepare('CREATE TABLE IF NOT EXISTS docs (tbl TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (tbl, id))'),
+        db.prepare("CREATE TABLE IF NOT EXISTS slots (mentor_id TEXT NOT NULL, slot TEXT NOT NULL, booking_id TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('held','booked','offered')), expires_at INTEGER, PRIMARY KEY (mentor_id, slot))"),
+        db.prepare('CREATE INDEX IF NOT EXISTS slots_booking ON slots (booking_id)')
+      ]);
       ready = true;
     },
     async all(tbl) { const r = await db.prepare('SELECT data FROM docs WHERE tbl = ?').bind(tbl).all(); return (r.results || []).map(x => JSON.parse(x.data)); },

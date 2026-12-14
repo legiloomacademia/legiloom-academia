@@ -97,7 +97,7 @@ test('the account menu logs out and deletes the account; Escape closes the dialo
   await page.keyboard.press('Escape');
   await expect(dlg).toHaveCount(0);
   await page.click('[data-t="acct-btn"]'); await page.click('[data-t="del-open"]');
-  await page.click('[data-t="del-go"]');
+  await Promise.all([page.waitForEvent('load'), page.click('[data-t="del-go"]')]);   // deleting logs out, which loads a fresh page
   await expect(page.locator('.toast')).toHaveText(/Your account is deleted|You are logged out/);
   await expect(page.locator('[data-t="log-in"]')).toBeVisible();
   expect((await api('GET', '/api/admin/data', null, await adminToken())).data.log.join('\n')).toMatch(/deleted by the student/);
@@ -113,7 +113,7 @@ test('an unregistered email asks for mentor access from the mentor login, and th
   await page.click('[data-t="req-send"]');
   await expect(page.locator('[data-t="req-form"] .ferr').first()).toBeVisible();
   await page.fill('[data-t="req-name"]', 'Kavya Iyer'); await page.fill('[data-t="req-phone"]', '9811144455');
-  await page.selectOption('[data-t="req-area"]', 'litigation');
+  await page.check('[data-t="req-area-litigation"]'); await page.check('[data-t="req-area-adr"]');   // Task 32b: one or more requested paths
   await page.fill('[data-t="req-bio"]', 'Five years in the district courts of Pune, drafting and arguing civil matters.');
   await page.fill('[data-t="req-years"]', '5');
   await page.click('[data-t="req-send"]');
@@ -126,11 +126,18 @@ test('an unregistered email asks for mentor access from the mentor login, and th
   await own.click('[data-tab="access"]');
   const card = own.locator('[data-req="new.mentor@gmail.com"]');
   await expect(card).toContainText('Kavya Iyer'); await expect(card).toContainText('Five years in the district courts');
+  await expect(card).toContainText('Asks for: Litigation · ADR Guidance');
   await card.locator('button:has-text("Approve")').click();
+  // the admin's tick-list: the requested paths come ticked; the admin unticks one and adds another
+  await expect(own.locator('[data-t="ap-cat-litigation"]')).toBeChecked(); await expect(own.locator('[data-t="ap-cat-adr"]')).toBeChecked();
+  await own.uncheck('[data-t="ap-cat-litigation"]'); await own.check('[data-t="ap-cat-moot"]');
+  await own.click('[data-t="ap-save"]');
   await expect(own.locator('.toast')).toContainText('Kavya Iyer approved');
   await own.click('[data-tab="mentors"]');
   const m = own.locator('.m-card', { hasText: 'Kavya Iyer' });
   await expect(m).toContainText('Not public yet');
+  await expect(m).toContainText('ADR Guidance · Moot Court');
+  await api('GET', '/api/me', null, '', 'menu.student@gmail.com');   // a student account to list: opening the mentor login no longer makes one
   await own.click('[data-tab="accounts"]');
   await expect(own.locator('[data-acct]').first()).toBeVisible();
   await own.close();

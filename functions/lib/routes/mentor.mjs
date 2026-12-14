@@ -1,10 +1,11 @@
 // Mentor portal routes.
 import { DAY, slotMs, stamp } from '../../../public/time.mjs';
 import { rnd, clean, maskContact } from '../util.mjs';
-import { CHANGED, mentorFees } from '../bookings.mjs';
+import { CHANGED, mentorFees, catsOf } from '../bookings.mjs';
+import { cleanAvail } from '../slots.mjs';
 
 export async function handle(ctx, req) {
-  const { store, now, MAIL_OFF, ok, err, audit, bookingMails, actor, settings, bookings, declinesThisMonth, msgsFor, mentorView, altChoicesFor, takenSet, offerSlots, cleanLink, loadFile } = ctx;
+  const { store, now, MAIL_OFF, ok, err, audit, bookingMails, later, actor, settings, bookings, declinesThisMonth, msgsFor, mentorView, altChoicesFor, takenSet, offerSlots, cleanLink, loadFile } = ctx;
   const { method, seg, body, ip, cookies } = req;
   const p0 = seg[0], p1 = seg[1], p2 = seg[2], p3 = seg[3];
     if (p0 === 'mentor') {
@@ -12,13 +13,15 @@ export async function handle(ctx, req) {
       const m = a.mentor; const sets = await settings();
       const declines = async () => { const n = (await declinesThisMonth(m.id, m)).length; return { count: n, limit: sets.declineLimit, autoPause: sets.autoPause !== false, level: n === 0 ? 'none' : n < sets.declineLimit ? 'warning' : n === sets.declineLimit ? 'final' : 'over' }; };
       if (p1 === 'me' && method === 'GET') {
-        const fb = {}; (await store.all('feedback')).forEach(f => { fb[f.bookingId] = f; });
-        const mine = (await bookings()).filter(b => b.mentorId === m.id && (b.pay === 'paid' || b.pay === 'manual' || b.pay === 'free') && b.status !== 'cancelled' && b.payment_status !== 'paid_needs_new_time');   // that one reaches the mentor once the student picks a time
+        // independent reads, so they run together
+        const [fbs, all, msgs, altChoices, dec] = await Promise.all([store.all('feedback'), bookings(), store.all('msg'), altChoicesFor(m.id), declines()]);
+        const fb = {}; fbs.forEach(f => { fb[f.bookingId] = f; });
+        const mine = all.filter(b => b.mentorId === m.id && (b.pay === 'paid' || b.pay === 'manual' || b.pay === 'free') && b.status !== 'cancelled' && b.payment_status !== 'paid_needs_new_time');   // that one reaches the mentor once the student picks a time
         const ids = new Set(mine.map(b => b.id)); const mm = {};
-        (await store.all('msg')).filter(x => ids.has(x.b)).sort((x, y) => x.at - y.at).forEach(x => { (mm[x.b] = mm[x.b] || []).push({ from: x.from, text: x.text, at: stamp(x.at), ts: x.at }); });
-        return ok({ name: m.name, cat: m.cat, fees: mentorFees(m), avail: m.avail || [], perms: a.perms, bookings: mine.map(b => mentorView(b, fb, mm, sets)), altChoices: await altChoicesFor(m.id), declines: await declines() });
+        msgs.filter(x => ids.has(x.b)).sort((x, y) => x.at - y.at).forEach(x => { (mm[x.b] = mm[x.b] || []).push({ from: x.from, text: x.text, at: stamp(x.at), ts: x.at }); });
+        return ok({ name: m.name, cat: m.cat, cats: catsOf(m), fees: mentorFees(m), avail: m.avail || [], perms: a.perms, bookings: mine.map(b => mentorView(b, fb, mm, sets)), altChoices, declines: dec });
       }
-      if (p1 === 'availability' && method === 'PUT') { m.avail = (body.avail || []).filter(k => /^[0-6]-\d{1,2}$/.test(k)).slice(0, 60); await store.put('mentor', m.id, m); return ok({ saved: true }); }
+      if (p1 === 'availability' && method === 'PUT') { m.avail = cleanAvail(body.avail); await store.put('mentor', m.id, m); return ok({ saved: true }); }
       if (p1 === 'files' && p2 && method === 'GET') {
         const f = await loadFile(p2); if (!f || !f.owner || f.owner.type !== 'booking') return err(404, 'File not found');
         const b = await store.get('booking', f.owner.id); if (!b || b.mentorId !== m.id) return err(404, 'File not found');
@@ -41,7 +44,7 @@ export async function handle(ctx, req) {
           const url = cleanLink(raw); if (!url) return err(400, 'Paste a Zoom meeting link. It must start with https:// and be on zoom.us.');
           const changed = !b.link || b.link.url !== url;
           b.link = { url, at: now() }; if (!(await save())) return err(409, CHANGED); await audit(m.name, b.id + ' added a session link');
-          if (changed && b.status === 'confirmed') await bookingMails('link', b.id);
+          if (changed && b.status === 'confirmed') await later(bookingMails('link', b.id));
           return ok({ link: url, emailed: changed && b.status === 'confirmed' && !MAIL_OFF });
         }
         if (p3 === 'room' && method === 'POST') {
@@ -54,9 +57,12 @@ export async function handle(ctx, req) {
         }
         if (p3 === 'action' && method === 'POST') {
           const act = body.action; let warn = null;
+          // A repeat (a double click, a second tab) finds the booking where the first one left it: the same answer, and no second email.
+          const AFTER = { accept: 'confirmed', decline: 'repick', done: 'done' };
+          if (AFTER[act] && b.status === AFTER[act]) return ok({ done: true, declines: null });
           if (act === 'accept' && b.status === 'await') b.status = 'confirmed';
           else if (act === 'decline' && b.status === 'await') {
-            const taken = await takenSet(m.id, b.id); const asked = [...new Set((body.alts || []).filter(k => /^\d{4}-\d\d-\d\d@\d\d$/.test(k) && slotMs(k) >= now() + DAY - 3600000 && k !== b.slot && !taken.has(k)))];
+            const taken = await takenSet(m.id, b.id); const asked = [...new Set((body.alts || []).filter(k => /^\d{4}-\d\d-\d\d@\d\d(:30)?$/.test(k) && slotMs(k) >= now() + DAY - 3600000 && k !== b.slot && !taken.has(k)))];
             const few = () => err(400, 'Pick at least 2 free slots that are at least 24 hours away.');
             if (asked.length < 2) return few();
             // Claim each time before the booking offers it, so no other student can book it; a time lost meanwhile is dropped.
@@ -69,10 +75,12 @@ export async function handle(ctx, req) {
           else if (act === 'undo' && b.status === 'confirmed') b.status = 'await';
           else return err(400, 'That action is not possible right now.');
           if (!(await save())) {
-            if ((await store.get('booking', b.id)).status === 'cancelled') await store.slotRelease(b.id);   // times offered just now
+            const st = (await store.get('booking', b.id)).status;
+            if (st === 'cancelled') await store.slotRelease(b.id);   // times offered just now
+            else if (act === 'accept' && st === 'confirmed') return ok({ done: true, declines: null });   // a parallel accept saved first and sent the emails
             return err(409, CHANGED);
           }
-          await bookingMails(act === 'accept' ? 'confirmed' : act === 'decline' ? 'newtimes' : 'changed', b.id);
+          await later(bookingMails(act === 'accept' ? 'confirmed' : act === 'decline' ? 'newtimes' : 'changed', b.id));
           if (act === 'decline') {
             await store.put('declog', m.id + ':' + now() + ':' + rnd(3), { mentorId: m.id, bookingId: b.id, at: now() });
             const d = await declines();

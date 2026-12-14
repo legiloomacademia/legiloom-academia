@@ -3,8 +3,9 @@ import { PATHS, PERMS, PERM_IDS, BLOCKING, demoMode } from '../../../public/conf
 import { DAY, istParts, dateKey, slotMs, slotLabel, stamp, monthStart, weekKey, weekLabel } from '../../../public/time.mjs';
 import { clean, num, maskAcc } from '../util.mjs';
 import { validEmail, validName, normPhone, showPhone, txt } from '../../../public/validate.mjs';
-import { CHANGED, mentorFees } from '../bookings.mjs';
+import { CHANGED, mentorFees, catsOf, cleanCats } from '../bookings.mjs';
 import { defaultAvail } from '../seed.mjs';
+import { cleanAvail } from '../slots.mjs';
 import { paidFields, paymentStatus } from '../payments.mjs';
 import { maskEmail } from '../accounts.mjs';
 
@@ -13,7 +14,7 @@ const DEMAND_BASE = { corporate: { count: 15, price: '₹299' } };   // demo mod
 const nextId = (rows, prefix) => prefix + (rows.reduce((mx, x) => Math.max(mx, parseInt(x.id.slice(1)) || 0), 0) + 1);
 
 export async function handle(ctx, req) {
-  const { store, env, now, DEMO, MAIL_OFF, ok, err, take, audit, endSessionsOf, reissueAccess, sendMail, bookingMails, newSession, endSession, actor, can, settings, settingsFor, mentors, bookings, pathsLive, payments, paidView, adminView, altChoicesFor, holdSlot, offerSlots, mailCtx, compose, MAIL_LABEL, MAIL_CAP, seedOnce, loadFile, checkFile, saveFile, SHOW_OTP, ADMIN_EMAIL, ADMIN_PASSWORD, sessionCookie } = ctx;
+  const { store, env, now, DEMO, MAIL_OFF, ok, err, take, audit, endSessionsOf, reissueAccess, sendMail, bookingMails, later, newSession, endSession, actor, can, settings, settingsFor, mentors, bookings, pathsLive, payments, paidView, adminView, altChoicesFor, holdSlot, offerSlots, mailCtx, compose, MAIL_LABEL, MAIL_CAP, seedOnce, loadFile, checkFile, saveFile, SHOW_OTP, ADMIN_EMAIL, ADMIN_PASSWORD, sessionCookie } = ctx;
   const { method, seg, body, ip, cookies } = req;
   const p0 = seg[0], p1 = seg[1], p2 = seg[2], p3 = seg[3];
     if (p0 === 'admin' && p1 === 'login' && method === 'POST') {
@@ -39,19 +40,19 @@ export async function handle(ctx, req) {
         const fbs = await store.all('feedback'); const fbmap = {}; fbs.forEach(f => { fbmap[f.bookingId] = f; });
         const all = await bookings();
         const out = { me: { kind: a.kind, name: a.name, owner: !!a.owner, perms: a.perms }, settings: settingsFor(a, sets), permList: PERMS, paths: (await pathsLive(ms)).filter(p => !p.other).map(p => ({ id: p.id, name: p.name })),
-          mentors: ms.map(m => ({ id: m.id, name: m.name, cat: m.cat, active: m.active !== false })) };
+          mentors: ms.map(m => ({ id: m.id, name: m.name, cat: m.cat, cats: catsOf(m), active: m.active !== false })) };
         const fullContact = can(a, 'bookings') || can(a, 'transactions');
         if (can(a, 'bookings') || can(a, 'transactions') || can(a, 'payouts')) out.bookings = all.filter(b => fullContact || !paymentStatus(b).startsWith('refund')).map(b => adminView(b, mmap, fbmap, fullContact, can(a, 'bookings'), a.owner));   // payouts-only staff see no refunds
         if (can(a, 'research')) {
           const staff = await store.all('staff');
           out.research = (await store.all('research')).filter(r => !r.reserved).sort((x, y) => y.createdAt - x.createdAt).map(r => { const v = Object.assign(paidView(r, a.owner), { created: stamp(r.createdAt), due: stamp(r.dueAt), hoursLeft: Math.ceil((r.dueAt - now()) / 3600000), phoneShown: showPhone(r.phone),
             assigneeName: r.assignee ? (r.assignee.kind === 'staff' ? (staff.find(s => s.id === r.assignee.id) || {}).name : (mmap[r.assignee.id] || {}).name) || '' : '', resultAt: r.result ? stamp(r.result.at) : '' }); if (!can(a, 'bookings')) delete v.guardian; return v; });   // the guardian: owner and bookings only, as on bookings
-          out.reviewers = staff.filter(s => s.active && (s.perms || []).includes('research')).map(s => ({ key: 'staff:' + s.id, name: s.name + ' (team)' })).concat(ms.filter(m => m.active !== false && (m.cat === 'research' || (m.perms || []).includes('research'))).map(m => ({ key: 'mentor:' + m.id, name: m.name + ' (mentor)' })));
+          out.reviewers = staff.filter(s => s.active && (s.perms || []).includes('research')).map(s => ({ key: 'staff:' + s.id, name: s.name + ' (team)' })).concat(ms.filter(m => m.active !== false && (catsOf(m).includes('research') || (m.perms || []).includes('research'))).map(m => ({ key: 'mentor:' + m.id, name: m.name + ' (mentor)' })));
         }
         if (can(a, 'feedback')) out.feedback = fbs.sort((x, y) => y.at - x.at).map(f => { const b = all.find(x => x.id === f.bookingId) || {}; return Object.assign({}, f, { at: stamp(f.at), student: b.student || '', mentor: (mmap[f.mentorId] || {}).name || '', slotLabel: slotLabel(b.slot) }); });
         if (can(a, 'requests')) {
           const ints = await store.all('interest'); const live = (await store.get('meta', 'live')) || {};
-          out.demand = PATHS.filter(x => x.id === 'corporate').map(x => { const base = (DEMO && DEMAND_BASE[x.id]) || { count: 0, price: 'not given' }; const mine = ints.filter(i => i.path === x.id); return { id: x.id, name: x.name, count: base.count + mine.length, real: mine.length, price: base.price, latest: mine.length ? stamp(Math.max(...mine.map(i => i.at))) : 'none yet', live: !!live[x.id] || ms.some(m => m.cat === x.id && m.active !== false), contacts: mine.map(i => ({ name: i.name || '', phone: showPhone(i.phone), email: i.email, price: i.price, note: i.note })) }; });
+          out.demand = PATHS.filter(x => x.id === 'corporate').map(x => { const base = (DEMO && DEMAND_BASE[x.id]) || { count: 0, price: 'not given' }; const mine = ints.filter(i => i.path === x.id); return { id: x.id, name: x.name, count: base.count + mine.length, real: mine.length, price: base.price, latest: mine.length ? stamp(Math.max(...mine.map(i => i.at))) : 'none yet', live: !!live[x.id] || ms.some(m => catsOf(m).includes(x.id) && m.active !== false), contacts: mine.map(i => ({ name: i.name || '', phone: showPhone(i.phone), email: i.email, price: i.price, note: i.note })) }; });
           out.other = ints.filter(i => i.path === 'other').sort((x, y) => y.at - x.at).map(i => ({ name: i.name || '', phone: showPhone(i.phone), email: i.email, price: i.price, note: i.note, at: stamp(i.at) }));
         }
         if (can(a, 'payouts')) {
@@ -72,11 +73,11 @@ export async function handle(ctx, req) {
           const tx = (d, type, name, amount) => ({ id: d.id, type, name, amount, status: paymentStatus(d), received: d.amount_received_paise === undefined ? null : d.amount_received_paise / 100, paymentId: d.pid || '', manual: d.pay === 'manual', created: stamp(d.createdAt), receivedAt: d.payment_received_at ? stamp(d.payment_received_at) : '',
             refund: d.refund ? { by: d.refund.started_by, started: stamp(d.refund.started_at), done: d.refund.done_at ? stamp(d.refund.done_at) : '', problem: d.refund.problem || '' } : null, canRefund: payments.canRefund(d), note: d.payment_problem || '', ts: d.createdAt });
           out.transactions = all.filter(b => b.pay !== 'free').map(b => tx(b, 'Session', b.student, b.amount || 0)).concat((await store.all('research')).filter(r => !r.reserved).map(r => tx(r, 'Paper', r.name, r.fee || 0))).sort((x, y) => y.ts - x.ts);
-          out.mentorsFull = ms.map(m => ({ id: m.id, hidden: !!m.hidden, fees: mentorFees(m), name: m.name, role: m.role, cat: m.cat, about: m.about, exp: m.exp, langs: m.langs, phone: m.phone, phoneShown: showPhone(m.phone), email: m.email || '', payout: m.payout || { method: '' }, active: m.active !== false, perms: m.perms || [], pausedWhy: m.pausedWhy || '', sessions: all.filter(b => b.mentorId === m.id && b.status === 'done').length }));
+          out.mentorsFull = ms.map(m => ({ id: m.id, hidden: !!m.hidden, fees: mentorFees(m), name: m.name, role: m.role, cat: m.cat, cats: catsOf(m), avail: m.avail || [], about: m.about, exp: m.exp, langs: m.langs, phone: m.phone, phoneShown: showPhone(m.phone), email: m.email || '', payout: m.payout || { method: '' }, active: m.active !== false, perms: m.perms || [], pausedWhy: m.pausedWhy || '', sessions: all.filter(b => b.mentorId === m.id && b.status === 'done').length }));
           out.staff = (await store.all('staff')).sort((x, y) => x.id.localeCompare(y.id)).map(s => Object.assign({}, s, { phoneShown: showPhone(s.phone) }));
           // Pending first, then newest.
           out.accessRequests = (await store.all('accessreq')).sort((x, y) => (x.status === 'pending' ? 0 : 1) - (y.status === 'pending' ? 0 : 1) || y.at - x.at)
-            .map(r => ({ email: r.email, role: r.role, name: r.name, phone: r.phone, phoneShown: showPhone(r.phone), area: r.area || '', areaName: (PATHS.find(p => p.id === r.area) || {}).name || '', bio: r.bio || '', years: r.years ?? null, status: r.status, at: stamp(r.at), ts: r.at, decided: r.decidedAt ? stamp(r.decidedAt) + ' by ' + r.decidedBy : '', why: r.why || '' }));
+            .map(r => ({ email: r.email, role: r.role, name: r.name, phone: r.phone, phoneShown: showPhone(r.phone), area: r.area || '', areaName: (PATHS.find(p => p.id === r.area) || {}).name || '', areas: catsOf({ cats: r.areas, cat: r.area }), areaNames: catsOf({ cats: r.areas, cat: r.area }).map(c => (PATHS.find(p => p.id === c) || {}).name || c), bio: r.bio || '', years: r.years ?? null, status: r.status, at: stamp(r.at), ts: r.at, decided: r.decidedAt ? stamp(r.decidedAt) + ' by ' + r.decidedBy : '', why: r.why || '' }));
         }
         // Email outbox: what each student and mentor was sent (and what is scheduled). Access tokens are never shown.
         // Research mails need 'research', access-request mails only the owner, every other mail 'bookings'.
@@ -146,9 +147,8 @@ export async function handle(ctx, req) {
         if (save) { if (!(await store.saveBooked(b, prev))) return err(409, 'That time was just taken. Please try again.'); }
         else if (!(await store.swap('booking', b.id, prev, b))) return err(409, CHANGED);   // a payment or refund event arrived meanwhile
         await audit(a.name, b.id + ' ' + msg);
-        if (mailEv === 'resend') { const c = await mailCtx(b.id); await sendMail('student_link', { email: b.email, name: b.student, role: 'student' }, c); await sendMail('mentor_confirmed', { email: c.m.email, name: c.m.name, role: 'mentor' }, c); }
-        else if (mailEv === 'resendreq') { const c = await mailCtx(b.id); await sendMail('student_paid', { email: b.email, name: b.student, role: 'student' }, c); await sendMail('mentor_request', { email: c.m.email, name: c.m.name, role: 'mentor' }, c); }
-        else await bookingMails(mailEv || 'changed', b.id);
+        const resend = async (toStudent, toMentor) => { const c = await mailCtx(b.id); await sendMail(toStudent, { email: b.email, name: b.student, role: 'student' }, c); await sendMail(toMentor, { email: c.m.email, name: c.m.name, role: 'mentor' }, c); };
+        await later(mailEv === 'resend' ? resend('student_link', 'mentor_confirmed') : mailEv === 'resendreq' ? resend('student_paid', 'mentor_request') : bookingMails(mailEv || 'changed', b.id));
         return ok({ done: true, msg });
       }
 
@@ -226,9 +226,9 @@ export async function handle(ctx, req) {
         return ok({ saved: changes.length, msg: changes.length ? 'Fees updated for ' + changes.length + ' mentor' + (changes.length > 1 ? 's' : '') + '. Students see the new prices now.' : 'No fee changed.' });
       }
       if (p1 === 'mentors' && !p2 && method === 'POST') {
-        const name = clean(body.name, 80), role = clean(body.role, 80), catId = String(body.cat || ''), phone = normPhone(body.phone), email = clean(body.email, 120);
+        const name = clean(body.name, 80), role = clean(body.role, 80), cats = cleanCats(Array.isArray(body.cats) ? body.cats : [body.cat]), catId = cats[0], phone = normPhone(body.phone), email = clean(body.email, 120);
         if (name.length < 3) return err(400, 'Enter the mentor’s full name.');
-        if (!PATHS.some(p => p.id === catId && !p.other)) return err(400, 'Choose a category.');
+        if (!cats.length) return err(400, 'Choose at least one career path.');
         if (!validName(name)) return err(400, 'Enter the mentor’s full name using letters only.');
         if (!validEmail(email)) return err(400, 'Enter a valid email address. The mentor logs in with it and gets every notification there.');
         if (!phone) return err(400, 'Enter a valid 10-digit mobile number.');
@@ -241,12 +241,29 @@ export async function handle(ctx, req) {
         if (po.method === 'upi') { const upi = clean(po.upi, 60); if (!/^[\w.-]{2,}@[a-zA-Z]{2,}$/.test(upi)) return err(400, 'Enter a valid UPI ID, for example name@okaxis.'); payout = { method: 'upi', upi }; }
         else if (po.method === 'bank') { const acc = String(po.acc || '').replace(/\s/g, ''), ifsc = clean(po.ifsc, 11).toUpperCase(); if (!/^\d{9,18}$/.test(acc)) return err(400, 'Enter a valid bank account number (9 to 18 digits).'); if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc)) return err(400, 'Enter a valid IFSC code, for example HDFC0001234.'); payout = { method: 'bank', holder: clean(po.holder, 80) || name, acc, ifsc, bank: clean(po.bank, 60) }; }
         let m;
-        if (body.id) { m = await store.get('mentor', body.id); if (!m) return err(404, 'Mentor not found'); Object.assign(m, { name, role: role || m.role, cat: catId, about: clean(body.about, 400) || m.about, exp: clean(body.exp, 40) || m.exp, langs: clean(body.langs, 80) || m.langs, phone, email: em, fees: { p10: f10, p20: f20 }, payout: payout.method ? payout : m.payout }); }
+        if (body.id) { m = await store.get('mentor', body.id); if (!m) return err(404, 'Mentor not found'); Object.assign(m, { name, role: role || m.role, cat: catId, cats, about: clean(body.about, 400) || m.about, exp: clean(body.exp, 40) || m.exp, langs: clean(body.langs, 80) || m.langs, phone, email: em, fees: { p10: f10, p20: f20 }, payout: payout.method ? payout : m.payout }); if (Array.isArray(body.avail)) m.avail = cleanAvail(body.avail); }
         else {
-          m = { id: nextId(ms, 'm'), cat: catId, name, role: role || (PATHS.find(p => p.id === catId).name + ' mentor'), about: clean(body.about, 400) || 'New mentor on Legiloom Academia.', exp: clean(body.exp, 40) || 'Experienced mentor', langs: clean(body.langs, 80) || 'English', phone, email: em, fees: { p10: f10, p20: f20 }, payout, avail: defaultAvail(), active: true, perms: [], joined: now() };
+          m = { id: nextId(ms, 'm'), cat: catId, cats, name, role: role || (PATHS.find(p => p.id === catId).name + ' mentor'), about: clean(body.about, 400) || 'New mentor on Legiloom Academia.', exp: clean(body.exp, 40) || 'Experienced mentor', langs: clean(body.langs, 80) || 'English', phone, email: em, fees: { p10: f10, p20: f20 }, payout, avail: Array.isArray(body.avail) ? cleanAvail(body.avail) : defaultAvail(), active: true, perms: [], joined: now() };
         }
-        await store.put('mentor', m.id, m); await audit('admin', (body.id ? 'updated mentor ' : 'registered mentor ') + m.name + ' (' + catId + ')');
+        await store.put('mentor', m.id, m); await audit('admin', (body.id ? 'updated mentor ' : 'registered mentor ') + m.name + ' (' + cats.join(', ') + ')');
         return ok({ done: true, id: m.id, msg: (body.id ? 'Saved ' : 'Registered ') + m.name + '. They log in with ' + em + '.' });
+      }
+      // Sets every mentor's weekly pattern to the default slots. Only the avail field changes: bookings and booked times are separate
+      // records and stay as they are. Running it again changes nothing. swap: a pause or edit made meanwhile is kept, then retried.
+      if (p1 === 'mentors' && p2 === 'default-slots' && !p3 && method === 'POST') {
+        const def = defaultAvail(), same = m => JSON.stringify([...(m.avail || [])].sort()) === JSON.stringify([...def].sort());
+        let changed = 0, kept = 0, missed = [];
+        for (const { id } of await mentors()) {
+          let done = false;
+          for (let i = 0; i < 3 && !done; i++) {
+            const m = await store.get('mentor', id); if (!m) { done = true; break; }
+            if (same(m)) { kept++; done = true; } else if (await store.swap('mentor', id, m, { ...m, avail: def })) { changed++; done = true; }
+          }
+          if (!done) missed.push(id);
+        }
+        await audit(a.name, 'applied the default slots to ' + changed + ' mentor(s)' + (missed.length ? ', not to ' + missed.join(', ') : ''));
+        const msg = changed ? 'Default slots applied to ' + changed + ' mentor' + (changed > 1 ? 's' : '') + (kept ? '; ' + kept + ' already had them' : '') + '. Bookings were not changed.' : 'Every mentor already has the default slots. Nothing changed.';
+        return ok({ done: true, changed, kept, missed, msg: msg + (missed.length ? ' Not changed, please try again: ' + missed.join(', ') + '.' : '') });
       }
       if (p1 === 'mentors' && p2 && p3 === 'action' && method === 'POST') {
         const m = await store.get('mentor', p2); if (!m) return err(404, 'Mentor not found');
@@ -313,26 +330,32 @@ export async function handle(ctx, req) {
       // An access request: approve makes the mentor (hidden until activated) or team member (no sections); reject starts the 7-day wait.
       if (p1 === 'access-requests' && p2 && p3 === 'action' && method === 'POST') {
         let em; try { em = decodeURIComponent(p2).toLowerCase(); } catch { return err(404, 'Request not found'); }
-        const r = await store.get('accessreq', em); if (!r) return err(404, 'Request not found');
+        const r = await store.get('accessreq', em);
+        // A repeated approve (a double click, a second tab) finds the request gone and the email registered: the same answer, no second email.
+        // shortcut: two approves at the very same moment can both pass; the page sends one at a time. Claim the row first if two admins ever race.
+        if (!r) return body.action === 'approve' && (await emailTaken(em)) ? ok({ done: true, msg: 'This email already has access.' }) : err(404, 'Request not found');
         if (r.status !== 'pending') return err(409, 'This request was already decided.');
         const what = (r.role === 'mentor' ? 'mentor' : 'team') + ' access for ' + maskEmail(em);
         if (body.action === 'approve') {
           if (await emailTaken(em)) return err(409, 'This email is already registered.');
           if (r.role === 'mentor') {
-            const path = PATHS.find(p => p.id === r.area) || {}, id = nextId(await mentors(), 'm');
-            await store.put('mentor', id, { id, cat: r.area, name: r.name, role: (path.name || 'Legal') + ' mentor', about: r.bio, exp: r.years + ' yrs experience', langs: 'English', phone: r.phone, email: em, fees: { p10: 0, p20: 0 }, payout: { method: '' }, avail: defaultAvail(), active: true, hidden: true, joined: now() });
+            // The admin's tick-list decides; the request alone gives no path. An older page sends none: the requested ones, ticked by default.
+            const cats = cleanCats(Array.isArray(body.cats) ? body.cats : catsOf({ cats: r.areas, cat: r.area }));
+            if (!cats.length) return err(400, 'Choose at least one career path for this mentor.');
+            const path = PATHS.find(p => p.id === cats[0]) || {}, id = nextId(await mentors(), 'm');
+            await store.put('mentor', id, { id, cat: cats[0], cats, name: r.name, role: (path.name || 'Legal') + ' mentor', about: r.bio, exp: r.years + ' yrs experience', langs: 'English', phone: r.phone, email: em, fees: { p10: 0, p20: 0 }, payout: { method: '' }, avail: defaultAvail(), active: true, hidden: true, joined: now() });
           } else {
             const id = nextId(await store.all('staff'), 's');
             await store.put('staff', id, { id, name: r.name, phone: r.phone, email: em, title: 'Team member', perms: [], active: true, joined: now() });
           }
           await store.del('accessreq', em); await audit(a.name, 'approved ' + what);
-          await sendMail('access_approved', { email: em, name: r.name, role: r.role }, { q: r });
+          await later(sendMail('access_approved', { email: em, name: r.name, role: r.role }, { q: r }));
           return ok({ done: true, msg: r.name + ' approved.' + (r.role === 'mentor' ? ' Add their fees and payout details, then activate them.' : ' Give them the sections they need in Team.') });
         }
         if (body.action === 'reject') {
           await store.put('accessreq', em, { ...r, status: 'rejected', decidedAt: now(), decidedBy: a.name, why: clean(body.reason, 200) });
           await audit(a.name, 'rejected ' + what);
-          await sendMail('access_rejected', { email: em, name: r.name, role: r.role }, { q: r });
+          await later(sendMail('access_rejected', { email: em, name: r.name, role: r.role }, { q: r }));
           return ok({ done: true, msg: r.name + ' rejected. They can ask again after 7 days.' });
         }
         return err(400, 'Unknown action');

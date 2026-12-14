@@ -119,7 +119,7 @@ test('full walkthrough: research desk, free booking, chat, Zoom link, feedback, 
     T('mentor email masked in chat', !/kavita@gmail/.test(await p.textContent('#m-detail .chatlog')));
     await p.click('#m-detail button:has-text("Mark session held")'); await sleep(800);
     T('marked held, waiting for admin verification', /admin will confirm/i.test(await p.textContent('#m-detail')));
-    await p.click('button:has-text("Log out")');
+    await Promise.all([p.waitForEvent('load'), p.click('button:has-text("Log out")')]);   // Log out ends with a fresh page
   });
 
   await test.step('student: review, feedback, "something else" form', async () => {
@@ -172,11 +172,12 @@ test('full walkthrough: research desk, free booking, chat, Zoom link, feedback, 
     await p.click('[data-tab="requests"]'); await sleep(300);
     T('"something else" request listed with its price', /₹750/.test(await p.textContent('.a-main')));
     await p.click('[data-tab="mentors"]'); await p.click('[data-t="add-mentor"]'); await p.waitForSelector('.modal');
-    await p.fill('[data-t="mf-name"]', 'Adv. Sameer Khan'); await p.selectOption('[data-t="mf-cat"]', 'adr'); await p.fill('[data-t="mf-phone"]', '9811199999');
+    await p.fill('[data-t="mf-name"]', 'Adv. Sameer Khan'); await p.check('[data-t="mf-cat-adr"]'); await p.check('[data-t="mf-cat-moot"]'); await p.fill('[data-t="mf-phone"]', '9811199999');
     await p.fill('[data-t="mf-email"]', 'sameer.khan@example.com'); await p.fill('[data-t="mf-p10"]', '249'); await p.fill('[data-t="mf-p20"]', '449');
     await p.fill('.modal input[placeholder="name@okaxis"]', 'sameer@okaxis');
     await p.click('[data-t="mf-save"]'); await sleep(900);
     T('mentor registered with fees', /Sameer Khan/.test(await p.textContent('.a-main')) && /₹249 · 20 min ₹449/.test(await p.textContent('[data-mentor="m13"]')) && !(await p.$('.modal')), await toast());
+    T('mentor registered under both paths', /ADR Guidance · Moot Court/.test(await p.textContent('[data-mentor="m13"]')));
     await p.click('[data-tab="team"]'); await p.click('[data-t="add-team"]'); await p.waitForSelector('.modal');
     await p.fill('[data-t="tf-name"]', 'Priya Publications'); await p.fill('[data-t="tf-phone"]', '9000000199'); await p.fill('[data-t="tf-email"]', 'priya.pub@example.com');
     await p.locator('.modal .perm-list label', { hasText: /research/i }).locator('input').check();
@@ -189,7 +190,7 @@ test('full walkthrough: research desk, free booking, chat, Zoom link, feedback, 
     await p.click('[data-tab="mail"]'); await sleep(300);
     const mails = await p.textContent('.a-main');
     T('Emails tab lists the walkthrough\'s emails', /kriti@college\.edu/.test(mails) && /Meeting link/.test(mails) && /Payment received|Request received/.test(mails) && /Report ready/.test(mails), mails.slice(0, 300));
-    await p.click('.a-head button:has-text("Log out")'); await sleep(500);
+    await Promise.all([p.waitForEvent('load'), p.click('.a-head button:has-text("Log out")')]);   // Log out ends with a fresh page
   });
 
   await test.step('team member sees only the granted section', async () => {
@@ -201,7 +202,7 @@ test('full walkthrough: research desk, free booking, chat, Zoom link, feedback, 
     // Task 24 (F27): research staff also get the research mails in the Emails tab
     T('team member sees only the research desk and its emails', ttabs.join() === 'research,mail', ttabs.join());
     T('team member has no reset button', !(await p.$('.a-head button:has-text("Reset")')));
-    await p.click('.a-head button:has-text("Log out")');
+    await Promise.all([p.waitForEvent('load'), p.click('.a-head button:has-text("Log out")')]);   // Log out ends with a fresh page
   });
 
   await test.step('mentor decline warning', async () => {

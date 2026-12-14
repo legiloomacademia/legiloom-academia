@@ -97,13 +97,13 @@ test('the legal pages and footer show the support email and never the old one', 
 
 // Task 26C: the website helpline is the client's number, with no placeholder note.
 test('the helpline shows the client number in the footer, the help box and the legal pages', async ({ page, request }) => {
-  const HELPLINE = '+91 91423 34185';
+  const HELPLINE = '+91 93419 00487';
   await page.goto('/'); await page.waitForSelector('footer .foot-links');
   check('footer helpline', (await page.textContent('footer')).includes('Helpline: ' + HELPLINE));
   check('help group box helpline', (await page.textContent('#help')).includes('Helpline: ' + HELPLINE + '.'));
   await open(page, '#/terms');
   check('legal page helpline', (await page.textContent('#legal')).includes('helpline ' + HELPLINE));
   const html = await (await request.get('/')).text();
-  const OLD = new RegExp('test ' + 'number|90000 ' + '12345', 'i');
+  const OLD = new RegExp('test ' + 'number|90000 ' + '12345|91423 ' + '34185', 'i');
   check('no placeholder note and no old number anywhere on the page', !OLD.test(html), html.match(OLD));
 });

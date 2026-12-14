@@ -9,14 +9,15 @@ export async function handle(ctx, req) {
   const { method, seg, body, ip, cookies } = req;
   const p0 = seg[0], p1 = seg[1];
     if (p0 === 'session' && !p1 && method === 'GET') {
-      const a = await actor(cookies.admin), m = await actor(cookies.mentor);
+      const [a, m] = await Promise.all([actor(cookies.admin), actor(cookies.mentor)]);
       return ok({ admin: a ? { name: a.name, owner: !!a.owner } : null, mentor: m ? { name: m.name } : null, accounts: ACCOUNTS, clerkKey: clerk.key });
     }
-    // Ends only the named console's session: a mentor whose team console runs on the mentor cookie keeps it when leaving the team console.
+    // Ends the named console's session (a mentor leaving the team console keeps the mentor cookie it runs on), or with 'all' both: the page's Log out.
     if (p0 === 'logout' && !p1 && method === 'POST') {
-      if (body.as !== 'admin' && body.as !== 'mentor') return badFields({ as: 'Say which console to log out of: admin or mentor.' });
-      await endSession(cookies[body.as]);
-      return ok({ done: true }, [sessionCookie(body.as, '', 0)]);
+      const as = body.as === 'all' ? ['admin', 'mentor'] : [body.as];
+      if (!as.every(x => x === 'admin' || x === 'mentor')) return badFields({ as: 'Say which console to log out of: admin, mentor or all.' });
+      await Promise.all(as.map(x => endSession(cookies[x])));
+      return ok({ done: true }, as.map(x => sessionCookie(x, '', 0)));
     }
     const loginKinds = { mentor: 'mentor', team: 'staff' };
     if (!loginKinds[p0]) return null;

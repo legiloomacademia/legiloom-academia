@@ -2,7 +2,7 @@
 import { PATHS } from '../../../public/config.mjs';
 import { DAY, stamp } from '../../../public/time.mjs';
 import { rnd, clean, oneLine, maskContact } from '../util.mjs';
-import { mentorFees } from '../bookings.mjs';
+import { mentorFees, catsOf } from '../bookings.mjs';
 import { SUGG, classify, redactForAi } from '../ai.mjs';
 import { validateForm, normPhone } from '../../../public/validate.mjs';
 
@@ -13,7 +13,7 @@ export async function handle(ctx, req) {
     if (p0 === 'mentors' && method === 'GET') {
       const ms = await mentors(); const sets = await settings();
       return ok({ paths: await pathsLive(ms), fees: { check: sets.checkFee, remove: sets.removeFee }, waGroup: sets.waGroup || '',
-        mentors: ms.filter(m => m.active !== false && !m.hidden).map(m => ({ id: m.id, cat: m.cat, name: m.name, role: m.role, about: m.about, exp: m.exp, langs: m.langs, fees: mentorFees(m) })) });
+        mentors: ms.filter(m => m.active !== false && !m.hidden).map(m => ({ id: m.id, cat: m.cat, cats: catsOf(m), name: m.name, role: m.role, about: m.about, exp: m.exp, langs: m.langs, fees: mentorFees(m) })) });
     }
     // Public reviews: every rating students left after a session (first name and initial only).
     if (p0 === 'reviews' && method === 'GET') {
@@ -23,7 +23,7 @@ export async function handle(ctx, req) {
       for (const f of fbs) {
         const b = await store.get('booking', f.bookingId); if (!b) continue; const mm = mmap[f.mentorId] || {};
         const parts = String(b.student || 'Student').trim().split(/\s+/);
-        list.push({ rating: f.rating, text: maskContact(f.text || ''), who: parts[0] + (parts[1] ? ' ' + parts[1][0] + '.' : ''), college: b.college || '', mentor: mm.name || '', path: (PATHS.find(x => x.id === mm.cat) || {}).name || '', at: stamp(f.at).split(',')[0] });
+        list.push({ rating: f.rating, text: maskContact(f.text || ''), who: parts[0] + (parts[1] ? ' ' + parts[1][0] + '.' : ''), college: b.college || '', mentor: mm.name || '', path: catsOf(mm).map(c => (PATHS.find(x => x.id === c) || {}).name).filter(Boolean).join(' · '), at: stamp(f.at).split(',')[0] });
       }
       const avg = list.length ? Math.round(list.reduce((a, x) => a + x.rating, 0) / list.length * 10) / 10 : 0;
       return ok({ count: list.length, avg, reviews: list });
