@@ -135,7 +135,7 @@ test('the Emails tab shows held emails as not sent', async ({ page, context }) =
 // ---- 3. About ----
 test('About has no placeholder people and no demo note', async ({ page }) => {
   await page.goto('/');
-  await expect(page.locator('#about')).toContainText('Legiloom Academia connects law students');
+  await expect(page.locator('#about')).toContainText('LEGILOOM Academia is a career guidance and professional mentorship platform');
   await expect(page.locator('[data-t="team-member"], [data-t="about-note"]')).toHaveCount(0);
   expect(await page.textContent('#about')).not.toMatch(/founder|team member|short description|demo/i);
 });

@@ -258,7 +258,7 @@ Real mentors are added the same way, or by approving their request in **Access r
 
 - [ ] `/#/terms` and `/#/privacy`: no square brackets, no "Insert", and the right name, address, email and website.
 - [ ] No page says "free" or "demo". Before payments open, none says "Razorpay" either. The About section shows no people, or only real ones the client approved.
-- [ ] The client confirms both phone numbers are answered: the site shows +91 91423 34185, while four of the emails and the grievance contact show +91 93419 00487.
+- [ ] The client confirms the helpline +91 93419 00487 is answered. The site, the emails and the grievance contact all show it (set once as `HELPLINE` in `public/config.mjs`).
 - [ ] The client's lawyer has approved the AI sentence in Privacy section 6 (Q21 in `docs/client-questions.md`).
 
 ## 4. Go-live gate

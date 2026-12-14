@@ -981,7 +981,11 @@ body.noscroll{overflow:hidden}
     <div style="display:flex;flex-direction:column;gap:10px;max-width:820px;">
       <span style="font-weight:800;font-size:14px;color:var(--acc);letter-spacing:.04em;text-transform:uppercase;">About us</span>
       <h2 class="disp" style="margin:0;font-size:clamp(30px,4vw,40px);font-weight:800;">About {{ brand }}</h2>
-      <p style="margin:0;font-size:17px;line-height:1.6;color:var(--ink2);">{{ about.text }}</p>
+      <template v-for="b in about.blocks">
+        <h3 v-if="b.h" class="disp" style="margin:10px 0 0;font-size:22px;font-weight:800;">{{ b.h }}</h3>
+        <p v-for="t in b.p" style="margin:0;font-size:17px;line-height:1.6;color:var(--ink2);">{{ t }}</p>
+        <ul v-if="b.ul" style="margin:0;padding-left:22px;display:flex;flex-direction:column;gap:8px;font-size:17px;line-height:1.6;color:var(--ink2);"><li v-for="u in b.ul"><b>{{ u[0] }}:</b> {{ u[1] }}</li></ul>
+      </template>
     </div>
     <div v-if="about.team.length" class="team-grid">
       <div v-for="t in about.team" class="card team-card" data-t="team-member">
@@ -1066,6 +1070,7 @@ body.noscroll{overflow:hidden}
             <label :class="['fld', reqFe.bio?'bad':'']"><span>Short bio or qualification</span><textarea v-model="req.bio" maxlength="600" placeholder="Where you practise or teach, and what you can help students with" data-t="req-bio"></textarea><small v-if="reqFe.bio" class="ferr">{{ reqFe.bio }}</small></label>
             <label :class="['fld', reqFe.years?'bad':'']"><span>Years of experience</span><input type="number" min="0" max="60" step="1" v-model="req.years" inputmode="numeric" data-t="req-years"><small v-if="reqFe.years" class="ferr">{{ reqFe.years }}</small></label>
           </template>
+          <div v-if="req.role === 'mentor'" class="note" data-t="guidelines" style="display:flex;flex-direction:column;gap:8px;"><b style="font-size:16px;">{{ guide.h }}</b><span>{{ guide.intro }}</span><ul style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px;"><li v-for="g in guide.items">{{ g }}</li></ul></div>
           <p v-if="reqErr" class="err" role="alert">{{ reqErr }}</p>
           <button type="submit" class="btn" :disabled="reqBusy" data-t="req-send">{{ reqBusy ? 'Sending…' : 'Send my request' }}</button>
         </form>
@@ -1087,6 +1092,7 @@ body.noscroll{overflow:hidden}
       <div role="group" aria-label="Mentor sections" style="display:flex;flex-wrap:wrap;gap:8px;">
         <button type="button" :aria-pressed="mTab==='req'" :class="['chip', mTab==='req'?'on':'']" style="padding:8px 14px;" @click="mTab='req'">Session requests</button>
         <button type="button" :aria-pressed="mTab==='avail'" :class="['chip', mTab==='avail'?'on':'']" style="padding:8px 14px;" @click="mTab='avail'">My availability</button>
+        <button type="button" :aria-pressed="mTab==='guide'" :class="['chip', mTab==='guide'?'on':'']" style="padding:8px 14px;" @click="mTab='guide'" data-t="m-guide-tab">Mentor guidelines</button>
       </div>
 
       <template v-if="mTab==='req'">
@@ -1172,6 +1178,8 @@ body.noscroll{overflow:hidden}
         </article>
       </template>
 
+      <div v-if="mTab==='guide'" class="card" style="padding:22px;"><div class="note" style="background:none;padding:0;font-size:16px;" data-t="guidelines"><b style="font-size:16px;">{{ guide.h }}</b><span>{{ guide.intro }}</span><ul style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px;"><li v-for="g in guide.items">{{ g }}</li></ul></div></div>
+
       <div v-if="mTab==='avail'" class="card" style="padding:22px;display:flex;flex-direction:column;gap:16px;">
         <div>
           <h2 class="disp" style="margin:0;font-size:24px;font-weight:800;">My weekly availability</h2>
@@ -1255,6 +1263,7 @@ body.noscroll{overflow:hidden}
             <label :class="['fld', reqFe.bio?'bad':'']"><span>Short bio or qualification</span><textarea v-model="req.bio" maxlength="600" placeholder="Where you practise or teach, and what you can help students with" data-t="req-bio"></textarea><small v-if="reqFe.bio" class="ferr">{{ reqFe.bio }}</small></label>
             <label :class="['fld', reqFe.years?'bad':'']"><span>Years of experience</span><input type="number" min="0" max="60" step="1" v-model="req.years" inputmode="numeric" data-t="req-years"><small v-if="reqFe.years" class="ferr">{{ reqFe.years }}</small></label>
           </template>
+          <div v-if="req.role === 'mentor'" class="note" data-t="guidelines" style="display:flex;flex-direction:column;gap:8px;"><b style="font-size:16px;">{{ guide.h }}</b><span>{{ guide.intro }}</span><ul style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px;"><li v-for="g in guide.items">{{ g }}</li></ul></div>
           <p v-if="reqErr" class="err" role="alert">{{ reqErr }}</p>
           <button type="submit" class="btn" :disabled="reqBusy" data-t="req-send">{{ reqBusy ? 'Sending…' : 'Send my request' }}</button>
         </form>
@@ -1825,13 +1834,12 @@ body.noscroll{overflow:hidden}
 
 <script src="/vue.global.prod.js"></script>
 <script type="module">
-import { PATHS, HOURS, DEGREES, SEMS, LANGS, PTYPES, REPLY_HOURS, TERMS_VERSION, PRIVACY_VERSION } from '/config.mjs';
+import { PATHS, HOURS, DEGREES, SEMS, LANGS, PTYPES, REPLY_HOURS, HELPLINE, TERMS_VERSION, PRIVACY_VERSION } from '/config.mjs';
 import { slotLabel } from '/time.mjs';
 import { validateForm, normPhone, validEmail } from '/validate.mjs';
 
 const BRAND = 'Legiloom Academia';
 const TAGLINE = 'Every aspiration deserves a direction';
-const HELPLINE = '+91 91423 34185';
 const SUPPORT_EMAIL = 'support.legiloomacademia@gmail.com'; // client question Q5 is open
 const PROBLEMS = {
   notfound: ['Page not found', 'There is no page at this address.'],
@@ -1945,8 +1953,45 @@ const STAT = { await: ['Awaiting mentor', 'tag t-wait'], confirmed: ['Confirmed'
 function blankForm() { return { adult: null, guardian: { name: '', email: '', agree: false }, name: '', phone: '', email: '', college: '', degree: '', sem: '', lang: 'English', doubt: '', challenge: '' }; }
 // About us. team: only real people, with the client's text: { name, role, bio, photo } (photos in /public/team/, photo '' shows an icon). Empty shows no cards.
 const ABOUT = {
-  text: 'Legiloom Academia connects law students and aspirants with practising lawyers, researchers and educators for one-on-one guidance. Students get honest advice on judiciary, litigation, CLAT, moots, internships and research, and help to write, check and publish their papers, so every aspiration has a clear direction.',
+  blocks: [
+    { p: [
+      'LEGILOOM Academia is a career guidance and professional mentorship platform designed to help law students and aspiring legal professionals find clarity in their academic journeys, professional interests, and future career choices.',
+      'Throughout their journey, law students encounter numerous questions, uncertainties, and challenges. Whether it is understanding a particular legal profession, choosing the right career path, preparing for competitive examinations, exploring professional opportunities, or developing practical knowledge, students often need guidance from someone who has actual experience in their chosen field.',
+      'LEGILOOM Academia aims to bridge this gap by providing participants with an opportunity to connect directly with experienced mentors through personalised one-to-one guidance calls. These interactions allow participants to discuss their doubts, ask specific questions, understand practical aspects of their chosen fields, and receive relevant guidance from professionals with approximately 3-4 years or more of experience in their respective areas.',
+      'We aim to make professional guidance more accessible by connecting students with mentors who understand the requirements, challenges, and opportunities associated with different career pathways.'] },
+    { h: 'Our Areas of Guidance and Mentorship Include:', ul: [
+      ['Judiciary and Judicial Services', 'Guidance regarding judicial careers, preparation strategies, examination pathways, and professional expectations.'],
+      ['Litigation and Court Practice', 'Practical insights into courtroom procedures, litigation practice, case proceedings, and the professional journey of an advocate.'],
+      ['CLAT Preparation and Law Admissions', 'Guidance for aspiring law students regarding entrance examinations, preparation approaches, and law school admissions.'],
+      ['Moot Court and Advocacy', 'Guidance on moot court competitions, memorial drafting, legal research, oral advocacy, and competition preparation.'],
+      ['Alternative Dispute Resolution (ADR)', 'Guidance concerning arbitration, mediation, negotiation, and other dispute resolution mechanisms.'],
+      ['Legal Research and Publications', 'Assistance in understanding research methodologies, academic writing, article preparation, and publication opportunities.'],
+      ['Corporate Law and Corporate Careers', 'Insights into corporate legal practice, career opportunities, professional requirements, and corporate work environments.'],
+      ['Company Secretary (CS)', 'Guidance regarding the Company Secretary profession, examination pathways, qualifications, and career prospects.'],
+      ['Internship Guidance', 'Support in understanding internship opportunities, application procedures, professional expectations, and practical exposure.'],
+      ['Career Counselling and Professional Development', 'Personalised guidance to help students identify their interests, evaluate career options, and make informed professional decisions.']] },
+    { h: 'Our Approach', p: [
+      'At LEGILOOM Academia, we believe that every student has different interests, questions, ambitions, and career aspirations. Therefore, general information alone may not always be sufficient.',
+      'Our approach focuses on providing direct access to relevant mentors so that participants can communicate their concerns, receive field-specific insights, and better understand the direction they wish to pursue.',
+      'We aim to create a meaningful connection between students seeking guidance and professionals willing to share their knowledge and experience.'] }
+  ],
   team: []
+};
+// Mentor guidelines: display only. Shown in the mentor portal and on the mentor access request form.
+const GUIDELINES = {
+  h: 'Prohibited Conduct',
+  intro: "The following activities may constitute a breach of the mentor's professional obligations:",
+  items: [
+    'Sharing personal mobile numbers or private email addresses with students to facilitate off-platform mentorship.',
+    'Accepting direct payments for platform-related mentorship services.',
+    'Encouraging students to bypass the official booking system.',
+    'Soliciting students for independent paid consultations using confidential platform information.',
+    'Disclosing confidential student information.',
+    'Misrepresenting professional qualifications or experience.',
+    'Repeatedly missing confirmed sessions without valid reasons.',
+    'Misbehaving with, harassing or discriminating against students.',
+    'Making unauthorised commitments on behalf of the organisation.',
+    "Misusing the platform's identity, brand or professional association."]
 };
 // Text from the client (docs/client) with their answers filled in. Terms 8 and Privacy 5 were dropped at their request; the other sections keep their numbers.
 const LEGAL = {
@@ -1962,7 +2007,7 @@ const app = Vue.createApp({
       brand: BRAND, tagline: TAGLINE, helpline: HELPLINE, support: SUPPORT_EMAIL, PROBLEMS, problem: null, offline: false, down: false, checking: false, retryFailed: false, demo: false, payments: '', px: null, aiOn: false, mailOn: false, screen: 'main', toast: '', failPay: false, again: null, attaching: false, isMobile: false,
       paths: PATHS, mentors: [], fees: { check: 149, remove: 499 }, showPaths: false, cat: 'research',
       degrees: DEGREES, sems: SEMS, langs: LANGS, ptypes: PTYPES, replyHours: REPLY_HOURS, waGroup: '', waLabel: 'Join our WhatsApp help group',
-      dur: 0, fe: {}, feOn: false, rsFe: {}, othFe: {}, intFe: {}, rv: { count: 0, avg: 0, reviews: [] }, rvShow: 6, about: ABOUT, legal: LEGAL,
+      dur: 0, fe: {}, feOn: false, rsFe: {}, othFe: {}, intFe: {}, rv: { count: 0, avg: 0, reviews: [] }, rvShow: 6, about: ABOUT, guide: GUIDELINES, legal: LEGAL,
       query: '', aiErr: '', thinking: false, ai: null, interest: { price: '₹199', email: '', phone: '', note: '' }, interestSent: false, interestErr: '',
       chal: {}, chalAns: { rs: '', oth: '', int: '' }, hp: '',
       oth: { name: '', phone: '', email: '', note: '', price: '₹299' }, othSent: false, othErr: '',
