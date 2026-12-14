@@ -29,6 +29,7 @@ export const DURATIONS = [10, 20];
 // Date each legal text went live; change it with the text (stored with each booking from Task 26A).
 export const TERMS_VERSION = '2026-12-13';
 export const PRIVACY_VERSION = '2026-12-13';
+export const HELPLINE = '+91 93419 00487';   // the one helpline: website footer, help box, legal pages and emails
 export const REPLY_HOURS = 12;   // mentors confirm a request within this many hours
 // ---------- form validation (shared by the site and the server, so both apply the same rules) ----------
 export const DEGREES = ['BA LLB', 'BBA LLB', 'B.Com LLB', 'LLB (3-year)', 'LLM', 'Class 12 / CLAT aspirant', 'Other'];

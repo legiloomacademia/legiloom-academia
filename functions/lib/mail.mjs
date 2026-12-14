@@ -1,5 +1,5 @@
 // Every email: compose, send or schedule, quota and the due-reminder sweep.
-import { REPLY_HOURS, demoMode } from '../../public/config.mjs';
+import { REPLY_HOURS, HELPLINE, demoMode } from '../../public/config.mjs';
 import { IST, dateKey, istParts, slotMs, slotLabel, hourLabel } from '../../public/time.mjs';
 import { validEmail } from '../../public/validate.mjs';
 import { oneLine, rnd } from './util.mjs';
@@ -20,7 +20,7 @@ export function createMail({ store, now, env, settings, MAIL_TICK }) {
   const MAIL_OFF = !MAIL_LIVE && !demoMode(env);
   const SIGN = '\n\nLegiloom Academia\nEvery aspiration deserves a direction';
   // The emails whose slot in the client's email document names a contact number.
-  const CONTACT = '\n\nContact: +91 93419 00487', WITH_CONTACT = ['student_paid', 'student_link', 'student_reminder', 'mentor_request'];
+  const CONTACT = '\n\nContact: ' + HELPLINE, WITH_CONTACT = ['student_paid', 'student_link', 'student_reminder', 'mentor_request'];
   const first = n => String(n || '').trim().replace(/^(Adv\.?|CS|Dr\.?|Prof\.?)\s+/i, '').split(/\s+/)[0] || 'there';
   const timeOnly = key => hourLabel(+String(key).split('@')[1]);
   async function mailCtx(bookingId) {
