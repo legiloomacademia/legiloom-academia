@@ -391,7 +391,8 @@ body.noscroll{overflow:hidden}
         <button type="button" class="btn-ghost" aria-haspopup="true" aria-controls="acct-menu" :aria-expanded="auth.menu ? 'true' : 'false'" @click="auth.menu = !auth.menu" data-t="acct-btn">{{ firstName }} <span aria-hidden="true">▾</span></button>
         <div v-if="auth.menu" id="acct-menu" class="acct-menu">
           <a href="#my" @click="auth.menu = false">My bookings</a>
-          <button type="button" @click="manageAccount">Manage account</button>
+          <button type="button" @click="manageAccount()">Manage account</button>
+          <button type="button" @click="manageAccount('/security')">Set or change password</button>
           <button type="button" class="danger" @click="auth.menu = false; delErr = ''; dlg = 'delete'" data-t="del-open">Delete account</button>
           <button type="button" :disabled="leaving" :aria-busy="leaving ? 'true' : null" @click="logout()" data-t="log-out">{{ leaving ? 'Logging out…' : 'Log out' }}</button>
         </div>
@@ -1053,6 +1054,7 @@ body.noscroll{overflow:hidden}
       <div v-if="mtoken" style="display:flex;align-items:center;gap:10px;font-size:14px;color:var(--soft);flex-wrap:wrap;">
         <span>Signed in as <b style="color:var(--ink);">{{ mName }}</b></span>
         <button v-if="mPerms.length" type="button" class="btn-ghost" @click="openTeamConsole">Team console</button>
+        <button type="button" class="btn-ghost" :disabled="!!auth.busy" :aria-busy="auth.busy ? 'true' : null" @click="manageAccount('/security')">Set or change password</button>
         <button type="button" class="btn-ghost" :disabled="leaving" :aria-busy="leaving ? 'true' : null" @click="logout()">{{ leaving ? 'Logging out…' : 'Log out' }}</button>
       </div>
     </div>
@@ -1066,6 +1068,7 @@ body.noscroll{overflow:hidden}
         <select v-model="mEmail" data-t="m-demo" @change="mEmail && staffLogin('mentor', mEmail)"><option value="">Choose a mentor…</option><option v-for="a in mAccounts" :value="a.email">{{ a.name }} ({{ a.email }})</option></select>
       </label>
       <p style="margin:0;font-size:14px;color:var(--soft);" data-t="m-first">First time logging in? You will be asked for a code sent to your registered email.</p>
+      <p style="margin:0;font-size:14px;color:var(--soft);" data-t="m-pass">Joined with Google or an email code? Log in that way once, then set a password from your portal menu. Forgot your password? Use 'Forgot password' in the sign-in window, or log in with the email code.</p>
       <button v-if="req.kind !== 'mentor'" type="button" class="btn" :disabled="!!auth.busy || !!sx.wait" :aria-busy="auth.busy || sx.wait ? 'true' : null" @click="staffLogin('mentor')" data-t="m-login">{{ sx.wait === 'mentor' ? 'Signing you in…' : auth.busy ? 'Opening sign-in…' : sx.which === 'mentor' ? 'Try again' : 'Log in with email or Google' }}</button>
       <!-- Not registered yet: the access request form, or where an earlier request stands. -->
       <template v-if="req.kind === 'mentor'">
@@ -1244,6 +1247,7 @@ body.noscroll{overflow:hidden}
       <div v-if="atoken" class="a-head-actions">
         <span class="hide-sm" style="font-size:13px;color:#CFE2EF;">{{ me.name }}{{ me.owner ? ' (owner)' : me.kind==='mentor' ? ' (mentor)' : ' (team)' }}</span>
         <button v-if="me.owner && demo" type="button" class="hbtn" @click="aReset">{{ resetArmed ? 'Tap again to reset' : (isMobile ? 'Reset data' : 'Reset demo data') }}</button>
+        <button v-if="me.kind && !me.owner" type="button" class="hbtn" aria-label="Set or change password" :disabled="!!auth.busy" :aria-busy="auth.busy ? 'true' : null" @click="manageAccount('/security')">{{ isMobile ? 'Password' : 'Set or change password' }}</button>
         <button type="button" class="hbtn" :disabled="leaving" :aria-busy="leaving ? 'true' : null" @click="aViaMentor ? aLogout() : logout()">{{ leaving ? 'Logging out…' : 'Log out' }}</button>
       </div>
     </div>
@@ -1264,6 +1268,7 @@ body.noscroll{overflow:hidden}
         <p style="margin:0;font-size:14px;color:var(--soft);">Log in with the exact email the admin registered for you, using Google or an email and password. You'll only see the sections the admin has given you access to.</p>
         <label v-if="tAccounts.length" class="fld">Demo: log in as<select v-model="tEmail" data-t="t-demo" @change="tEmail && staffLogin('team', tEmail)"><option value="">Choose a team member…</option><option v-for="a in tAccounts" :value="a.email">{{ a.name }} ({{ a.email }})</option></select></label>
         <p style="margin:0;font-size:14px;color:var(--soft);" data-t="t-first">First time logging in? You will be asked for a code sent to your registered email.</p>
+        <p style="margin:0;font-size:14px;color:var(--soft);" data-t="t-pass">Joined with Google or an email code? Log in that way once, then set a password from your portal menu. Forgot your password? Use 'Forgot password' in the sign-in window, or log in with the email code.</p>
         <button v-if="req.kind !== 'team'" type="button" class="btn" :disabled="!!auth.busy || !!sx.wait" :aria-busy="auth.busy || sx.wait ? 'true' : null" @click="staffLogin('team')" data-t="t-login">{{ sx.wait === 'team' ? 'Signing you in…' : auth.busy ? 'Opening sign-in…' : sx.which === 'team' ? 'Try again' : 'Log in with email or Google' }}</button>
         <!-- Not registered yet: the access request form, or where an earlier request stands. -->
       <template v-if="req.kind === 'team'">
@@ -2329,7 +2334,7 @@ const app = Vue.createApp(oneAtATime({
       if (!this._opened || !c || !(c.user || s)) return;   // a signed-out Clerk (Use a different account) keeps its new window
       this._opened = false; this.closeClerk();
       if (!c.user) await c.setActive({ session: s.id }).catch(() => {});
-      setTimeout(() => {   // still there: Clerk's own close did not run. Take it away with its scroll lock and the marks that block this page.
+      this._sweep = setTimeout(() => {   // still there: Clerk's own close did not run. Take it away with its scroll lock and the marks that block this page.
         const left = document.querySelectorAll('.cl-modalBackdrop'); if (!left.length) return;
         left.forEach(e => e.remove());
         document.querySelectorAll('[data-floating-ui-inert]').forEach(e => { e.removeAttribute('inert'); e.removeAttribute('data-floating-ui-inert'); });
@@ -2405,10 +2410,18 @@ const app = Vue.createApp(oneAtATime({
       location.reload();
     },
     signedOut() { ls.set('lg_auth', ''); this.auth.on = false; this.auth.me = null; this.f = blankForm(); this.rs.email = ''; },
-    manageAccount() {
+    // Clerk's own account window. startPath '/security' opens it where a password is set or changed: Clerk keeps passwords, never this site.
+    async manageAccount(startPath) {
       this.auth.menu = false;
-      if (window.Clerk && window.Clerk.user) window.Clerk.openUserProfile();
-      else this.flash('The demo site has no account settings. Use Log out to switch accounts.');
+      if (this.auth.mode !== 'clerk') { this.flash('The demo site has no account settings. Use Log out to switch accounts.'); return; }
+      if (this.auth.busy) return; this.auth.busy = true;
+      try {
+        const c = await loadClerk(this.auth.key);
+        if (!c.user) { this.flash('Log out, log in again, then set your password.'); return; }   // our session outlived Clerk's
+        this._opened = false; clearTimeout(this._sweep);   // unstick() clears a stuck sign-in window, not this one
+        c.openUserProfile(startPath && { __experimental_startPath: startPath });
+      } catch (e) { this.flash('Sign-in did not load. Check your connection and try again.'); }
+      finally { this.auth.busy = false; }
     },
     async deleteAccount() {
       this.delErr = ''; this.deleting = true;
