@@ -15,7 +15,7 @@ const DEMAND_BASE = { corporate: { count: 15, price: '₹299' } };   // demo mod
 const nextId = (rows, prefix) => prefix + (rows.reduce((mx, x) => Math.max(mx, parseInt(x.id.slice(1)) || 0), 0) + 1);
 
 export async function handle(ctx, req) {
-  const { store, env, now, DEMO, MAIL_OFF, ok, err, take, audit, endSessionsOf, reissueAccess, sendMail, bookingMails, later, newSession, endSession, actor, can, settings, settingsFor, mentors, bookings, pathsLive, payments, paidView, adminView, altChoicesFor, holdSlot, offerSlots, mailCtx, compose, MAIL_LABEL, MAIL_CAP, clerk, seedOnce, loadFile, checkFile, saveFile, SHOW_OTP, ADMIN_EMAIL, ADMIN_PASSWORD, sessionCookie } = ctx;
+  const { store, env, now, DEMO, MAIL_OFF, ok, err, take, audit, endSessionsOf, reissueAccess, sendMail, bookingMails, later, newSession, endSession, actor, can, settings, settingsFor, mentors, bookings, pathsLive, payments, paidView, adminView, altChoicesFor, holdSlot, offerSlots, mailCtx, compose, MAIL_LABEL, MAIL_CAP, clerk, waitUntil, seedOnce, loadFile, checkFile, saveFile, SHOW_OTP, ADMIN_EMAIL, ADMIN_PASSWORD, sessionCookie } = ctx;
   const { method, seg, body, ip, cookies } = req;
   const p0 = seg[0], p1 = seg[1], p2 = seg[2], p3 = seg[3];
     if (p0 === 'admin' && p1 === 'login' && method === 'POST') {
@@ -202,7 +202,7 @@ export async function handle(ctx, req) {
 
       // ----- owner-only: mentors, team, settings, fees, reset -----
       if (['mentors', 'team', 'settings', 'fees', 'reset', 'access-requests', 'accounts'].includes(p1) && !a.owner) return err(403, OWNER_ONLY);
-      const invites = createInvites({ store, now, clerk, audit });
+      const invites = createInvites({ store, now, clerk, audit, waitUntil });
       const emailTaken = async em => [...(await mentors()), ...(await store.all('staff'))].some(x => String(x.email || '').toLowerCase() === em);
       if (p1 === 'reset' && method === 'POST') { if (!demoMode(env)) return err(403, 'Reset is only available on the demo site.'); await seedOnce(); await endSession(cookies.admin); const tok = await newSession('owner', ADMIN_EMAIL, 12); await audit('admin', 'demo data reset'); return ok({ done: true }, [sessionCookie('admin', tok, 12)]); }
       if (p1 === 'settings' && method === 'PUT') {
@@ -252,7 +252,7 @@ export async function handle(ctx, req) {
         if (body.id) return ok({ done: true, id: m.id, msg });
         // Clerk's invitation email comes after the mentor is saved, and its failure never undoes that.
         const i = await invites.send(m.id);
-        return ok({ done: true, id: m.id, invite: i.invite, msg: i.invite === 'failed' ? 'Mentor registered. The invitation email could not be sent: ' + i.why + '. You can resend it.' : msg + (i.invite === 'demo' ? ' Demo site: no invitation email is sent.' : ' The invitation email is on its way.') });
+        return ok({ done: true, id: m.id, invite: i.invite, msg: i.invite === 'failed' ? 'Mentor registered. ' + i.why : msg + (i.invite === 'demo' ? ' Demo site: no invitation email is sent.' : ' Invitation email sent.') });
       }
       // Sets every mentor's weekly pattern to the default slots. Only the avail field changes: bookings and booked times are separate
       // records and stay as they are. Running it again changes nothing. swap: a pause or edit made meanwhile is kept, then retried.
@@ -279,7 +279,7 @@ export async function handle(ctx, req) {
           if (inviteState(m, now()).state === 'joined') return err(409, m.name + ' has already joined.');
           if (m.active === false) return err(400, 'Restore access first.');
           const i = await invites.send(m.id);
-          return ok({ done: true, invite: i.invite, msg: { sent: 'Invitation sent to ' + m.name + '.', demo: 'Demo site: no invitation email is sent. ' + m.name + ' shows as invited.', failed: 'The invitation email could not be sent: ' + i.why + '. You can resend it.',
+          return ok({ done: true, invite: i.invite, msg: { sent: 'Invitation sent to ' + m.name + '.', demo: 'Demo site: no invitation email is sent. ' + m.name + ' shows as invited.', failed: i.why,
             wait: 'An invitation was just sent to ' + m.name + '. You can resend it in ' + i.minutes + ' minute' + (i.minutes > 1 ? 's' : '') + '.' }[i.invite] });
         }
         if (body.action === 'uninvite') {

@@ -208,6 +208,8 @@ button[aria-busy="true"]::after{content:'';display:inline-block;width:.85em;heig
 .mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
 .tag{font-size:12px;font-weight:800;border-radius:999px;padding:4px 9px;white-space:nowrap;display:inline-block}
 .t-ok{background:#ECFDF5;color:#065F46}.t-fail{background:#FEE2E2;color:#991B1B}.t-wait{background:#FEF3C7;color:#92400E}.t-info{background:#DFF1FC;color:#0B5A91}.t-grey{background:#EEF3F7;color:var(--ink2)}.t-purple{background:#EDE9FE;color:#5B21B6}
+/* above Clerk's window, whose backdrop covers the page */
+.invited{position:fixed;left:12px;right:12px;top:12px;margin:0 auto;max-width:460px;width:fit-content;background:#FFFFFF;color:var(--ink);padding:10px 16px;border-radius:12px;font-size:14px;text-align:center;overflow-wrap:anywhere;z-index:2147483000;pointer-events:none;box-shadow:0 10px 30px -10px rgba(14,42,63,.6)}
 .toast{position:fixed;left:50%;top:20px;transform:translateX(-50%);background:var(--ink);color:#FFFFFF;padding:12px 18px;border-radius:12px;font-weight:700;font-size:14px;z-index:90;box-shadow:0 10px 30px -10px rgba(14,42,63,.6);max-width:calc(100vw - 48px)}
 .sm .btn{font-size:14px;padding:10px 16px;border-radius:12px;min-height:44px}
 .sm .btn-ghost{font-size:14px;padding:9px 14px;border-radius:12px}
@@ -352,6 +354,7 @@ body.noscroll{overflow:hidden}
 <div v-show="!problem">
 
 <div v-if="toast" class="toast" role="status">{{ toast }}</div>
+<div v-if="invited" class="invited" role="status" data-t="invited">You were invited as <b>{{ invited }}</b>. Choose a password to finish.</div>
 
 <!-- ===================== STUDENT SITE ===================== -->
 <div v-if="screen==='main'">
@@ -1071,6 +1074,7 @@ body.noscroll{overflow:hidden}
       </label>
       <p style="margin:0;font-size:14px;color:var(--soft);" data-t="m-first">First time logging in? You will be asked for a code sent to your registered email.</p>
       <p style="margin:0;font-size:14px;color:var(--soft);" data-t="m-pass">Joined with Google or an email code? Log in that way once, then set a password from your portal menu. Forgot your password? Use 'Forgot password' in the sign-in window, or log in with the email code.</p>
+      <p v-if="mErr" class="err" role="alert">{{ mErr }}</p>
       <button v-if="req.kind !== 'mentor'" type="button" class="btn" :disabled="!!auth.busy || !!sx.wait" :aria-busy="auth.busy || sx.wait ? 'true' : null" @click="staffLogin('mentor')" data-t="m-login">{{ sx.wait === 'mentor' ? 'Signing you in…' : auth.busy ? 'Opening sign-in…' : sx.which === 'mentor' ? 'Try again' : 'Log in with email or Google' }}</button>
       <!-- Not registered yet: the access request form, or where an earlier request stands. -->
       <template v-if="req.kind === 'mentor'">
@@ -1094,7 +1098,6 @@ body.noscroll{overflow:hidden}
           <button type="submit" class="btn" :disabled="reqBusy" data-t="req-send">{{ reqBusy ? 'Sending…' : 'Send my request' }}</button>
         </form>
       </template>
-      <p v-if="mErr" class="err" role="alert">{{ mErr }}</p>
       <!-- After a failed attempt: who Clerk signed in, and two ways out of a wrong account. -->
       <div v-if="sx.which === 'mentor'" data-t="m-who" style="display:flex;flex-direction:column;gap:10px;">
         <p v-if="sx.email && req.kind !== 'mentor'" style="margin:0;font-size:15px;color:var(--ink2);">You signed in as <b>{{ sx.email }}</b>.</p>
@@ -1941,8 +1944,8 @@ const demoWho = () => ss.get('lg_demo');   // the demo identity: an email, accep
 // Clerk's signal that this browser has a session: __client_uat (also __client_uat_<suffix>), readable by JS, '0' when signed out,
 // a timestamp when signed in. clerk-js sets it on this host (development); Clerk's Frontend API sets it on the domain (production).
 const clerkCookie = () => /(?:^|;\s*)__client_uat(?:_[\w-]+)?=(?!0(?:;|$))[^;]+/.test(document.cookie);
-// Clerk's invitation link (sent from Admin -> Mentors) lands here with __clerk_ticket and __clerk_status. Clerk's windows read the ticket only
-// from this page's query string, so it stays in the address until it is used or the window is closed, and never goes into a return address.
+// Clerk's invitation link (sent from Admin -> Mentors) lands here with __clerk_ticket and __clerk_status. The ticket works once: it leaves the
+// address as it is sent to Clerk (sendTicket), so no reload sends it again, and it never goes into a return address.
 // inviteHow: the window the ticket needs, 'up' or 'in' (the email already has a Clerk account); '' without an invitation.
 const inviteHow = () => { const q = new URL(location.href).searchParams, s = q.get('__clerk_status'); return !q.get('__clerk_ticket') && s !== 'complete' ? '' : !s || s === 'sign_up' ? 'up' : 'in'; };
 const noTicket = u => { u.searchParams.delete('__clerk_ticket'); u.searchParams.delete('__clerk_status'); return u; };
@@ -2120,6 +2123,7 @@ const app = Vue.createApp(oneAtATime({
       acting: false, leaving: false,   // an action button's request is running; Log out is running
       dlg: null, demoEmail: '', demoErr: '', delErr: '', deleting: false,
       // mentor and team login through Clerk: the access request form and where a request stands
+      invited: '',   // the email Clerk gave for the invitation being finished in its sign-up window
       sx: { wait: '', which: '', email: '' },   // mentor or team login: wait while the server is asked; which/email after it refused
       req: { kind: '', status: '', email: '', retryAt: 0, role: 'mentor', name: '', phone: '', areas: [], bio: '', years: '' }, reqFe: {}, reqErr: '', reqBusy: false,
       acctQ: '', accts: null, acctErr: '', armed: ''
@@ -2317,7 +2321,11 @@ const app = Vue.createApp(oneAtATime({
       let o; try { o = JSON.parse(ss.get('lg_staff') || 'null'); } catch (e) { o = null; }
       ss.set('lg_staff', '');
       if (o && this.auth.on && Date.now() - o.at < 10000) { this.staffFail(o); return; }   // Clerk's reload comes at once; a later reload asks afresh
-      if (p && p.kind === 'staff' && !this.auth.on && Date.now() - p.at < 30 * 60000) { this.staffFail({ which: p.which, error: 'Sign-in did not finish. Please try again.' }); return; }
+      if (p && p.kind === 'staff' && !this.auth.on && Date.now() - p.at < 30 * 60000) {
+        if (p.invite) this.mErr = 'Sign-up did not finish. Open the invitation link in your email again, or log in below.';
+        else this.staffFail({ which: p.which, error: 'Sign-in did not finish. Please try again.' });
+        return;
+      }
       if (!p || Date.now() - p.at > 30 * 60000 || !this.auth.on) return;
       if (p.kind === 'book') {
         const m = this.mentors.find(x => x.id === p.mentorId); if (!m) return;
@@ -2337,7 +2345,7 @@ const app = Vue.createApp(oneAtATime({
     },
     // A sign-in that did not reload the page (password in Clerk's window): the page already shows what they chose.
     afterSignIn() {
-      dropInvite();
+      dropInvite(); this.invited = '';
       let p; try { p = JSON.parse(ss.get('lg_pending') || 'null'); } catch (e) { p = null; }
       ss.set('lg_pending', '');
       if (p && p.kind === 'paper') this.openPaper();
@@ -2358,6 +2366,18 @@ const app = Vue.createApp(oneAtATime({
         Object.assign(document.body.style, { overflow: '', position: '', top: '', left: '', right: '', paddingRight: '' });
       }, 500);
     },
+    // Sends an invitation's ticket to Clerk, once. The ticket leaves the address first. When Clerk refuses it (revoked, used, expired) its window
+    // closes and the login screen says so; with no answer the ticket may still be good, so the mentor is asked to open the link again.
+    async sendTicket(send) {
+      dropInvite();
+      try { return await send(); }
+      catch (e) {
+        ls.set('lg_auth', ''); ss.set('lg_pending', ''); this.closeClerk();
+        this.mErr = e.status >= 400 && e.status < 500 && e.status !== 429 ? 'This invitation link has already been used or has expired. Log in with your email or Google below.'
+          : 'Sign-in is not available right now. Please open the link in your email again in a few minutes.';
+        throw e;
+      }
+    },
     // how: 'in' or 'up'. pending: what to put back afterwards ({ kind, ... }), saved before any Clerk screen opens.
     async signIn(how, pending) {
       this.auth.menu = false; this.menuOpen = false;
@@ -2371,13 +2391,32 @@ const app = Vue.createApp(oneAtATime({
         if (this.auth.on) { this.afterSignIn(); return; }   // Clerk already had a session: nothing to open
         // Set before the window opens: Google and the emailed-code step end with a full page load, which must load Clerk again.
         ls.set('lg_auth', '1');
+        const ticket = new URL(location.href).searchParams.get('__clerk_ticket'); how = inviteHow() || how; let known = null;
+        if (ticket && how === 'in') {
+          // An existing account needs no window: Clerk signs it in from the ticket, and its listener opens the portal on this page. When Clerk
+          // wants one more step (a code, a password), the normal sign-in below opens with the email filled in.
+          const r = await this.sendTicket(() => c.client.signIn.create({ strategy: 'ticket', ticket })).catch(() => null); if (!r) return;
+          if (r.status === 'complete') { this.auth.busy = false; await c.setActive({ session: r.createdSessionId }).catch(() => { this.mErr = 'Sign-in did not finish. Please try again.'; }); return; }
+          known = { initialValues: { emailAddress: r.identifier || '' } };
+        } else if (ticket) {
+          // A new account: only Clerk's own window can ask for the password, and it sends the ticket itself as it opens, with this call.
+          const s = c.client.signUp, create = s.create;
+          s.create = async p => {
+            if (p.strategy !== 'ticket') return create(p);
+            const r = await this.sendTicket(() => create(p));
+            this.savePending('staff', { which: 'mentor', invite: true }); if (document.querySelector('.cl-modalBackdrop')) this.invited = r.emailAddress || '';
+            return r;
+          };
+        }
         // Live clerk-js goes to this address with nothing added. One that differs from this page only by its hash loads no page, and
         // Clerk then never reports the user: its window stays up, dim. The query makes it a page load; start() removes it.
         const u = noTicket(new URL(location.href)); u.searchParams.set('signedin', Date.now());
         const back = { forceRedirectUrl: u.href, signUpForceRedirectUrl: u.href, signInForceRedirectUrl: u.href };
-        this._opened = true; this._clerkLeft = false; how = inviteHow() || how;
+        this._opened = true; this._clerkLeft = false;
         // withSignUp: an email with no Clerk account moves on to sign-up with the email kept (@clerk/ui 1.x), not "Couldn't find your account".
-        how === 'up' ? c.openSignUp(back) : c.openSignIn(Object.assign({ withSignUp: true }, back));
+        // An invitation's window starts below the line that names the invited email, so its title and close button stay clear
+        // (!important: Clerk's phone layout sets its own margin).
+        how === 'up' ? c.openSignUp(ticket ? Object.assign({ appearance: { elements: { modalContent: { marginTop: '104px !important' } } } }, back) : back) : c.openSignIn(Object.assign({ withSignUp: true }, back, known));
         this.watchClose(c);
       } catch (e) { this.auth.down = true; }
       finally { this.auth.busy = false; }
@@ -2392,7 +2431,7 @@ const app = Vue.createApp(oneAtATime({
       const obs = this._closeObs = new MutationObserver(() => {
         seen = seen || open(); clearTimeout(t);
         if (signedIn()) obs.disconnect();
-        else if (seen && !open()) t = setTimeout(() => { if (open() || signedIn()) return; obs.disconnect(); ls.set('lg_auth', ''); ss.set('lg_pending', ''); dropInvite(); }, 1000);
+        else if (seen && !open()) t = setTimeout(() => { if (open() || signedIn()) return; obs.disconnect(); ls.set('lg_auth', ''); ss.set('lg_pending', ''); dropInvite(); this.invited = ''; }, 1000);
       });
       obs.observe(document.body, { childList: true, subtree: true });
     },
@@ -2487,7 +2526,7 @@ const app = Vue.createApp(oneAtATime({
     // Out of Clerk only (a refused login opened no session of ours), then Clerk's window again for another account.
     async switchAccount(which) {
       ss.set('lg_staff', ''); ss.set('lg_demo', ''); this.sx.which = ''; this.req.kind = ''; this.mErr = ''; this.aErr = '';
-      try { const c = window.Clerk; if (c && (c.user || c.session)) await c.signOut({ redirectUrl: location.href.split('#')[0] + (location.hash || '#') }); }
+      try { const c = window.Clerk; if (c && (c.user || c.session)) await c.signOut(() => {}); }   // not redirectUrl: clerk-js then thinks the page is leaving, and its next window stays empty
       catch (e) { this.staffFail({ which, error: 'Could not sign out of that account. Please use Log out.' }); return; }
       this.signedOut(); this.staffLogin(which);
     },
