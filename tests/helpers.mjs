@@ -29,7 +29,7 @@ export function testClerk(mode = 'clerk') {   // 'demo': a demo site with no Cle
     async user(id) { const email = Buffer.from(String(id).slice(5), 'hex').toString(); return { id, primary: email, emails: [email], name: '' }; },
     async remove() { return true; },
     async invite() { return { id: 'inv_test' }; },
-    async revoke() { return true; }
+    async closeInvites() { return true; }
   };
 }
 
