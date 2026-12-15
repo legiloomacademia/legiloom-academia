@@ -188,6 +188,8 @@ button[aria-busy="true"]::after{content:'';display:inline-block;width:.85em;heig
 .foot-links{display:flex;flex-wrap:wrap;gap:0 6px;align-items:center}
 .foot-links a{color:#BFD7E8;display:inline-flex;align-items:center;min-height:44px;padding:0 8px;font-weight:700}.foot-links a:hover{color:#FFFFFF}
 .brand-text{display:flex;flex-direction:column;line-height:1.15;min-width:0}
+.brand-text .disp{text-transform:uppercase;letter-spacing:.04em}
+@media (max-width:374px){.brand-text .disp{font-size:20px!important}}   /* over the inline size: keeps the menu button beside the name */
 .brand-tag{font-size:13px;font-weight:600;color:var(--soft);margin-top:2px}
 .chathead{padding:10px 12px;border-bottom:1px solid #E6F3FC;font-weight:800;font-size:14px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 8px}
 .chatnote{font-weight:600;color:var(--mut);font-size:12px}
@@ -1567,7 +1569,7 @@ body.noscroll{overflow:hidden}
     <!-- MENTORS (owner) -->
     <template v-if="aTab==='mentors' && A.mentorsFull">
       <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;">
-        <span class="note" style="flex:1 1 300px;">Only the owner can register mentors. New mentors appear on the website straight away and log in with their email. Every mentor starts with the default slots: 9 and 10 AM, and every half hour from 6:00 to 9:30 PM, every day.</span>
+        <span class="note" style="flex:1 1 300px;">Only the owner can register mentors. New mentors appear on the website straight away, get an invitation email, and log in with that email address. Every mentor starts with the default slots: 9 and 10 AM, and every half hour from 6:00 to 9:30 PM, every day.</span>
         <span style="display:flex;flex-wrap:wrap;gap:10px;"><button type="button" class="btn-ghost" @click="applyDefaults" data-t="apply-defaults">{{ armed === 'defaults' ? 'Press again to apply to every mentor' : 'Apply default slots to all mentors' }}</button>
         <button type="button" class="btn" @click="openMentorForm()" data-t="add-mentor">+ Register a mentor</button></span>
       </div>
@@ -1580,10 +1582,13 @@ body.noscroll{overflow:hidden}
           <div class="m-meta" style="font-size:13px;">{{ m.sessions }} completed sessions · payout {{ m.payout.method==='upi' ? 'UPI ' + m.payout.upi : m.payout.method==='bank' ? m.payout.bank + ' ••' + String(m.payout.acc).slice(-4) : 'not added' }}</div>
           <div v-if="m.perms.length" style="display:flex;gap:4px;flex-wrap:wrap;"><span v-for="p in m.perms" class="tag t-purple">{{ permName(p) }}</span></div>
           <div v-if="m.pausedWhy && !m.active" style="font-size:13px;color:#991B1B;">{{ m.pausedWhy }}</div>
+          <div v-if="m.invite"><span class="tag" :class="{ joined: 't-ok', invited: m.invite.expired ? 't-fail' : 't-wait' }[m.invite.state] || 't-grey'" data-t="inv-state">{{ m.invite.state === 'joined' ? 'Joined' : m.invite.state === 'none' ? 'Not invited' : (m.invite.expired ? 'Invitation expired · sent ' : 'Invited ') + m.invite.at }}</span></div>
           <div class="a-actions">
             <button type="button" class="btn-ghost" @click="openMentorForm(m)">Edit</button>
             <button type="button" class="btn-ghost" @click="openPerms('mentor', m)">Extra access</button>
             <button v-if="m.hidden && m.active" type="button" class="btn" @click="mentorAct(m.id,'activate')" :data-t="'activate-' + m.id">Activate</button>
+            <button v-if="m.invite && m.active && m.invite.state !== 'joined'" type="button" class="btn-ghost" @click="mentorAct(m.id,'invite')" data-t="inv-send">{{ m.invite.state === 'none' ? 'Send invitation' : 'Resend invitation' }}</button>
+            <button v-if="m.invite && m.invite.state === 'invited'" type="button" class="btn-warn" @click="mentorAct(m.id,'uninvite')" data-t="inv-revoke">Revoke invitation</button>
             <button v-if="m.active" type="button" class="btn-warn" @click="mentorAct(m.id,'pause')">Revoke access</button>
             <button v-else type="button" class="btn" @click="mentorAct(m.id,'restore')">Restore</button>
             <button v-if="!m.sessions" type="button" class="btn-warn" @click="confirmRemove('mentor', m)">{{ armed === 'mentor' + m.id ? 'Press again to remove' : 'Remove' }}</button>
@@ -1936,6 +1941,12 @@ const demoWho = () => ss.get('lg_demo');   // the demo identity: an email, accep
 // Clerk's signal that this browser has a session: __client_uat (also __client_uat_<suffix>), readable by JS, '0' when signed out,
 // a timestamp when signed in. clerk-js sets it on this host (development); Clerk's Frontend API sets it on the domain (production).
 const clerkCookie = () => /(?:^|;\s*)__client_uat(?:_[\w-]+)?=(?!0(?:;|$))[^;]+/.test(document.cookie);
+// Clerk's invitation link (sent from Admin -> Mentors) lands here with __clerk_ticket and __clerk_status. Clerk's windows read the ticket only
+// from this page's query string, so it stays in the address until it is used or the window is closed, and never goes into a return address.
+// inviteHow: the window the ticket needs, 'up' or 'in' (the email already has a Clerk account); '' without an invitation.
+const inviteHow = () => { const q = new URL(location.href).searchParams, s = q.get('__clerk_status'); return !q.get('__clerk_ticket') && s !== 'complete' ? '' : !s || s === 'sign_up' ? 'up' : 'in'; };
+const noTicket = u => { u.searchParams.delete('__clerk_ticket'); u.searchParams.delete('__clerk_status'); return u; };
+const dropInvite = () => { if (inviteHow()) history.replaceState(history.state, '', noTicket(new URL(location.href)).href); };
 function addScript(src, attrs) {
   return new Promise((done, fail) => {
     const el = document.createElement('script'); el.src = src; el.async = false; el.crossOrigin = 'anonymous';
@@ -2205,6 +2216,10 @@ const app = Vue.createApp(oneAtATime({
     async start() {
       // signIn() marks Clerk's return address so it loads a page; take the mark off again.
       const back = new URL(location.href); if (back.searchParams.has('signedin')) { back.searchParams.delete('signedin'); history.replaceState(history.state, '', back.href); }
+      // An invitation always opens the mentor login. A ticket added after the # moves to the query string, where Clerk looks for it.
+      const at = new URL(location.href), late = /^#\/mentor\?(.*__clerk_ticket=.*)$/.exec(at.hash);
+      if (late) new URLSearchParams(late[1]).forEach((v, k) => at.searchParams.set(k, v));
+      if (late || inviteHow()) { at.hash = '#/mentor'; history.replaceState(history.state, '', at.href); }
       const h = await detect();
       if (!h.ok) {
         this.offline = navigator.onLine === false;
@@ -2231,6 +2246,7 @@ const app = Vue.createApp(oneAtATime({
         try { const p = JSON.parse(ss.get('lg_pending') || 'null'); if (p && p.kind === 'staff') this.sx.wait = p.which; } catch (e) {}   // back from Clerk: no bare login screen meanwhile
         await Promise.all([mentors, this.authInit()]); this.restorePending(); }
       else await mentors;
+      if (inviteHow() && this.auth.mode === 'clerk') { if (this.mtoken) dropInvite(); else this.staffLogin('mentor'); }   // does nothing while a login runs
       if (this.screen === 'main') { this.loadReviews(); this.loadChal('oth'); }
       setInterval(this.refresh, 15000);
       setInterval(this.pollChat, 3000);
@@ -2254,7 +2270,7 @@ const app = Vue.createApp(oneAtATime({
       // The browser could not scroll to the section while the error screen was up.
       if (!this.down && /^#[^/]/.test(location.hash)) this.go(location.hash.slice(1).split('?')[0]);
     },
-    flash(m) { this.toast = m; clearTimeout(this._t); this._t = setTimeout(() => { this.toast = ''; }, 3200); },
+    flash(m, ms = 3200) { this.toast = m; clearTimeout(this._t); this._t = setTimeout(() => { this.toast = ''; }, ms); },
     // ----- sign-in -----
     // Loads Clerk (or reads the demo identity) and the account. Returns true when signed in.
     async authInit() {
@@ -2321,6 +2337,7 @@ const app = Vue.createApp(oneAtATime({
     },
     // A sign-in that did not reload the page (password in Clerk's window): the page already shows what they chose.
     afterSignIn() {
+      dropInvite();
       let p; try { p = JSON.parse(ss.get('lg_pending') || 'null'); } catch (e) { p = null; }
       ss.set('lg_pending', '');
       if (p && p.kind === 'paper') this.openPaper();
@@ -2356,9 +2373,9 @@ const app = Vue.createApp(oneAtATime({
         ls.set('lg_auth', '1');
         // Live clerk-js goes to this address with nothing added. One that differs from this page only by its hash loads no page, and
         // Clerk then never reports the user: its window stays up, dim. The query makes it a page load; start() removes it.
-        const u = new URL(location.href); u.searchParams.set('signedin', Date.now());
+        const u = noTicket(new URL(location.href)); u.searchParams.set('signedin', Date.now());
         const back = { forceRedirectUrl: u.href, signUpForceRedirectUrl: u.href, signInForceRedirectUrl: u.href };
-        this._opened = true; this._clerkLeft = false;
+        this._opened = true; this._clerkLeft = false; how = inviteHow() || how;
         // withSignUp: an email with no Clerk account moves on to sign-up with the email kept (@clerk/ui 1.x), not "Couldn't find your account".
         how === 'up' ? c.openSignUp(back) : c.openSignIn(Object.assign({ withSignUp: true }, back));
         this.watchClose(c);
@@ -2375,7 +2392,7 @@ const app = Vue.createApp(oneAtATime({
       const obs = this._closeObs = new MutationObserver(() => {
         seen = seen || open(); clearTimeout(t);
         if (signedIn()) obs.disconnect();
-        else if (seen && !open()) t = setTimeout(() => { if (open() || signedIn()) return; obs.disconnect(); ls.set('lg_auth', ''); ss.set('lg_pending', ''); }, 1000);
+        else if (seen && !open()) t = setTimeout(() => { if (open() || signedIn()) return; obs.disconnect(); ls.set('lg_auth', ''); ss.set('lg_pending', ''); dropInvite(); }, 1000);
       });
       obs.observe(document.body, { childList: true, subtree: true });
     },
@@ -2404,7 +2421,7 @@ const app = Vue.createApp(oneAtATime({
         }
       } catch (e) {}   // Clerk not reachable: our own sessions still end below
       try { await api('POST', '/api/logout', { as: 'all' }); } catch (e) {}
-      ss.set('lg_demo', ''); ss.set('lg_pending', ''); ss.set('lg_staff', ''); ls.set('lg_auth', ''); ls.set('mb_team', '');
+      ss.set('lg_demo', ''); ss.set('lg_pending', ''); ss.set('lg_staff', ''); ls.set('lg_auth', ''); ls.set('mb_team', ''); dropInvite();
       ls.set('lg_out', String(Date.now())); ls.set('lg_out', '');   // the storage event reloads the other tabs
       ss.set('lg_bye', typeof msg === 'string' ? msg : 'You are logged out.');
       location.reload();
@@ -2451,7 +2468,7 @@ const app = Vue.createApp(oneAtATime({
         // Kept until the server answers: if Clerk reloads the page first, the new page asks again.
         this.savePending('staff', { which }); this.sx.wait = which;
         const r = await again(() => api('POST', '/api/' + which + '/clerk-login', {}));
-        ss.set('lg_pending', '');
+        ss.set('lg_pending', ''); dropInvite();
         if (which === 'mentor') { this.mtoken = true; this.mName = r.name; this.loadMentor(false, true); }
         else { this.atoken = true; this.loadAdmin(false, true); }
       } catch (e) {
@@ -2988,10 +3005,10 @@ const app = Vue.createApp(oneAtATime({
         : { id: '', name: '', cats: [], avail: this.week.flatMap(d => DEFAULT_TIMES.map(h => d + '-' + h)), role: '', exp: '', phone: '', email: '', langs: 'English · Hindi', about: '', fees: { p10: 199, p20: 349 }, payout: { method: 'upi', upi: '', holder: '', bank: '', acc: '', ifsc: '' } };
       this.modal = { type: 'mentor' };
     },
-    async saveMentor() { try { const r = await api('POST', '/api/admin/mentors', this.mf, PAGE); this.flash(r.msg); this.modal = null; await this.loadAdmin(); this.refreshMentors(); } catch (e) { this.flash(e.message); } },
+    async saveMentor() { try { const r = await api('POST', '/api/admin/mentors', this.mf, PAGE); this.flash(r.msg, r.invite === 'failed' ? 12000 : undefined); this.modal = null; await this.loadAdmin(); this.refreshMentors(); } catch (e) { this.flash(e.message); } },
     // Sets every mentor's weekly times to the defaults; bookings stay. A second press within 4 seconds confirms.
     async applyDefaults() { if (!this.arm('defaults')) return; try { const r = await api('POST', '/api/admin/mentors/default-slots', {}, PAGE); this.flash(r.msg); await this.loadAdmin(); this.refreshMentors(); } catch (e) { this.flash(e.message); } },
-    async mentorAct(id, action) { try { const r = await api('POST', '/api/admin/mentors/' + id + '/action', { action }, PAGE); this.flash(r.msg); await this.loadAdmin(); this.refreshMentors(); } catch (e) { this.flash(e.message); } },
+    async mentorAct(id, action) { try { const r = await api('POST', '/api/admin/mentors/' + id + '/action', { action }, PAGE); this.flash(r.msg, r.invite === 'failed' ? 12000 : undefined); await this.loadAdmin(); this.refreshMentors(); } catch (e) { this.flash(e.message); } },
     openPerms(kind, m) { this.permEdit = (m.perms || []).slice(); this.modal = { type: 'perms', kind, id: m.id, name: m.name }; },
     async savePerms() { try { const r = await api('POST', '/api/admin/mentors/' + this.modal.id + '/action', { action: 'perms', perms: this.permEdit }, PAGE); this.flash(r.msg); this.modal = null; await this.loadAdmin(); } catch (e) { this.flash(e.message); } },
     openTeamForm(s) { this.tf = s ? { id: s.id, name: s.name, title: s.title, phone: s.phone, email: s.email, perms: (s.perms || []).slice() } : { id: '', name: '', title: '', phone: '', email: '', perms: [] }; this.modal = { type: 'team' }; },

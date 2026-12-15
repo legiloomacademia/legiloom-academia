@@ -49,3 +49,22 @@ test('name, tagline and logo everywhere; no old name', async ({ page, request, i
 
   check('no page errors', errs.length === 0, errs);
 });
+
+test('the name shows in capitals in the header and footer; the tagline and the title do not change; the header keeps its shape', async ({ page, isMobile }) => {
+  for (const width of isMobile ? [390, 360] : [1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/'); await page.waitForSelector('[data-t="sign-up"]'); await page.evaluate(() => document.fonts.ready);
+    for (const where of ['header', 'footer']) {
+      const s = await page.locator(where + ' .brand-text').first().evaluate(e => { const d = e.querySelector('.disp'), c = getComputedStyle(d), t = getComputedStyle(e.querySelector('.brand-tag')); return { shown: d.innerText, text: d.textContent, gap: parseFloat(c.letterSpacing) / parseFloat(c.fontSize), tag: e.querySelector('.brand-tag').innerText, tagCase: t.textTransform, lines: d.getBoundingClientRect().height / parseFloat(c.lineHeight) }; });
+      check(`${width}px ${where}: shown as LEGILOOM ACADEMIA, text unchanged`, s.shown === 'LEGILOOM ACADEMIA' && s.text === NAME, s);
+      check(`${width}px ${where}: letter spacing about .04em`, Math.abs(s.gap - 0.04) < 0.005, s);
+      check(`${width}px ${where}: tagline unchanged`, s.tag === TAGLINE && s.tagCase === 'none', s);
+      check(`${width}px ${where}: one line`, s.lines < 1.5, s);
+    }
+    const [menu, brand, log, up] = await Promise.all(['[data-t="menu-btn"]', 'header .brand-link', '[data-t="log-in"]', '[data-t="sign-up"]'].map(q => page.locator(q).boundingBox()));
+    check(`${width}px: Log in and Sign up share a row`, Math.abs(log.y - up.y) < 1, { log, up });
+    if (isMobile) check(`${width}px: the menu button stays beside the name`, menu.y < brand.y + brand.height && menu.x >= brand.x + brand.width, { menu, brand });
+    check(`${width}px: no sideways scroll`, await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    check(`${width}px: tab title unchanged`, (await page.title()) === `${NAME} · ${TAGLINE}`);
+  }
+});

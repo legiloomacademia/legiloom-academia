@@ -27,7 +27,9 @@ export function testClerk(mode = 'clerk') {   // 'demo': a demo site with no Cle
     mode, key: 'pk_test_' + Buffer.from('test-app.clerk.accounts.dev$').toString('base64'),
     async verify(b) { const m = /^Bearer test:(.+@.+)$/.exec(b || ''); return m ? { sub: sub(m[1]), sid: 'sess_test' } : { status: 401, error: 'Please log in again.' }; },
     async user(id) { const email = Buffer.from(String(id).slice(5), 'hex').toString(); return { id, primary: email, emails: [email], name: '' }; },
-    async remove() { return true; }
+    async remove() { return true; },
+    async invite() { return { id: 'inv_test' }; },
+    async revoke() { return true; }
   };
 }
 

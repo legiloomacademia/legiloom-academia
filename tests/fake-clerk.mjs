@@ -12,6 +12,7 @@ export async function fakeClerk() {
   const pair = PAIR || (PAIR = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']));
   const jwk = { ...(await crypto.subtle.exportKey('jwk', pair.publicKey)), kid: 'k1', alg: 'RS256', use: 'sig' };
   const users = {}; const calls = { jwks: 0, user: 0, del: 0 }; let down = false;
+  const invites = [], revoked = []; let refuse = null;   // what POST /v1/invitations was sent, the IDs revoked, and the answer to give instead
   const t = () => Math.floor(Date.now() / 1000);
   async function sign(claims = {}, header = {}) {
     const h = b64u({ alg: 'RS256', kid: 'k1', typ: 'JWT', ...header });
@@ -35,9 +36,16 @@ export async function fakeClerk() {
       if ((opts.method || 'GET') === 'DELETE') { calls.del++; const had = !!users[m[1]]; delete users[m[1]]; return new Response('{}', { status: had ? 200 : 404 }); }
       calls.user++; return users[m[1]] ? new Response(JSON.stringify(users[m[1]]), { status: 200 }) : new Response('{}', { status: 404 });
     }
+    const inv = url.match(/^https:\/\/api\.clerk\.com\/v1\/invitations(?:\/([^/?]+)\/revoke)?$/);
+    if (inv && opts.method === 'POST') {
+      if ((opts.headers || {}).authorization !== 'Bearer sk_test_only') return new Response('{}', { status: 401 });
+      if (refuse) return new Response('{"errors":[{"message":"secret detail"}]}', refuse);
+      if (inv[1]) { revoked.push(inv[1]); return new Response('{}', { status: 200 }); }
+      invites.push(JSON.parse(opts.body)); return new Response(JSON.stringify({ id: 'inv_' + invites.length, status: 'pending' }), { status: 200 });
+    }
     return new Response('{}', { status: 404 });
   }
-  return { sign, addUser, fetch, calls, users, setDown: v => { down = v; }, pair };
+  return { sign, addUser, fetch, calls, users, invites, revoked, refuseInvites: r => { refuse = r; }, setDown: v => { down = v; }, pair };
 }
 
 
@@ -52,6 +60,8 @@ export async function fakeClerk() {
 // [data-fake="next"] is Continue after typing an email, as @clerk/ui 1.x does it: an email with a Clerk account (browserClerk's
 // known) goes on to sign in; any other moves to sign-up with the email kept (data-step="sign-up") when the page opened the window
 // withSignUp, and otherwise stops at "Couldn't find your account" (data-step="not-found").
+// An invitation: as Clerk's windows do, it reads __clerk_ticket ('tkt_<email>' here) from the page's query string when it opens. Sign-up shows
+// the email filled in and locked (data-ticket on the window); sign-in with a ticket needs no typing and finishes by itself.
 // The signed-in state lives where Clerk keeps it: the __client_uat cookie (a timestamp, '0' signed out), plus the email (test only).
 export const CLERK_HOST = 'test-app.clerk.accounts.dev';
 const FAKE_JS = `(() => {
@@ -77,6 +87,8 @@ const FAKE_JS = `(() => {
       const d = document.createElement('div'); d.className = 'cl-modalBackdrop'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Fake Clerk ' + kind);
       d.innerHTML = '<input data-fake="email"><button data-fake="next">Next</button><button data-fake="done">Continue</button><button data-fake="google">Google</button><button data-fake="cancel">Close</button>';
       document.body.appendChild(d);
+      const ticket = new URL(location.href).searchParams.get('__clerk_ticket') || '';
+      if (ticket) { d.dataset.ticket = ticket; const i = d.querySelector('[data-fake="email"]'); i.value = ticket.slice(4); i.readOnly = true; if (kind === 'sign-in') setTimeout(() => d.querySelector('[data-fake="done"]').click(), 100); }
       if (window.__fakeClerkNoLoad) { document.body.style.overflow = 'hidden'; const app = document.getElementById('app'); app.setAttribute('inert', ''); app.setAttribute('data-floating-ui-inert', ''); }
       d.querySelector('[data-fake="next"]').onclick = () => {
         const e = d.querySelector('[data-fake="email"]').value.trim().toLowerCase(), known = (window.__fakeClerkKnown || []).includes(e);

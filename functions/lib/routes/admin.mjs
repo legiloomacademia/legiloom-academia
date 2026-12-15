@@ -8,13 +8,14 @@ import { defaultAvail } from '../seed.mjs';
 import { cleanAvail } from '../slots.mjs';
 import { paidFields, paymentStatus } from '../payments.mjs';
 import { maskEmail } from '../accounts.mjs';
+import { inviteState, createInvites } from '../invites.mjs';
 
 const DEMAND_BASE = { corporate: { count: 15, price: '₹299' } };   // demo mode only
 // The next free ID for a new mentor (m) or team member (s).
 const nextId = (rows, prefix) => prefix + (rows.reduce((mx, x) => Math.max(mx, parseInt(x.id.slice(1)) || 0), 0) + 1);
 
 export async function handle(ctx, req) {
-  const { store, env, now, DEMO, MAIL_OFF, ok, err, take, audit, endSessionsOf, reissueAccess, sendMail, bookingMails, later, newSession, endSession, actor, can, settings, settingsFor, mentors, bookings, pathsLive, payments, paidView, adminView, altChoicesFor, holdSlot, offerSlots, mailCtx, compose, MAIL_LABEL, MAIL_CAP, seedOnce, loadFile, checkFile, saveFile, SHOW_OTP, ADMIN_EMAIL, ADMIN_PASSWORD, sessionCookie } = ctx;
+  const { store, env, now, DEMO, MAIL_OFF, ok, err, take, audit, endSessionsOf, reissueAccess, sendMail, bookingMails, later, newSession, endSession, actor, can, settings, settingsFor, mentors, bookings, pathsLive, payments, paidView, adminView, altChoicesFor, holdSlot, offerSlots, mailCtx, compose, MAIL_LABEL, MAIL_CAP, clerk, seedOnce, loadFile, checkFile, saveFile, SHOW_OTP, ADMIN_EMAIL, ADMIN_PASSWORD, sessionCookie } = ctx;
   const { method, seg, body, ip, cookies } = req;
   const p0 = seg[0], p1 = seg[1], p2 = seg[2], p3 = seg[3];
     if (p0 === 'admin' && p1 === 'login' && method === 'POST') {
@@ -73,7 +74,7 @@ export async function handle(ctx, req) {
           const tx = (d, type, name, amount) => ({ id: d.id, type, name, amount, status: paymentStatus(d), received: d.amount_received_paise === undefined ? null : d.amount_received_paise / 100, paymentId: d.pid || '', manual: d.pay === 'manual', created: stamp(d.createdAt), receivedAt: d.payment_received_at ? stamp(d.payment_received_at) : '',
             refund: d.refund ? { by: d.refund.started_by, started: stamp(d.refund.started_at), done: d.refund.done_at ? stamp(d.refund.done_at) : '', problem: d.refund.problem || '' } : null, canRefund: payments.canRefund(d), note: d.payment_problem || '', ts: d.createdAt });
           out.transactions = all.filter(b => b.pay !== 'free').map(b => tx(b, 'Session', b.student, b.amount || 0)).concat((await store.all('research')).filter(r => !r.reserved).map(r => tx(r, 'Paper', r.name, r.fee || 0))).sort((x, y) => y.ts - x.ts);
-          out.mentorsFull = ms.map(m => ({ id: m.id, hidden: !!m.hidden, fees: mentorFees(m), name: m.name, role: m.role, cat: m.cat, cats: catsOf(m), avail: m.avail || [], about: m.about, exp: m.exp, langs: m.langs, phone: m.phone, phoneShown: showPhone(m.phone), email: m.email || '', payout: m.payout || { method: '' }, active: m.active !== false, perms: m.perms || [], pausedWhy: m.pausedWhy || '', sessions: all.filter(b => b.mentorId === m.id && b.status === 'done').length }));
+          out.mentorsFull = ms.map(m => ({ id: m.id, hidden: !!m.hidden, fees: mentorFees(m), name: m.name, role: m.role, cat: m.cat, cats: catsOf(m), avail: m.avail || [], about: m.about, exp: m.exp, langs: m.langs, phone: m.phone, phoneShown: showPhone(m.phone), email: m.email || '', payout: m.payout || { method: '' }, active: m.active !== false, perms: m.perms || [], pausedWhy: m.pausedWhy || '', invite: inviteState(m, now()), sessions: all.filter(b => b.mentorId === m.id && b.status === 'done').length }));
           out.staff = (await store.all('staff')).sort((x, y) => x.id.localeCompare(y.id)).map(s => Object.assign({}, s, { phoneShown: showPhone(s.phone) }));
           // Pending first, then newest.
           out.accessRequests = (await store.all('accessreq')).sort((x, y) => (x.status === 'pending' ? 0 : 1) - (y.status === 'pending' ? 0 : 1) || y.at - x.at)
@@ -201,6 +202,7 @@ export async function handle(ctx, req) {
 
       // ----- owner-only: mentors, team, settings, fees, reset -----
       if (['mentors', 'team', 'settings', 'fees', 'reset', 'access-requests', 'accounts'].includes(p1) && !a.owner) return err(403, OWNER_ONLY);
+      const invites = createInvites({ store, now, clerk, audit });
       const emailTaken = async em => [...(await mentors()), ...(await store.all('staff'))].some(x => String(x.email || '').toLowerCase() === em);
       if (p1 === 'reset' && method === 'POST') { if (!demoMode(env)) return err(403, 'Reset is only available on the demo site.'); await seedOnce(); await endSession(cookies.admin); const tok = await newSession('owner', ADMIN_EMAIL, 12); await audit('admin', 'demo data reset'); return ok({ done: true }, [sessionCookie('admin', tok, 12)]); }
       if (p1 === 'settings' && method === 'PUT') {
@@ -246,7 +248,11 @@ export async function handle(ctx, req) {
           m = { id: nextId(ms, 'm'), cat: catId, cats, name, role: role || (PATHS.find(p => p.id === catId).name + ' mentor'), about: clean(body.about, 400) || 'New mentor on Legiloom Academia.', exp: clean(body.exp, 40) || 'Experienced mentor', langs: clean(body.langs, 80) || 'English', phone, email: em, fees: { p10: f10, p20: f20 }, payout, avail: Array.isArray(body.avail) ? cleanAvail(body.avail) : defaultAvail(), active: true, perms: [], joined: now() };
         }
         await store.put('mentor', m.id, m); await audit('admin', (body.id ? 'updated mentor ' : 'registered mentor ') + m.name + ' (' + cats.join(', ') + ')');
-        return ok({ done: true, id: m.id, msg: (body.id ? 'Saved ' : 'Registered ') + m.name + '. They log in with ' + em + '.' });
+        const msg = (body.id ? 'Saved ' : 'Registered ') + m.name + '. They log in with ' + em + '.';
+        if (body.id) return ok({ done: true, id: m.id, msg });
+        // Clerk's invitation email comes after the mentor is saved, and its failure never undoes that.
+        const i = await invites.send(m.id);
+        return ok({ done: true, id: m.id, invite: i.invite, msg: i.invite === 'failed' ? 'Mentor registered. The invitation email could not be sent: ' + i.why + '. You can resend it.' : msg + (i.invite === 'demo' ? ' Demo site: no invitation email is sent.' : ' The invitation email is on its way.') });
       }
       // Sets every mentor's weekly pattern to the default slots. Only the avail field changes: bookings and booked times are separate
       // records and stay as they are. Running it again changes nothing. swap: a pause or edit made meanwhile is kept, then retried.
@@ -268,6 +274,19 @@ export async function handle(ctx, req) {
       if (p1 === 'mentors' && p2 && p3 === 'action' && method === 'POST') {
         const m = await store.get('mentor', p2); if (!m) return err(404, 'Mentor not found');
         let msg = '';
+        // Both write the mentor's row themselves: Clerk can take seconds to answer, and the copy read above may be old by then.
+        if (body.action === 'invite') {
+          if (inviteState(m, now()).state === 'joined') return err(409, m.name + ' has already joined.');
+          if (m.active === false) return err(400, 'Restore access first.');
+          const i = await invites.send(m.id);
+          return ok({ done: true, invite: i.invite, msg: { sent: 'Invitation sent to ' + m.name + '.', demo: 'Demo site: no invitation email is sent. ' + m.name + ' shows as invited.', failed: 'The invitation email could not be sent: ' + i.why + '. You can resend it.',
+            wait: 'An invitation was just sent to ' + m.name + '. You can resend it in ' + i.minutes + ' minute' + (i.minutes > 1 ? 's' : '') + '.' }[i.invite] });
+        }
+        if (body.action === 'uninvite') {
+          const r = await invites.revoke(m); if (r !== true) return err(r.status, r.error);
+          await audit(a.name, m.name + ' invitation revoked');
+          return ok({ done: true, msg: m.name + ': invitation revoked' });
+        }
         if (body.action === 'pause') { m.active = false; m.pausedAt = now(); m.pausedWhy = clean(body.reason, 120) || 'Paused by admin'; msg = 'access revoked'; }
         else if (body.action === 'restore') { m.active = true; m.pausedWhy = ''; m.declineReset = now(); msg = 'access restored (decline warnings reset)'; }
         else if (body.action === 'perms') { m.perms = (body.perms || []).filter(p => PERM_IDS.includes(p)); msg = 'extra access set to: ' + (m.perms.join(', ') || 'none'); }
