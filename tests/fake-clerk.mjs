@@ -107,7 +107,10 @@ const FAKE_JS = `(() => {
       };
     },
     openSignIn(p) { C.open('sign-in', p); }, openSignUp(p) { C.open('sign-up', p); },
-    openUserProfile() { log.profile++; },
+    openUserProfile(p) {   // Clerk's account window, with the options the page passed
+      log.profile++; log.profileProps = p || null;
+      const d = document.createElement('div'); d.className = 'cl-modalBackdrop'; d.dataset.fake = 'profile'; document.body.appendChild(d);
+    },
     async signOut(o) { log.signOuts.push(o || null); document.cookie = '__client_uat=0; path=/'; localStorage.removeItem('fake_clerk_email'); C.user = null; C.session = null; emit(); }
   };
 })();`;
