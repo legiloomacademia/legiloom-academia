@@ -40,8 +40,11 @@ export async function handle(ctx, req) {
       }
       if (kind === 'mentor' ? who.active === false : !who.active) return err(403, 'Your access has been paused by the admin.');
       await audit(who.name, 'logged in');
+      // Admin -> Mentors shows "Joined" from this. Lost to a change made at the same moment, it is set at the next login.
+      const em = String(who.email).toLowerCase();
+      if (kind === 'mentor' && who.loginEmail !== em) await store.swap('mentor', who.id, who, { ...who, loginEmail: em });
       const hours = kind === 'mentor' ? 24 * 7 : 12;
-      const tok = await newSession(kind, who.id, hours, { clerk: id.clerk, email: String(who.email).toLowerCase(), chk: now() });
+      const tok = await newSession(kind, who.id, hours, { clerk: id.clerk, email: em, chk: now() });
       return ok({ name: who.name }, [sessionCookie(kind === 'mentor' ? 'mentor' : 'admin', tok, hours)]);
     }
   return null;

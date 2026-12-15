@@ -3,7 +3,8 @@
 import { demoHost, demoMode } from '../../public/config.mjs';
 
 const enc = new TextEncoder();
-const API = 'https://api.clerk.com/v1/users/';
+const API = 'https://api.clerk.com/v1/users/', INVITES = 'https://api.clerk.com/v1/invitations';
+export const INVITE_DAYS = 30;   // how long an invitation link works
 const KEYS = new Map();   // frontend host -> { keys: Map(kid -> CryptoKey), at, tried }: shared by requests in one worker instance
 const SKEW = 5;           // seconds of clock difference allowed on exp and nbf
 
@@ -87,5 +88,27 @@ export function createClerk({ env, fetch: f, now = () => Date.now(), cache = KEY
     catch (e) { console.error('Clerk delete failed for ' + id); }
     return DOWN;
   }
-  return { mode, key, verify, user, remove, DOWN };
+  const post = (url, body) => call(url, { method: 'POST', headers: { authorization: 'Bearer ' + env.CLERK_SECRET_KEY, 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(8000) });
+  // Clerk emails this address an invitation whose link opens our mentor login. { id }, or { error }: a reason the admin can read.
+  // ignore_existing: an earlier invitation or an existing Clerk account is not an error; that person's link signs them in instead.
+  async function invite(email) {
+    if (mode !== 'clerk' || !site) return { error: 'sign-in is not set up on this site' };
+    try {
+      const r = await post(INVITES, { email_address: email, redirect_url: site + '/#/mentor', notify: true, ignore_existing: true, expires_in_days: INVITE_DAYS });
+      if (r.ok) return { id: String((await r.json()).id) };
+      console.error('Clerk invitation answered ' + r.status);
+      const mins = Math.ceil(Number(r.headers.get('retry-after')) / 60);
+      if (r.status === 429) return { error: 'too many invitations were sent this hour, try again ' + (mins > 0 ? 'in ' + mins + ' minute' + (mins > 1 ? 's' : '') : 'later') };
+      if (r.status === 400 || r.status === 422) return { error: 'the sign-in service refused it (' + r.status + '), check the email address' };
+      return { error: 'the sign-in service answered ' + r.status };
+    } catch (e) { console.error('Clerk invitation got no answer'); return { error: 'the sign-in service did not answer' }; }
+  }
+  // Closes an invitation's link. true when it is closed (also when it was already used, revoked or expired), else { status: 503 }.
+  async function revoke(id) {
+    if (!/^inv_[A-Za-z0-9]+$/.test(String(id || ''))) return true;
+    try { const r = await post(INVITES + '/' + id + '/revoke', {}); if (r.ok || [400, 404, 422].includes(r.status)) return true; console.error('Clerk invitation revoke answered ' + r.status); }
+    catch (e) { console.error('Clerk invitation revoke got no answer'); }
+    return DOWN;
+  }
+  return { mode, key, verify, user, remove, invite, revoke, DOWN };
 }
