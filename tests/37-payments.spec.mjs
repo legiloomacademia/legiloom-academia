@@ -136,7 +136,7 @@ test('a paper is saved as pending and charged at the admin\'s price', async () =
 test('a mentor without a fee cannot be booked, and the fee cannot be saved under ₹1', async () => {
   const s = await site(); const m = await s.store.get('mentor', 'm1'); await s.store.put('mentor', 'm1', { ...m, fees: { p10: 0, p20: 0 } });
   expect((await s.book()).status).toBe(400); expect(s.rz.calls).toEqual([]);
-  expect((await s.call('PUT', '/api/admin/fees', { fees: { m1: { p10: 0, p20: 0 } } }, 'own')).status).toBe(400);
+  expect((await s.call('PUT', '/api/admin/fees', { fees: { m1: { p10: 0, p20: 5 } } }, 'own')).status).toBe(400);
 });
 test('Razorpay is down: nothing is stored and the time is free again', async () => {
   const s = await site(); s.rz.fail = new Error('down');

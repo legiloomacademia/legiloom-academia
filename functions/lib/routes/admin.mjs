@@ -217,15 +217,19 @@ export async function handle(ctx, req) {
       }
       // Session fees for every mentor at once: { fees: { m1: { p10, p20 }, ... } }
       if (p1 === 'fees' && method === 'PUT') {
-        const ms = await mentors(); const changes = [];
+        const ms = await mentors(); const changes = [], fields = {};
         for (const m of ms) {
           const f = (body.fees || {})[m.id]; if (!f) continue;
+          const old = mentorFees(m); if (Number(f.p10) === old.p10 && Number(f.p20) === old.p20) continue;   // untouched rows (even a 0 or empty box) are never checked
           const p10 = num(f.p10, MIN_FEE, 100000), p20 = num(f.p20, MIN_FEE, 100000);
-          if (p10 === null || p20 === null || p10 !== Math.round(p10) || p20 !== Math.round(p20)) return err(400, 'Check the fees for ' + m.name + ': whole rupees from ' + MIN_FEE + ' to 100000.');
-          const old = mentorFees(m); if (old.p10 !== p10 || old.p20 !== p20) { m.fees = { p10, p20 }; changes.push(m); }
+          if (p10 === null || p20 === null || p10 !== Math.round(p10) || p20 !== Math.round(p20)) { fields[m.id] = m.name + ' (enter a whole rupee amount from ' + MIN_FEE + ')'; continue; }
+          m.fees = { p10, p20 }; changes.push(m);
         }
+        const bad = Object.values(fields).join(', ');
+        if (bad && !changes.length) return { status: 400, data: { error: 'Not saved: ' + bad, fields } };
         for (const m of changes) { await store.put('mentor', m.id, m); await audit('admin', 'session fees for ' + m.name + ' set to ₹' + m.fees.p10 + ' (10 min) and ₹' + m.fees.p20 + ' (20 min)'); }
-        return ok({ saved: changes.length, msg: changes.length ? 'Fees updated for ' + changes.length + ' mentor' + (changes.length > 1 ? 's' : '') + '. Students see the new prices now.' : 'No fee changed.' });
+        const n = changes.length, mw = n + ' mentor' + (n > 1 ? 's' : '');
+        return ok({ saved: n, fields, msg: bad ? 'Saved ' + mw + '. Not saved: ' + bad : n ? 'Fees updated for ' + mw + '. Students see the new prices now.' : 'No fee changed.' });
       }
       if (p1 === 'mentors' && !p2 && method === 'POST') {
         const name = clean(body.name, 80), role = clean(body.role, 80), cats = cleanCats(Array.isArray(body.cats) ? body.cats : [body.cat]), catId = cats[0], phone = normPhone(body.phone), email = clean(body.email, 120);

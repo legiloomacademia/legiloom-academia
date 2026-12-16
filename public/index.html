@@ -1664,20 +1664,22 @@ body.noscroll{overflow:hidden}
       <div class="card" style="padding:20px;display:flex;flex-direction:column;gap:14px;max-width:900px;" data-t="fees-card">
         <div><h2 class="disp" style="margin:0;font-size:22px;">Session fees per mentor</h2>
         <p style="margin:4px 0 0;font-size:14px;color:var(--soft);">Students choose a 10-minute or a 20-minute session and pay only the fee you set here. There is no platform or booking fee.<template v-if="demoPay"> Enter 0 to make a session free.</template></p></div>
+        <div><button type="button" class="btn" @click="saveFees" :disabled="feeSaving" :aria-busy="feeSaving ? 'true' : null" data-t="fees-save-top">Save fees</button></div>
+        <p v-if="feeMsg" role="status" data-t="fees-msg" :style="'margin:0;font-size:15px;font-weight:700;color:' + (Object.keys(feeBad).length ? '#C2410C' : 'var(--ink)')">{{ feeMsg }}</p>
         <div style="overflow-x:auto;">
           <table class="tbl" style="min-width:520px;">
             <thead><tr><th>Mentor</th><th>Path</th><th>10-minute fee (₹)</th><th>20-minute fee (₹)</th></tr></thead>
             <tbody>
               <tr v-for="m in A.mentorsFull" :data-fee="m.id" style="vertical-align:middle;">
-                <td style="vertical-align:middle;"><b>{{ m.name }}</b><span v-if="!m.active" class="tag t-fail" style="margin-left:6px;">Paused</span></td>
+                <td style="vertical-align:middle;"><b>{{ m.name }}</b><span v-if="!m.active" class="tag t-fail" style="margin-left:6px;">Paused</span><div v-if="(m.hidden || !m.active) && !(m.fees.p10 > 0 && m.fees.p20 > 0)" style="font-size:13px;color:var(--soft);font-weight:400;">Not set yet</div></td>
                 <td>{{ pathNames(m) }}</td>
-                <td><input type="number" :min="demoPay?0:1" step="1" inputmode="numeric" v-model.number="feeEdit[m.id].p10" @input="markFeeDirty" :aria-label="'10-minute fee for ' + m.name" style="width:110px;font:400 15px 'Nunito',sans-serif;border:1.5px solid var(--line2);border-radius:10px;padding:8px 10px;min-height:40px;" :data-t="'fee10-'+m.id"></td>
-                <td><input type="number" :min="demoPay?0:1" step="1" inputmode="numeric" v-model.number="feeEdit[m.id].p20" @input="markFeeDirty" :aria-label="'20-minute fee for ' + m.name" style="width:110px;font:400 15px 'Nunito',sans-serif;border:1.5px solid var(--line2);border-radius:10px;padding:8px 10px;min-height:40px;" :data-t="'fee20-'+m.id"></td>
+                <td><input type="number" :min="demoPay?0:1" step="1" inputmode="numeric" v-model.number="feeEdit[m.id].p10" @input="markFeeDirty(m.id)" :aria-invalid="feeBad[m.id] ? 'true' : null" :aria-label="'10-minute fee for ' + m.name" style="width:110px;font:400 15px 'Nunito',sans-serif;border:1.5px solid var(--line2);border-radius:10px;padding:8px 10px;min-height:40px;" :data-t="'fee10-'+m.id"></td>
+                <td><input type="number" :min="demoPay?0:1" step="1" inputmode="numeric" v-model.number="feeEdit[m.id].p20" @input="markFeeDirty(m.id)" :aria-invalid="feeBad[m.id] ? 'true' : null" :aria-label="'20-minute fee for ' + m.name" style="width:110px;font:400 15px 'Nunito',sans-serif;border:1.5px solid var(--line2);border-radius:10px;padding:8px 10px;min-height:40px;" :data-t="'fee20-'+m.id"></td>
               </tr>
             </tbody>
           </table>
         </div>
-        <div><button type="button" class="btn" @click="saveFees" data-t="fees-save">Save fees</button></div>
+        <div><button type="button" class="btn" @click="saveFees" data-t="fees-save" :disabled="feeSaving" :aria-busy="feeSaving ? 'true' : null">Save fees</button></div>
       </div>
       <div class="card" style="padding:20px;display:flex;flex-direction:column;gap:14px;max-width:900px;" @input="markSetDirty">
         <h2 class="disp" style="margin:0;font-size:22px;">Research fees, help group &amp; rules</h2>
@@ -2114,7 +2116,7 @@ const app = Vue.createApp(oneAtATime({
       hours: HOURS, week: [1, 2, 3, 4, 5, 6, 0], dows: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
       // admin
       atoken: false, aViaMentor: false, aMode: 'owner', aEmail: '', aPass: '', aErr: '', aHint: { show: false },
-      tEmail: '', tAccounts: [], feeEdit: {}, mailFilter: 'all', mailQ: '',
+      tEmail: '', tAccounts: [], feeEdit: {}, feeBad: {}, feeMsg: '', feeSaving: false, mailFilter: 'all', mailQ: '',
       A: {}, aLoaded: false, aTab: 'bookings', aFilter: 'all', aSel: null, reassignTo: 'm2', txQ: '', txFilter: 'all', refundErr: '', refunding: false, proof: '', verified: false, resetArmed: false, vMentor: false, vStudent: false,
       rsFilter: 'open', modal: null, rf: { assign: '', plag: null, ai: null, summary: '', report: null, proof: '' },
       mf: {}, tf: {}, permEdit: [], apCats: [], payRef: {}, wkIdx: 1, setf: {},
@@ -2969,7 +2971,7 @@ const app = Vue.createApp(oneAtATime({
         this.A = r; this.aLoaded = true;
         if (!this.aTabs.some(t => t[0] === this.aTab) && this.aTabs.length) this.aTab = this.aTabs[0][0];
         if (!quiet || !this._setDirty) { this.setf = Object.assign({}, r.settings); this._setDirty = false; }
-        if (r.mentorsFull && !this._feeDirty) { const fe = {}; r.mentorsFull.forEach(m => { fe[m.id] = { p10: m.fees.p10, p20: m.fees.p20 }; }); this.feeEdit = fe; }
+        if (r.mentorsFull) { const fe = {}; r.mentorsFull.forEach(m => { fe[m.id] = this._feeTouched[m.id] && this.feeEdit[m.id] ? this.feeEdit[m.id] : { p10: m.fees.p10, p20: m.fees.p20 }; }); this.feeEdit = fe; }   // rows the owner typed in stay until they save
       } catch (e) { if (e.status === 403) this.aLogout(e.message); else if (e.status !== 401 && (!quiet || page)) this.flash(e.message); }   // a 401 already went to the login screen
     },
     openBk(b) {
@@ -3036,9 +3038,17 @@ const app = Vue.createApp(oneAtATime({
       catch (e) { this.flash(e.message); }
     },
     openMail(x) { this.modal = { type: 'mail', id: x.id }; },
-    markFeeDirty() { this._feeDirty = true; },
+    markFeeDirty(id) { this._feeTouched[id] = true; delete this.feeBad[id]; },
     markSetDirty() { this._setDirty = true; },
-    async saveFees() { try { const r = await api('PUT', '/api/admin/fees', { fees: this.feeEdit }, PAGE); this._feeDirty = false; this.flash(r.msg); await this.loadAdmin(); this.refreshMentors(); } catch (e) { this.flash(e.message); } },
+    async saveFees() {
+      if (this.feeSaving) return; this.feeSaving = true;
+      try {
+        let r; try { r = await api('PUT', '/api/admin/fees', { fees: this.feeEdit }, PAGE); } catch (e) { if (!e.fields) throw e; r = { fields: e.fields, msg: e.message }; }
+        this.feeBad = r.fields || {}; this.feeMsg = r.msg; this.flash(r.msg);
+        for (const id of Object.keys(this._feeTouched)) if (!this.feeBad[id]) delete this._feeTouched[id];   // only rows that saved are clean
+        await this.loadAdmin(); this.refreshMentors();
+      } catch (e) { this.feeMsg = e.message; this.flash(e.message); } finally { this.feeSaving = false; }
+    },
     openMentorForm(m) {
       this.mf = m ? { id: m.id, name: m.name, cats: this.catsOf(m).slice(), avail: (m.avail || []).slice(), role: m.role, exp: m.exp, phone: m.phone, email: m.email, langs: m.langs, about: m.about, fees: { p10: m.fees.p10, p20: m.fees.p20 }, payout: Object.assign({ method: '', upi: '', holder: '', bank: '', acc: '', ifsc: '' }, m.payout || {}) }
         : { id: '', name: '', cats: [], avail: this.week.flatMap(d => DEFAULT_TIMES.map(h => d + '-' + h)), role: '', exp: '', phone: '', email: '', langs: 'English · Hindi', about: '', fees: { p10: 199, p20: 349 }, payout: { method: 'upi', upi: '', holder: '', bank: '', acc: '', ifsc: '' } };
@@ -3071,6 +3081,7 @@ const app = Vue.createApp(oneAtATime({
     async refreshMentors(page) { try { const r = await api('GET', '/api/mentors', null, { page }); this.mentors = r.mentors; this.paths = r.paths; this.fees = r.fees; this.waGroup = r.waGroup || ''; if (this.sel) { const m = r.mentors.find(x => x.id === this.sel.id); if (m) this.sel = m; } } catch (e) {} }
   },
   created() {
+    this._feeTouched = {};
     onProblem = kind => this.showProblem(kind);
     // The sign-in expired and a fresh token did not help: keep their choices and ask them to sign in again.
     onNeedSignIn = path => {
