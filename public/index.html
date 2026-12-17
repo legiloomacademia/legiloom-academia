@@ -912,6 +912,8 @@ body.noscroll{overflow:hidden}
           <p v-if="track.res.payment_status==='paid_needs_new_time'" style="margin:0;font-size:15px;color:var(--ink2);">We received your payment, but by then that time was no longer free. <template v-if="track.res.alts.length">Pick a new time, at no extra cost. {{ track.res.mentor }} will confirm it.</template><template v-else>{{ track.res.mentor }} has no free time right now. Our team will write to you.</template></p>
           <p v-else style="margin:0;font-size:15px;color:var(--ink2);">Your mentor can't make the original time and offered these slots. Pick one to confirm, at no extra cost:</p>
           <div style="display:flex;flex-wrap:wrap;gap:8px;"><button v-for="a in track.res.alts" type="button" class="chip" style="padding:8px 12px;" @click="pickAlt(a.key)">{{ a.label }}</button></div>
+          <p v-if="track.res.needsTime" class="note" role="status" style="margin:0;background:#fff;">We will contact you with a new time or a refund. If one of the times above works after all, you can still pick it.</p>
+          <div v-else-if="track.res.payment_status!=='paid_needs_new_time'"><button type="button" class="btn-ghost" @click="noTime">None of these times work for me</button></div>
         </template>
         <div v-if="track.res.review" class="note" style="background:#fff;"><b>Your mentor's review of your paper:</b><br>{{ track.res.review }}</div>
         <template v-if="['confirmed','done','await','repick'].includes(track.res.status)">
@@ -1342,7 +1344,7 @@ body.noscroll{overflow:hidden}
                 <td>{{ b.mentor }}</td>
                 <td>{{ b.status==='none' ? 'Requested ' + b.slotLabel : b.slotLabel }}</td>
                 <td><span :class="payTag(b)[1]">{{ payTag(b)[0] }}</span></td>
-                <td><span :class="statTag(b)[1]">{{ statTag(b)[0] }}</span></td>
+                <td><span :class="statTag(b)[1]">{{ statTag(b)[0] }}</span><template v-for="t in timeTags(b)"><br><span :class="t[1]" style="margin-top:4px;">{{ t[0] }}</span></template></td>
               </tr>
             </tbody>
           </table>
@@ -1357,7 +1359,7 @@ body.noscroll{overflow:hidden}
             <button type="button" class="m-name m-open" :aria-label="'Open booking ' + b.id + ' for ' + b.student">{{ b.student }}</button>
             <div class="m-meta">{{ b.mentor }}<br>{{ b.status==='none' ? 'Requested ' + b.slotLabel : b.slotLabel }}</div>
             <div class="m-row" style="margin-top:4px;">
-              <span :class="payTag(b)[1]">{{ payTag(b)[0] }}</span>
+              <span :class="payTag(b)[1]">{{ payTag(b)[0] }}</span><span v-for="t in timeTags(b)" :class="t[1]">{{ t[0] }}</span>
               <span v-if="b.phone" class="contact" style="margin:0;" @click.stop><a class="cbtn" :href="'tel:+91'+b.phone">Call</a><a class="cbtn wa" :href="waLink(b)" target="_blank" rel="noopener">WhatsApp</a></span>
             </div>
           </div>
@@ -1374,6 +1376,7 @@ body.noscroll{overflow:hidden}
               <h2 class="disp" style="margin:0;font-size:20px;font-weight:800;">{{ isMobile ? aCur.student : aCur.id + ' · ' + aCur.student }}</h2>
               <span :class="statTag(aCur)[1]">{{ statTag(aCur)[0] }}</span>
             </div>
+            <div v-if="timeTags(aCur).length" style="display:flex;flex-wrap:wrap;gap:8px;" data-t="bk-tags"><span v-for="t in timeTags(aCur)" :class="t[1]">{{ t[0] }}</span></div>
             <div v-if="aCur.phone" style="background:var(--bg2);border-radius:12px;padding:12px;font-size:14px;line-height:1.6;">
               <b>Contact (admin only)</b><br><span class="mono" style="font-size:16px;">{{ aCur.phoneShown }}</span><br v-if="aCur.email"><span v-if="aCur.email">{{ aCur.email }}</span>
               <div class="contact big"><a class="cbtn" :href="'tel:+91'+aCur.phone">Call student</a><a class="cbtn wa" :href="waLink(aCur)" target="_blank" rel="noopener">WhatsApp student</a></div>
@@ -2091,7 +2094,7 @@ function blankRs() { return { adult: null, guardian: { name: '', email: '', agre
 // Action buttons: one action at a time. A repeat click while one runs is ignored, and the clicked button shows it is working (aria-busy).
 let clicked = null;
 document.addEventListener('click', e => { clicked = e.target.closest ? e.target.closest('button') : null; setTimeout(() => { clicked = null; }); }, true);
-const ACTIONS = ['mAction', 'saveReview', 'mSaveLink', 'saveAvail', 'aLogin', 'aAction', 'openMove', 'aReset', 'aLaunch', 'newAccessLink', 'rsAct', 'markPaid', 'saveFees', 'saveSettings', 'saveMentor', 'applyDefaults', 'mentorAct', 'savePerms', 'saveTeam', 'accessAct', 'acctAct', 'teamAct'];
+const ACTIONS = ['mAction', 'saveReview', 'mSaveLink', 'saveAvail', 'aLogin', 'aAction', 'openMove', 'noTime', 'aReset', 'aLaunch', 'newAccessLink', 'rsAct', 'markPaid', 'saveFees', 'saveSettings', 'saveMentor', 'applyDefaults', 'mentorAct', 'savePerms', 'saveTeam', 'accessAct', 'acctAct', 'teamAct'];
 function oneAtATime(options) {
   for (const k of ACTIONS) {
     const fn = options.methods[k];
@@ -2585,6 +2588,8 @@ const app = Vue.createApp(oneAtATime({
     },
     rsTodo(r) { return this.isPaid(r) && r.status !== 'done'; },
     statTag(b) { if (b.status === 'done') return b.verified ? ['Completed · verified', 'tag t-ok'] : ['Completed · to verify', 'tag t-wait']; return STAT[b.status] || [b.status, 'tag t-grey']; },
+    // attention: no time picked 24 hours after the student was offered some
+    timeTags(b) { return b.status !== 'repick' ? [] : [b.needsTime && ['Student needs another time', 'tag t-fail'], b.attention && ['Needs attention', 'tag t-wait']].filter(Boolean); },
     rsTag(r) { if (!this.isPaid(r)) return this.payTag(r); if (r.status === 'done') return ['Result ready', 'tag t-ok']; if (r.hoursLeft < 0) return ['Overdue', 'tag t-fail']; return r.status === 'review' ? ['In review', 'tag t-info'] : ['New', 'tag t-wait']; },
     isFail(b) { return b.pay === 'failed' || b.pay === 'pending'; },
     hasPerm(p) { return this.me.owner || (this.me.perms || []).includes(p); },
@@ -2900,6 +2905,10 @@ const app = Vue.createApp(oneAtATime({
       } catch (e) {} finally { this._polling = false; }
     },
     scrollChat() { this.$nextTick(() => { const el = this.$refs.studentLog; if (el) el.scrollTop = el.scrollHeight; }); },
+    async noTime() {
+      try { this.track.res = (await api('POST', '/api/bookings/' + this.track.res.id + '/notime', { token: this.track.token }, PAGE)).booking; }
+      catch (e) { this.track.err = e.message; }
+    },
     async pickAlt(key) {
       try { const r = await api('POST', '/api/bookings/' + this.track.res.id + '/pick', { token: this.track.token, slot: key }, PAGE); this.track.res = r.booking; this.flash(r.booking.status === 'await' ? 'Time picked. ' + r.booking.mentor + ' will confirm it within ' + REPLY_HOURS + ' hours.' : 'Confirmed for ' + r.booking.slotLabel); }
       catch (e) { this.track.err = e.message; }

@@ -3,15 +3,15 @@ import { test, expect } from '@playwright/test';
 import { createCore } from '../functions/lib/core.mjs';
 import { d1Store } from '../functions/lib/store.mjs';
 import { HOURS } from '../public/config.mjs';
-import { slotMs, slotLabel } from '../public/time.mjs';
+import { slotMs, slotLabel, dateKey, istParts } from '../public/time.mjs';
 import { sqliteD1 } from './sqlite-d1.mjs';
 import { DEMO_ENV, SEEDED, sessKey, student, studentAuth, testClerk, STUDENT, api, resetData, firstOpenSlot, signIn, toastHas, watchErrors, trackLink, mentorToken } from './helpers.mjs';
 
 const HOUR = 3600000;
 const avail = [0, 1, 2, 3, 4, 5, 6].flatMap(d => HOURS.filter(h => h !== 12).map(h => d + '-' + h));   // noon is outside the mentor's hours
 const ZOOM = 'https://zoom.us/j/123456789';
-// The clock starts at 8 AM in India two days from now, so every run sees the same times of day. tick() moves it on.
-const real = Date.now; let t0 = 0;
+// Each test starts at 8 AM in India, 10 days after the one before: always the same time of day, and the mail timer all sites share never sees the clock go back. tick() moves it on.
+const real = Date.now, DAY = 24 * HOUR; let t0 = 0, first = Math.ceil(real() / DAY) * DAY + 2.5 * HOUR;
 const tick = ms => { t0 += ms; };
 
 async function site({ lag = false, env = {} } = {}) {
@@ -46,15 +46,15 @@ async function site({ lag = false, env = {} } = {}) {
       return { id, token, slot, mentor: m, send: (p, b) => call('POST', `/api/bookings/${id}/${p}`, { token, ...b }), look: async () => (await call('POST', '/api/bookings/lookup', { id, token })).data.booking };
     },
     // Paid after its time was gone: the mentor has not seen it.
-    async late() { const b = await s.book('repick'); await store.put('booking', b.id, { ...(await s.get(b.id)), payment_status: 'paid_needs_new_time' }); return b; },
-    sweep: () => core.handle('GET', '/api/mentors', {}, '1.1.1.1', {}),
+    async late(slot = open[2]) { const b = await s.book('repick', slot); await store.put('booking', b.id, { ...(await s.get(b.id)), payment_status: 'paid_needs_new_time' }); return b; },
+    cron: () => { tick(21000); return core.handle('GET', '/api/mentors', {}, '1.1.1.1', {}); },   // any visit sends what is due, at most every 20 seconds
   };
   return s;
 }
 
 test.describe('server', () => {
   test.skip(({ isMobile }) => isMobile, 'Runs once, in the desktop project');
-  test.beforeEach(() => { const day = 24 * HOUR; t0 = Math.ceil(real() / day) * day + day + 2.5 * HOUR; const start = real(); Date.now = () => t0 + real() - start; });
+  test.beforeEach(() => { t0 = first += 10 * DAY; const start = real(); Date.now = () => t0 + real() - start; });
   test.afterEach(() => { Date.now = real; });
 
   // ---- 1. the admin changes the time ----
@@ -139,6 +139,74 @@ test.describe('server', () => {
     expect((await s.grid(b.id)).some(g => g.state === 'open')).toBe(true); expect((await s.move(b.id, s.open[5])).status).toBe(200);
     expect((await s.call('GET', '/api/slots', { mentor: 'm1' })).status).toBe(404);
   });
+
+  // ---- 2. none of the offered times work ----
+  const flags = async (s, id, tok = 'desk') => { const b = (await s.call('GET', '/api/admin/data', {}, tok)).data.bookings.find(x => x.id === id); return { needsTime: !!b.needsTime, attention: b.attention }; };
+  test('none of these times work: the status stays, the admin is emailed once and sees it, and the student can still pick', async () => {
+    const s = await site({ lag: true }), b = await s.book('repick'), before = await s.get(b.id);
+    expect((await b.look()).needsTime).toBe(false); expect((await flags(s, b.id)).needsTime).toBe(false);
+    const rs = await Promise.all([b.send('notime'), b.send('notime')]); expect(rs.map(r => r.status)).toEqual([200, 200]); expect((await b.send('notime')).data.booking.needsTime).toBe(true);
+    const d = await s.get(b.id); expect(d).toEqual({ ...before, needsTime: { at: expect.any(Number) } });
+    const mails = (await s.mails(b.id)).filter(m => m.kind === 'admin_needs_time'); expect(mails).toHaveLength(1);
+    expect(mails[0].to).toBe('owner@example.com'); expect(mails[0].subject).toContain(b.id); expect(mails[0].body).toContain('/#/admin');
+    expect((await flags(s, b.id)).needsTime).toBe(true); expect((await s.log()).filter(l => l.includes(b.id + ' said none of the offered times work'))).toHaveLength(1);
+    expect((await b.send('pick', { slot: d.alts[0] })).status).toBe(200); expect((await s.get(b.id)).needsTime).toBeUndefined();
+  });
+  test('it is refused unless the mentor offered times: not while waiting, not when the payment came late, not without the link', async () => {
+    const s = await site(), a = await s.book('await'), late = await s.late(), c = await s.book('confirmed', s.open[1]);
+    for (const x of [a, late, c]) expect((await x.send('notime')).status).toBe(400);
+    expect((await s.call('POST', `/api/bookings/${late.id}/notime`, { token: 'x'.repeat(22) })).status).toBe(404);
+    expect((await s.store.all('mail')).some(m => m.kind === 'admin_needs_time')).toBe(false);
+  });
+  test('the admin changes the time or the mentor: the badge goes, and a later round of offered times starts clean', async () => {
+    const s = await site(), b = await s.book('repick'); await b.send('notime');
+    await s.move(b.id, s.open[5]); expect((await s.get(b.id)).needsTime).toBeUndefined();
+    const c = await s.book('repick', s.open[1], {}); await c.send('notime'); expect((await s.act(c.id, { action: 'reassign', mentorId: 'm2' })).status).toBe(200); expect((await s.get(c.id)).needsTime).toBeUndefined();
+  });
+  test('the owner\'s email address is not shown to staff in the Emails tab', async () => {
+    const s = await site(), b = await s.book('repick'); await b.send('notime'); const seen = async tok => JSON.stringify((await s.call('GET', '/api/admin/data', {}, tok)).data.mail);
+    expect(await seen('own')).toContain('admin_needs_time'); expect(await seen('desk')).not.toContain('owner@example.com');
+  });
+
+  // ---- 3. reminders to pick ----
+  const PICK = 'student_pick_reminder';
+  const hours = async (s, n) => { tick(n * HOUR); await s.cron(); };
+  test('times offered: reminders after 12 and 24 hours, also past the old session time, then "needs attention"', async () => {
+    // the first free time is 2 to 3 days away; the mentor answers late, so the old time passes before the second reminder
+    const s = await site(), b = await s.book('await'); tick(slotMs(b.slot) - Date.now() - 20 * HOUR);
+    const alts = (await s.call('GET', '/api/mentor/me', {}, 'm1')).data.altChoices.slice(-3).map(a => a.key); await b.mentor('action', { action: 'decline', alts });
+    const at = Date.now(), due = (await s.mails(b.id, 'scheduled')).filter(m => m.kind === PICK);
+    expect(due.map(m => Math.round((m.at - at) / HOUR)).sort((x, y) => x - y)).toEqual([12, 24]); expect(due[0].cond).toEqual({ status: 'repick', mentorId: 'm1', slot: b.slot });
+    const sent = async () => (await s.mails(b.id)).filter(m => m.kind === PICK);
+    await hours(s, 11); expect(await sent()).toHaveLength(0);
+    await hours(s, 2); expect(await sent()).toHaveLength(1); expect((await sent())[0].body).toContain(slotLabel(alts[2]) + ' IST'); expect((await flags(s, b.id)).attention).toBe(false);
+    await hours(s, 12); expect(await sent()).toHaveLength(2); expect((await flags(s, b.id)).attention).toBe(true);
+    await b.send('pick', { slot: alts[2] }); expect((await flags(s, b.id)).attention).toBe(false);
+  });
+  for (const [name, end] of [['a pick', (s, b) => b.send('pick', { slot: s.open[10] })], ['a change by the admin', (s, b) => s.move(b.id, s.open[5])], ['a change by the admin back to the old time', (s, b) => s.move(b.id, b.slot)], ['"none of these times work"', (s, b) => b.send('notime')]])
+    test(`${name} ends the reminders`, async () => {
+      const s = await site(), b = await s.book('repick', undefined); expect((await s.kinds(b.id, 'scheduled')).filter(k => k === PICK)).toHaveLength(2);
+      expect((await end(s, b)).status).toBe(200); await hours(s, 25);
+      expect((await s.kinds(b.id)).filter(k => k === PICK)).toEqual([]); expect((await s.kinds(b.id, 'scheduled')).filter(k => k === PICK)).toEqual([]);
+    });
+  test('a payment that came late gets the reminders too, with its own wording, and the same 24 hours', async () => {
+    const s = await site(), b = await s.book(), d = await s.get(b.id);
+    await s.store.put('booking', b.id, { ...d, pay: 'failed', payment_status: 'failed', status: 'none' }); const claim = s.store.slotClaim;
+    s.store.slotClaim = async x => (x.state === 'held' ? false : claim(x));   // its time is gone
+    expect((await s.act(b.id, { action: 'verify', proof: 'bank credit seen' }, 'own')).status).toBe(200); s.store.slotClaim = claim;
+    expect((await s.get(b.id)).payment_status).toBe('paid_needs_new_time'); await hours(s, 13);
+    const m = (await s.mails(b.id)).find(x => x.kind === PICK); expect(m.body).toContain('pick'); expect(m.body).not.toContain('offered');
+    expect((await flags(s, b.id)).attention).toBe(false); await hours(s, 12); expect((await flags(s, b.id)).attention).toBe(true);
+  });
+  test('no reminder when there is no time left to pick', async () => {
+    const s = await site(), b = await s.book('repick'); await s.store.put('booking', b.id, { ...(await s.get(b.id)), alts: ['2020-01-01@10'] });
+    await hours(s, 25); expect((await s.kinds(b.id)).filter(k => k === PICK)).toEqual([]);
+  });
+  test('reminders to pick stop first when the daily email limit is close', async () => {
+    const s = await site({ env: { MAIL_DAILY_CAP: '100' } }), b = await s.book('repick'); tick(13 * HOUR);   // 75 for everything but access requests, 67.5 of it for reminders
+    await s.store.put('mailcount', dateKey(istParts(Date.now())), { n: 70 }); await s.cron();
+    expect((await s.mails(b.id, 'scheduled')).find(m => m.kind === PICK && m.why)).toBeTruthy();
+  });
 });
 
 // ---- the page, desktop and phone ----
@@ -147,7 +215,7 @@ test.describe('page', () => {
   test.beforeEach(async () => { own = await resetData(); });
   const paid = async () => { const slot = await firstOpenSlot('m4'), r = await api('POST', '/api/bookings', student({ mentorId: 'm4', slot, phone: '9811133001' })); return { id: r.data.booking.id, token: r.data.accessToken, slot }; };
   const booking = async id => (await api('GET', '/api/admin/data', null, own)).data.bookings.find(b => b.id === id);
-  const openAdmin = async (page, context, b, isMobile) => { await signIn(context, { admin: own }); await page.goto('/#/admin'); await page.locator(isMobile ? '.m-card' : 'tr.click', { hasText: b.id }).click(); };
+  const openAdmin = async (page, context, b, isMobile) => { await signIn(context, { admin: own }); await page.goto('/#/admin'); await page.reload(); await page.locator(isMobile ? '.m-card' : 'tr.click', { hasText: b.id }).click(); };
 
   test('Change time: pick a day and a time, a warning outside the mentor\'s hours, then the new time shows', async ({ page, context, isMobile }) => {
     const errors = watchErrors(page), b = await paid(); await openAdmin(page, context, b, isMobile);
@@ -167,5 +235,24 @@ test.describe('page', () => {
   test('Change time is not offered for a session that is over', async ({ page, context, isMobile }) => {
     const b = await paid(); await api('POST', `/api/admin/bookings/${b.id}/action`, { action: 'done' }, own); await openAdmin(page, context, b, isMobile);
     await expect(page.getByRole('button', { name: 'Reassign' })).toBeVisible(); await expect(page.getByRole('button', { name: 'Change time' })).toHaveCount(0);
+  });
+  const offered = async () => { const b = await paid(), mt = await mentorToken('vikram.patil@example.com'), alts = (await api('GET', '/api/mentor/me', null, mt)).data.altChoices.slice(-2).map(a => a.key);
+    expect((await api('POST', `/api/mentor/bookings/${b.id}/action`, { action: 'decline', alts }, mt)).status).toBe(200); return { ...b, alts }; };
+  test('the student says none of the times work, sees what happens next, and the admin sees the badge', async ({ page, context, isMobile }) => {
+    const errors = watchErrors(page), b = await offered(); await page.goto(trackLink(b.id, b.token));
+    const none = page.getByRole('button', { name: 'None of these times work for me' }); await none.click();
+    await expect(page.locator('[data-t="trk-res"]')).toContainText('We will contact you with a new time or a refund'); await expect(none).toHaveCount(0);
+    expect(await booking(b.id)).toMatchObject({ status: 'repick' }); await page.reload(); await expect(page.locator('[data-t="trk-res"]')).toContainText('We will contact you');
+    await openAdmin(page, context, b, isMobile);
+    await expect(page.locator(isMobile ? '.m-card' : 'tr.click', { hasText: b.id })).toContainText('Student needs another time'); await expect(page.locator('[data-t="bk-tags"]')).toContainText('Student needs another time');
+    expect(errors).toEqual([]);
+  });
+  test('a late payment that needs a new time has no "None of these times" button', async ({ page }) => {
+    const b = await offered(); await page.route('**/api/bookings/lookup', async r => { const x = await r.fetch(), d = await x.json(); d.booking.payment_status = 'paid_needs_new_time'; await r.fulfill({ json: d }); });
+    await page.goto(trackLink(b.id, b.token)); await expect(page.locator('[data-t="trk-res"]')).toContainText('We received your payment'); await expect(page.getByRole('button', { name: /None of these/ })).toHaveCount(0);
+  });
+  test('"Needs attention" shows on a booking the server marks', async ({ page, context, isMobile }) => {
+    const b = await offered(); await page.route('**/api/admin/data*', async r => { const x = await r.fetch(), d = await x.json(); d.bookings.find(y => y.id === b.id).attention = true; await r.fulfill({ json: d }); });
+    await openAdmin(page, context, b, isMobile); await expect(page.locator('[data-t="bk-tags"]')).toContainText('Needs attention');
   });
 });

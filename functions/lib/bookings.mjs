@@ -80,7 +80,7 @@ export function createBookings({ store, now, can }) {
   }
   async function studentView(b) {
     const m = await store.get('mentor', b.mentorId); const fb = await store.get('feedback', b.id); const sets = await settings();
-    return { id: b.id, student: b.student, mentor: (m || {}).name || '', mentorRole: (m || {}).role || '', slotLabel: slotLabel(b.slot), pay: b.pay, payment_status: paymentStatus(b), status: b.status, duration: b.duration || 20, amount: b.amount || 0, email: b.email ? b.email.replace(/^(.)[^@]*(@.*)$/, '$1•••$2') : '',
+    return { id: b.id, student: b.student, mentor: (m || {}).name || '', mentorRole: (m || {}).role || '', slotLabel: slotLabel(b.slot), pay: b.pay, payment_status: paymentStatus(b), status: b.status, needsTime: !!b.needsTime, duration: b.duration || 20, amount: b.amount || 0, email: b.email ? b.email.replace(/^(.)[^@]*(@.*)$/, '$1•••$2') : '',
       alts: (b.alts || []).filter(k => slotMs(k) > now()).map(k => ({ key: k, label: slotLabel(k) })),
       messages: await msgsFor(b.id), review: b.review || '', paper: b.paper ? { name: b.paper.name } : null, fileRemoved: b.fileRemoved || '',
       feedback: fb ? { rating: fb.rating, text: fb.text, held: fb.held } : null, canFeedback: b.status === 'done', free: b.pay === 'free', link: b.link ? b.link.url : '' };
