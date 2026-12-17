@@ -2,14 +2,14 @@
 import { DAY, slotMs } from '../../../public/time.mjs';
 import { consentOf } from '../consent.mjs';
 import { rnd, digits, clean, oneLine, num, maskContact, network } from '../util.mjs';
-import { mentorFees, catsOf } from '../bookings.mjs';
+import { CHANGED, mentorFees, catsOf } from '../bookings.mjs';
 import { FULL, PAY_HOLD_MS, paidFields, paymentStatus } from '../payments.mjs';
 import { owns } from '../accounts.mjs';
 import { validateForm, normPhone, txt } from '../../../public/validate.mjs';
 
 export async function handle(ctx, req) {
   const savePhone = async (id, phone) => { const a = await ctx.store.get('account', id); if (a && phone && a.phone !== phone) { a.phone = phone; await ctx.store.put('account', id, a); } };
-  const { store, now, NO_PAY, payments, PEPPER, ok, err, badFields, limit, take, audit, openWithToken, grantAccess, checkFile, saveFile, dropFile, newId, msgsFor, studentView, isOpen, claimSlot, holdSlot, bookingMails, signedIn, writerOf } = ctx;
+  const { store, now, NO_PAY, payments, PEPPER, ok, err, badFields, limit, take, audit, openWithToken, grantAccess, checkFile, saveFile, dropFile, newId, msgsFor, studentView, isOpen, claimSlot, holdSlot, bookingMails, sendMail, mailCtx, later, ADMIN_EMAIL, signedIn, writerOf } = ctx;
   // One reply for an unknown ID, a missing, wrong or another booking's token, and too many misses, so none tells the caller anything.
   const NO_LINK = 'That link did not work. It may be wrong or replaced by a newer one.';
   const NO_ORDER = 'We could not start the payment. Nothing was charged. Please try again in a minute.';
@@ -94,12 +94,22 @@ export async function handle(ctx, req) {
       if (p2 === 'pick' && method === 'POST') {
         if (b.status !== 'repick' || !(b.alts || []).includes(body.slot)) return err(400, 'That slot is no longer offered.');
         const unseen = b.payment_status === 'paid_needs_new_time';   // the payment came too late for the first time, so the mentor has not seen this request
-        const picked = { ...b, slot: body.slot, status: unseen ? 'await' : 'confirmed', alts: [], ...(unseen && { payment_status: 'paid', createdAt: now() }) };
+        const picked = { ...b, slot: body.slot, status: unseen ? 'await' : 'confirmed', alts: [], needsTime: undefined, ...(unseen && { payment_status: 'paid', createdAt: now() }) };
         // saveBooked books the picked time, writes the booking and frees the other offered times in one write
         if (!(await holdSlot(b.mentorId, body.slot, b.id)) || !(await store.saveBooked(picked, b))) { await store.swap('booking', b.id, b, { ...b, alts: b.alts.filter(k => k !== body.slot) }); return err(409, 'Sorry, that time was just taken. Please pick another of the offered slots.'); }
         await audit(b.student, b.id + ' picked a new slot');
         await (unseen ? bookingMails('booked', b.id, body.token) : bookingMails('confirmed', b.id));
         return ok({ booking: await studentView(picked) });
+      }
+      // "None of these times work for me": the offered times stay open, and the admin takes over.
+      if (p2 === 'notime' && method === 'POST') {
+        if (b.status !== 'repick' || paymentStatus(b) === 'paid_needs_new_time') return err(400, 'Your mentor has not offered new times for this booking.');
+        if (b.needsTime) return ok({ booking: await studentView(b) });   // a second press: no second email
+        const next = { ...b, needsTime: { at: now() } };
+        if (!(await store.swap('booking', b.id, b, next))) { const d = await store.get('booking', b.id); return d.needsTime ? ok({ booking: await studentView(d) }) : err(409, CHANGED); }
+        await audit(b.student, b.id + ' said none of the offered times work');
+        await later(mailCtx(b.id).then(c => sendMail('admin_needs_time', { email: ADMIN_EMAIL, name: 'Admin', role: 'owner' }, c)));
+        return ok({ booking: await studentView(next) });
       }
       if (p2 === 'msgs' && method === 'POST') return ok({ messages: await msgsFor(b.id, Number(body.since) || 0), status: b.status });
       if (p2 === 'msg' && method === 'POST') {
