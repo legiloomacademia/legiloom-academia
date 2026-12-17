@@ -15,7 +15,7 @@ const DEMAND_BASE = { corporate: { count: 15, price: '₹299' } };   // demo mod
 const nextId = (rows, prefix) => prefix + (rows.reduce((mx, x) => Math.max(mx, parseInt(x.id.slice(1)) || 0), 0) + 1);
 
 export async function handle(ctx, req) {
-  const { store, env, now, DEMO, MAIL_OFF, ok, err, take, audit, endSessionsOf, reissueAccess, sendMail, bookingMails, later, newSession, endSession, actor, can, settings, settingsFor, mentors, bookings, pathsLive, payments, paidView, adminView, altChoicesFor, holdSlot, offerSlots, mailCtx, compose, MAIL_LABEL, MAIL_CAP, clerk, waitUntil, seedOnce, loadFile, checkFile, saveFile, SHOW_OTP, ADMIN_EMAIL, ADMIN_PASSWORD, sessionCookie } = ctx;
+  const { store, env, now, DEMO, MAIL_OFF, ok, err, take, audit, endSessionsOf, reissueAccess, sendMail, bookingMails, later, newSession, endSession, actor, can, settings, settingsFor, mentors, bookings, pathsLive, payments, paidView, adminView, slotsFor, altChoicesFor, holdSlot, offerSlots, mailCtx, compose, MAIL_LABEL, MAIL_CAP, clerk, waitUntil, seedOnce, loadFile, checkFile, saveFile, SHOW_OTP, ADMIN_EMAIL, ADMIN_PASSWORD, sessionCookie } = ctx;
   const { method, seg, body, ip, cookies } = req;
   const p0 = seg[0], p1 = seg[1], p2 = seg[2], p3 = seg[3];
     if (p0 === 'admin' && p1 === 'login' && method === 'POST') {
@@ -119,6 +119,12 @@ export async function handle(ctx, req) {
       }
 
       // ----- bookings & payments -----
+      // The mentor's times for "Change time".
+      if (p1 === 'bookings' && p3 === 'slots' && method === 'GET') {
+        if (!can(a, 'bookings')) return deny();
+        const b = await store.get('booking', p2), days = b && !b.reserved && (await slotsFor(b.mentorId, b.id));
+        return days ? ok({ days }) : err(404, 'Booking not found');
+      }
       if (p1 === 'bookings' && p3 === 'action' && method === 'POST') {
         const b = await store.get('booking', p2); if (!b || b.reserved) return err(404, 'Booking not found');
         const act = body.action; let msg = ''; const prev = structuredClone(b);
@@ -133,6 +139,17 @@ export async function handle(ctx, req) {
           const next = b.status !== 'none' && b.status !== 'done' ? 'await' : b.status;
           if (BLOCKING.includes(next) && next !== 'done' && slotMs(b.slot) > now()) { if (!(await holdSlot(m.id, b.slot, b.id))) return err(409, m.name + ' already has a session at ' + slotLabel(b.slot) + '. Pick another mentor.'); save = true; } else release = true;
           b.mentorId = m.id; b.status = next; if (next === 'await') { b.alts = []; b.payment_status = 'paid'; } msg = 'reassigned to ' + m.name; b._mail = b.status === 'await' ? 'booked' : ''; }
+        else if (act === 'time') {
+          if (!ps.startsWith('paid') || !['await', 'confirmed', 'repick'].includes(b.status)) return err(400, 'The time can be changed only for a paid session that is not over.');
+          if (b.status === 'confirmed' && b.slot === body.slot) return ok({ done: true, msg: 'is already at ' + slotLabel(b.slot) });   // a repeat (a double click): no second email
+          const s = ((await slotsFor(b.mentorId, b.id)) || []).flatMap(d => d.slots).find(x => x.key === body.slot);
+          if (!s || s.state === 'soon') return err(400, 'Pick a time at least 1 hour away.');
+          if (b.status === 'await' && b.slot === s.key) return err(400, 'This is already the requested time. Pick another one.');
+          if (s.state === 'taken' || !(await holdSlot(b.mentorId, s.key, b.id))) return err(409, 'That time was just taken. Pick another one.');
+          msg = 'time changed from ' + slotLabel(b.slot) + ' to ' + slotLabel(s.key);
+          Object.assign(b, { slot: s.key, status: 'confirmed', alts: [] }); if (ps === 'paid_needs_new_time') b.payment_status = 'paid';   // else the mentor would not see it
+          save = true; b._mail = 'moved';
+        }
         else if (act === 'done') { b.status = 'done'; b.verify = b.verify || { mentor: false, student: false }; msg = 'marked completed'; }
         else if (act === 'held') {
           if (b.status !== 'done' && b.status !== 'confirmed') return err(400, 'Only confirmed or completed sessions can be verified.');
@@ -145,8 +162,13 @@ export async function handle(ctx, req) {
         else return err(400, 'Unknown action');
         const mailEv = b._mail; delete b._mail;
         if (release) await store.slotRelease(b.id);
-        if (save) { if (!(await store.saveBooked(b, prev))) return err(409, 'That time was just taken. Please try again.'); }
-        else if (!(await store.swap('booking', b.id, prev, b))) return err(409, CHANGED);   // a payment or refund event arrived meanwhile
+        if (save && !(await store.saveBooked(b, prev))) {
+          if (act !== 'time') return err(409, 'That time was just taken. Please try again.');
+          // the booking changed meanwhile: give back the time just held, keep what it has now
+          const d = await store.get('booking', b.id); await store.slotRelease(b.id, d.status === 'cancelled' ? [] : d.status === 'repick' ? d.alts : d.slot);
+          return d.status === 'confirmed' && d.slot === b.slot ? ok({ done: true, msg }) : err(409, CHANGED);   // ok: the same click, twice at once
+        }
+        if (!save && !(await store.swap('booking', b.id, prev, b))) return err(409, CHANGED);   // a payment or refund event arrived meanwhile
         await audit(a.name, b.id + ' ' + msg);
         const resend = async (toStudent, toMentor) => { const c = await mailCtx(b.id); await sendMail(toStudent, { email: b.email, name: b.student, role: 'student' }, c); await sendMail(toMentor, { email: c.m.email, name: c.m.name, role: 'mentor' }, c); };
         await later(mailEv === 'resend' ? resend('student_link', 'mentor_confirmed') : mailEv === 'resendreq' ? resend('student_paid', 'mentor_request') : bookingMails(mailEv || 'changed', b.id));

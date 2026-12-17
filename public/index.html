@@ -80,6 +80,7 @@ button[aria-busy="true"]::after{content:'';display:inline-block;width:.85em;heig
 .pill:hover{border-color:var(--acc)}.pill.on{background:var(--acc);border-color:var(--acc);color:#FFFFFF}
 .chip{border:1.5px solid var(--line2);background:#FFFFFF;color:var(--ink);border-radius:12px;padding:8px 6px;font:700 14px 'Nunito',sans-serif;cursor:pointer;min-height:44px;text-align:center}
 .chip:hover{border-color:var(--acc)}.chip.on{background:var(--acc);color:#FFFFFF;border-color:var(--acc)}
+.chip.closed:not(.on){border-style:dashed;color:var(--soft)}
 .chip:disabled{background:#F3F5F7;color:#8C9AA6;border-color:#E3E8EC;cursor:not-allowed;text-decoration:line-through}
 .btn{border:0;border-radius:14px;padding:12px 22px;font:800 16px 'Nunito',sans-serif;line-height:1.2;cursor:pointer;min-height:48px;box-sizing:border-box;color:#FFFFFF;background:var(--acc);display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;white-space:nowrap;align-self:center;transition:filter .15s,transform .15s}
 .btn:hover{color:#FFFFFF;filter:brightness(1.08);transform:translateY(-1px)}
@@ -1420,7 +1421,21 @@ body.noscroll{overflow:hidden}
               <div class="a-actions">
                 <button type="button" class="btn" @click="aAction('reassign',{mentorId:reassignTo})">Reassign</button>
                 <button v-if="refundable(aCur.id)" type="button" class="btn-warn" @click="openRefund(refundable(aCur.id))">Refund ₹{{ refundSum(refundable(aCur.id)) }}</button>
+                <button v-if="canMove(aCur)" type="button" class="btn-ghost" :aria-expanded="!!mv" @click="mv ? mv=null : openMove()">Change time</button>
                 <button type="button" class="btn-ghost" @click="aAction('resend')">Resend confirmations</button>
+              </div>
+              <div v-if="mv && canMove(aCur)" class="note" style="display:flex;flex-direction:column;gap:10px;" data-t="move-box">
+                <b>New time with {{ aCur.mentor }} (IST)</b>
+                <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;">
+                  <button v-for="(d,i) in mv.days" type="button" :class="['chip', mv.day===i?'on':'']" :aria-pressed="mv.day===i" :data-day="i" @click="mv.day=i;mv.slot=null"><span style="display:block;font-size:12px;font-weight:700;">{{ i===0 ? 'Today' : d.dow }}</span>{{ d.label }}</button>
+                </div>
+                <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;">
+                  <button v-for="s in mv.days[mv.day].slots" type="button" :class="['chip', mv.slot===s.key?'on':'', s.state]" :aria-pressed="mv.slot===s.key" :disabled="!canPick(s)" :title="s.state==='soon' ? 'Less than 1 hour away' : slotTitle(s.state)" :data-slot="s.key" @click="mv.slot=s.key">{{ s.label }}</button>
+                </div>
+                <span style="font-size:13px;">Dashed times are outside the mentor's weekly hours. Crossed-out times are taken, less than 1 hour away, or the current time.</span>
+                <p v-if="mvSlot && mvSlot.state==='closed'" class="err" role="status" data-t="move-warn">This time is outside the mentor's weekly hours. Check with {{ aCur.mentor }} before you save.</p>
+                <span style="font-size:13px;">Saving confirms the session at the new time and emails the student and the mentor.</span>
+                <div><button type="button" class="btn" :disabled="!mv.slot" @click="moveTime">Save new time</button></div>
               </div>
             </template>
           </template>
@@ -2076,7 +2091,7 @@ function blankRs() { return { adult: null, guardian: { name: '', email: '', agre
 // Action buttons: one action at a time. A repeat click while one runs is ignored, and the clicked button shows it is working (aria-busy).
 let clicked = null;
 document.addEventListener('click', e => { clicked = e.target.closest ? e.target.closest('button') : null; setTimeout(() => { clicked = null; }); }, true);
-const ACTIONS = ['mAction', 'saveReview', 'mSaveLink', 'saveAvail', 'aLogin', 'aAction', 'aReset', 'aLaunch', 'newAccessLink', 'rsAct', 'markPaid', 'saveFees', 'saveSettings', 'saveMentor', 'applyDefaults', 'mentorAct', 'savePerms', 'saveTeam', 'accessAct', 'acctAct', 'teamAct'];
+const ACTIONS = ['mAction', 'saveReview', 'mSaveLink', 'saveAvail', 'aLogin', 'aAction', 'openMove', 'aReset', 'aLaunch', 'newAccessLink', 'rsAct', 'markPaid', 'saveFees', 'saveSettings', 'saveMentor', 'applyDefaults', 'mentorAct', 'savePerms', 'saveTeam', 'accessAct', 'acctAct', 'teamAct'];
 function oneAtATime(options) {
   for (const k of ACTIONS) {
     const fn = options.methods[k];
@@ -2117,7 +2132,7 @@ const app = Vue.createApp(oneAtATime({
       // admin
       atoken: false, aViaMentor: false, aMode: 'owner', aEmail: '', aPass: '', aErr: '', aHint: { show: false },
       tEmail: '', tAccounts: [], feeEdit: {}, feeBad: {}, feeMsg: '', feeSaving: false, mailFilter: 'all', mailQ: '',
-      A: {}, aLoaded: false, aTab: 'bookings', aFilter: 'all', aSel: null, reassignTo: 'm2', txQ: '', txFilter: 'all', refundErr: '', refunding: false, proof: '', verified: false, resetArmed: false, vMentor: false, vStudent: false,
+      A: {}, aLoaded: false, aTab: 'bookings', aFilter: 'all', aSel: null, mv: null, reassignTo: 'm2', txQ: '', txFilter: 'all', refundErr: '', refunding: false, proof: '', verified: false, resetArmed: false, vMentor: false, vStudent: false,
       rsFilter: 'open', modal: null, rf: { assign: '', plag: null, ai: null, summary: '', report: null, proof: '' },
       mf: {}, tf: {}, permEdit: [], apCats: [], payRef: {}, wkIdx: 1, setf: {},
       // sign-in. mode: what the server offers (clerk, demo or not configured). on: signed in. me: GET /api/me. down: Clerk did not load.
@@ -2171,6 +2186,7 @@ const app = Vue.createApp(oneAtATime({
       return this.aBookings.filter(F[this.aFilter] || F.all);
     },
     aCur() { return this.aBookings.find(b => b.id === this.aSel) || null; },
+    mvSlot() { return this.mv && this.mv.days[this.mv.day].slots.find(s => s.key === this.mv.slot); },
     // The server sends transactions only to the owner.
     aTx() {
       const q = this.txQ.toLowerCase().replace(/\s/g, ''), f = this.txFilter;
@@ -2212,6 +2228,7 @@ const app = Vue.createApp(oneAtATime({
     rs: { deep: true, handler() { if (this._rsOn) this.rsFe = validateForm('research', this.rs); } },
     oth: { deep: true, handler() { if (this._othOn) this.othFe = validateForm('other', this.oth); } },
     interest: { deep: true, handler() { if (this._intOn) this.intFe = validateForm('interest', this.interest); } },
+    aSel() { this.mv = null; },
     aTab(t) { if (this.isMobile && t !== 'bookings') this.aSel = null; },
     sheetOpen(v) { try { document.body.classList.toggle('noscroll', v); } catch (e) {} },
     aCur(v) { if (v) { this.reassignTo = ((this.A.mentors || []).find(m => m.id !== v.mentorId && m.active) || {}).id || 'm1'; this.vMentor = !!(v.verify && v.verify.mentor); this.vStudent = !!(v.verify && v.verify.student); } },
@@ -2985,8 +3002,20 @@ const app = Vue.createApp(oneAtATime({
     },
     async aAction(action, extra) {
       const b = this.aCur; if (!b) return;
-      try { const r = await api('POST', '/api/admin/bookings/' + b.id + '/action', Object.assign({ action }, extra || {}), PAGE); this.flash(b.id + ' ' + r.msg); this.proof = ''; this.verified = false; await this.loadAdmin(); }
+      try { const r = await api('POST', '/api/admin/bookings/' + b.id + '/action', Object.assign({ action }, extra || {}), PAGE); this.flash(b.id + ' ' + r.msg); this.proof = ''; this.verified = false; this.mv = null; await this.loadAdmin(); }
       catch (e) { this.flash(e.message); }
+    },
+    // "Change time": the mentor's grid for this booking. mv: { days, day: the open day, slot: the picked time }.
+    canMove(b) { return this.hasPerm('bookings') && b.payment_status.startsWith('paid') && ['await', 'confirmed', 'repick'].includes(b.status); },
+    canPick(s) { return ['open', 'closed'].includes(s.state) && !(s.key === this.aCur.slot && this.aCur.status !== 'repick'); },
+    async openMove() {
+      const id = this.aSel;
+      try { const { days } = await api('GET', '/api/admin/bookings/' + id + '/slots', null, PAGE); if (this.aSel === id) this.mv = { days, day: Math.max(0, days.findIndex(d => d.slots.some(s => s.state === 'open' && this.canPick(s)))), slot: null }; }
+      catch (e) { this.flash(e.message); }
+    },
+    async moveTime() {
+      const was = this.mv; await this.aAction('time', { slot: was.slot });
+      if (this.mv === was) await this.openMove();   // not saved: the times may have changed
     },
     async aReset() {
       if (!this.resetArmed) { this.resetArmed = true; setTimeout(() => { this.resetArmed = false; }, 4000); return; }

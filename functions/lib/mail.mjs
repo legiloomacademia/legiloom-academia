@@ -56,6 +56,8 @@ export function createMail({ store, now, env, settings, MAIL_TICK, waitUntil }) 
         (alts ? '\n\nPlease pick a new time on your booking page:\n' + alts + '\n\nThere is no extra cost.' : '\n\nWe will write to you with a new time or a full refund.') + again(b) + myBooking + help]
       : [m.name + ' offered new times for ' + b.id,
         'Hi ' + first(b.student) + ',\n\n' + m.name + ' cannot make your original time and has offered these instead:\n' + alts + '\n\nPick one on your booking page to confirm. There is no extra cost.' + openPage + help],
+      student_time_changed: ['Your session time has changed: ' + c.when,
+        'Hi ' + first(b.student) + ',\n\nYour ' + c.dur + ' session with ' + m.name + ' is now on ' + c.when + '. There is no extra cost.\n\n' + (b.link ? 'Join the meeting: ' + b.link.url : 'We will email you the meeting link as soon as your mentor adds it.') + '\n\nIf this time does not work for you, reply to this email.' + openPage + help],
       student_newlink: ['Your new link for booking ' + b.id,
         'Hi there,\n\nHere is your new link for booking ' + b.id + ' with ' + m.name + ':\n' + link(b.id) + '\n\nThe old link no longer works. Keep this email and do not share the link: anyone who has it can open your booking.' + help],
       student_refund_started: ['Refund started for ' + b.id, 'Hi ' + first(b.student) + ',\n\nWe have started a full refund of ' + c.fee + ' for booking ' + b.id + ' with ' + m.name + '. The session is cancelled.\n\nWe will email you again when the refund is complete. ' + refundTime + help],
@@ -82,7 +84,7 @@ export function createMail({ store, now, env, settings, MAIL_TICK, waitUntil }) 
     const t = T[kind] || [kind, ''];
     return { subject: t[0], body: t[1] + (WITH_CONTACT.includes(kind) ? CONTACT : '') + SIGN };
   }
-  const MAIL_LABEL = { access_received: 'Access request received', access_owner: 'New access request', access_approved: 'Access approved', access_rejected: 'Access not approved', student_paid: 'Payment received', student_link: 'Meeting link', student_reminder: '1-hour reminder', student_newtimes: 'New times offered', student_newlink: 'New access link', student_refund_started: 'Refund started', student_refund: 'Refund done', research_refund_started: 'Refund started', research_refund: 'Refund done', mentor_request: 'New request', mentor_pending: 'Reply reminder', mentor_confirmed: 'Booking confirmed', mentor_today: 'Session today', research_paid: 'Paper received', research_newlink: 'New access link', research_result: 'Report ready' };
+  const MAIL_LABEL = { access_received: 'Access request received', access_owner: 'New access request', access_approved: 'Access approved', access_rejected: 'Access not approved', student_paid: 'Payment received', student_link: 'Meeting link', student_reminder: '1-hour reminder', student_newtimes: 'New times offered', student_time_changed: 'Time changed', student_newlink: 'New access link', student_refund_started: 'Refund started', student_refund: 'Refund done', research_refund_started: 'Refund started', research_refund: 'Refund done', mentor_request: 'New request', mentor_pending: 'Reply reminder', mentor_confirmed: 'Booking confirmed', mentor_today: 'Session today', research_paid: 'Paper received', research_newlink: 'New access link', research_result: 'Report ready' };
   // Hands one email to Brevo. Returns '' when it was accepted, else a short reason for the outbox.
   // The reason never quotes Brevo's reply or the thrown error: either can repeat the key or the text.
   async function deliver(to, { subject, body }) {
@@ -140,9 +142,10 @@ export function createMail({ store, now, env, settings, MAIL_TICK, waitUntil }) 
       // up to 2 reply reminders, only if the request is still waiting by then
       for (const h of [4, 9]) await sendMail('mentor_pending', mentor, c, { at: b.createdAt + h * 3600000, cond: { status: 'await', mentorId: b.mentorId, slot: b.slot } });
     }
-    if (event === 'confirmed') {
+    if (event === 'confirmed' || event === 'moved') {   // moved: the admin changed the time; that email has the meeting link too
       await sendMail('mentor_confirmed', mentor, c);
-      if (b.link && b.link.url) await sendMail('student_link', student, c);
+      if (event === 'moved') await sendMail('student_time_changed', student, c);
+      else if (b.link && b.link.url) await sendMail('student_link', student, c);
       const cond = { status: 'confirmed', mentorId: b.mentorId, slot: b.slot };
       const start = slotMs(b.slot); const p = istParts(start);
       if (start <= now()) return;

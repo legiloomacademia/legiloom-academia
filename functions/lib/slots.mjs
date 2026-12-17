@@ -8,13 +8,14 @@ const AVAIL_KEYS = new Set([0, 1, 2, 3, 4, 5, 6].flatMap(d => HOURS.map(h => d +
 export const cleanAvail = list => [...new Set(Array.isArray(list) ? list : [])].filter(k => AVAIL_KEYS.has(k));
 
 export function createSlots({ store, now, bookings }) {
-  async function slotsFor(mentorId) {
-    const m = await store.get('mentor', mentorId); if (!m || m.active === false || m.hidden) return null;   // hidden: approved, not yet activated
-    const taken = await takenSet(mentorId);
-    const earliest = now() + DAY; const av = new Set(m.avail || []);
-    return nextDays(now(), 6, 1).map(d => ({
+  // bookingId: the admin's grid for a new time of that booking. It starts 1 hour from now, the booking's own times count as free, and a paused or hidden mentor has one too.
+  async function slotsFor(mentorId, bookingId) {
+    const m = await store.get('mentor', mentorId); if (!m || (!bookingId && (m.active === false || m.hidden))) return null;   // hidden: approved, not yet activated
+    const taken = await takenSet(mentorId, bookingId);
+    const earliest = now() + (bookingId ? 3600000 : DAY); const av = new Set(m.avail || []);
+    return (bookingId ? nextDays(now(), 7, 0) : nextDays(now(), 6, 1)).map(d => ({
       key: d.key, dow: d.dowLabel, label: d.label,
-      slots: HOURS.map(h => { const k = slotKey(d.key, h); const state = slotMs(k) < earliest ? 'soon' : !av.has(d.dow + '-' + h) ? 'closed' : taken.has(k) ? 'taken' : 'open'; return { key: k, label: hourLabel(h), state }; })
+      slots: HOURS.map(h => { const k = slotKey(d.key, h); const state = slotMs(k) < earliest ? 'soon' : taken.has(k) ? 'taken' : !av.has(d.dow + '-' + h) ? 'closed' : 'open'; return { key: k, label: hourLabel(h), state }; })
     }));
   }
   const claim = async (mentorId, slot, bookingId, state, expiresAt) => !(await takenSet(mentorId, bookingId)).has(slot) && store.slotClaim({ mentorId, slot, bookingId, state, expiresAt, now: now() });
