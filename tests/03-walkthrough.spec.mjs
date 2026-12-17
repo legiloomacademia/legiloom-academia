@@ -175,7 +175,7 @@ test('full walkthrough: research desk, free booking, chat, Zoom link, feedback, 
     await p.fill('[data-t="mf-name"]', 'Adv. Sameer Khan'); await p.check('[data-t="mf-cat-adr"]'); await p.check('[data-t="mf-cat-moot"]'); await p.fill('[data-t="mf-phone"]', '9811199999');
     await p.fill('[data-t="mf-email"]', 'sameer.khan@example.com'); await p.fill('[data-t="mf-p10"]', '249'); await p.fill('[data-t="mf-p20"]', '449');
     await p.fill('.modal input[placeholder="name@okaxis"]', 'sameer@okaxis');
-    await p.click('[data-t="mf-save"]'); await sleep(900);
+    await p.click('[data-t="mf-save"]'); await p.waitForSelector('[data-mentor="m13"]', { timeout: 10000 }).catch(() => {});   // the list reloads after saving
     T('mentor registered with fees', /Sameer Khan/.test(await p.textContent('.a-main')) && /₹249 · 20 min ₹449/.test(await p.textContent('[data-mentor="m13"]')) && !(await p.$('.modal')), await toast());
     T('mentor registered under both paths', /ADR Guidance · Moot Court/.test(await p.textContent('[data-mentor="m13"]')));
     await p.click('[data-tab="team"]'); await p.click('[data-t="add-team"]'); await p.waitForSelector('.modal');
@@ -185,6 +185,7 @@ test('full walkthrough: research desk, free booking, chat, Zoom link, feedback, 
     T('team member added', /Priya Publications/.test(await p.textContent('.a-main')));
     await p.click('[data-tab="settings"]'); await p.fill('[data-t="set-check"]', '159'); await p.click('[data-t="set-save"]');
     T('settings saved', await has(/Settings saved/));
+    await p.waitForSelector('[data-t="set-save"]:not([aria-busy])');   // a press is ignored while the save before it still reloads the list
     await p.fill('[data-t="fee10-m2"]', '179'); await p.click('[data-t="fees-save"]');
     T('mentor fees saved from Settings', await has(/Fees updated for 1 mentor/));
     await p.click('[data-tab="mail"]'); await sleep(300);
