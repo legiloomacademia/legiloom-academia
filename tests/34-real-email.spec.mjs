@@ -128,17 +128,18 @@ test('the emails about a paid paper show its title on one line and short', async
     expect(m.compose(kind, { r: paper }).body, kind).toContain('"Consent notices"');
   }
 });
-test('only the paid and new-link emails carry a link; the others point to the first email, with no masked link', async () => {
+test('only the paid, new-link and new-times emails carry a link; the others point to the first email, with no masked link', async () => {
   const m = await mk(); const c = { ...(await m.mailCtx('BK-1')), r: paper };
   for (const kind of ['student_paid', 'student_newlink']) expect(m.compose(kind, { ...c, token: TOKEN }).body, kind).toContain('/#track?id=BK-1&t=' + TOKEN + '\n');
+  expect(m.compose('student_newtimes', { ...c, token: TOKEN }).body).toMatch(new RegExp('Open your booking page: \\S*/#track\\?id=BK-1&t=' + TOKEN + '(\\n|$)'));
   for (const kind of ['research_paid', 'research_newlink']) expect(m.compose(kind, { ...c, token: TOKEN }).body, kind).toContain('/#track?id=RS-1&t=' + TOKEN + '\n');
-  for (const kind of ['student_link', 'student_reminder', 'student_newtimes', 'research_result']) {
+  for (const kind of ['student_link', 'student_reminder', 'research_result']) {
     const body = m.compose(kind, { ...c, token: TOKEN }).body;   // even if a token were passed
     expect(body, kind).toContain(FROM_FIRST(kind === 'research_result' ? 'paper' : 'booking'));
     expect(body, kind).not.toMatch(/••|#track|tok-test/);
   }
   // a resend, or a payment the admin confirms by hand: there is no token at that moment
-  for (const [kind, what] of [['student_paid', 'booking'], ['research_paid', 'paper']]) {
+  for (const [kind, what] of [['student_paid', 'booking'], ['student_newtimes', 'booking'], ['research_paid', 'paper']]) {
     expect(m.compose(kind, c).body, kind).toContain(FROM_FIRST(what)); expect(m.compose(kind, c).body, kind).not.toMatch(/••|#track/);
   }
 });
