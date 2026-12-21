@@ -14,7 +14,7 @@ export async function sameSecret(given, secret) {
   return diff === 0;
 }
 // A view of a booking or submission without its access-token hashes, for anything sent to a browser.
-export const withoutHash = ({ tokHash, tokHashMail, tokHashMailAt, ...doc }) => doc;
+export const withoutHash = ({ tokHash, tokHashMail, tokHashMailAt, tokHashes, ...doc }) => doc;
 // name: 'admin' (owner and team) or 'mentor'. An empty token with hours 0 clears the cookie.
 export const sessionCookie = (name, tok, hours) => `__Host-lg_${name}=${tok}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${hours * 3600}`;
 
@@ -56,7 +56,8 @@ export function createAuth({ store, now, pepper, clerkUser }) {
     if (await overLimit(key, 10, 3600000)) return { status: 404 };
     const doc = await store.get(tbl, id);
     const row = doc && (await store.get('access', tbl + ':' + id));
-    if (doc && !doc.reserved && ((await checkAccessToken(row || doc, token)) || ((!row || (row.at || 0) < doc.tokHashMailAt) && (await checkAccessToken({ tokHash: doc.tokHashMail }, token))))) return { doc };
+    const extra = async () => { for (const e of doc.tokHashes || []) if ((!row || (row.at || 0) < e.at) && (await checkAccessToken({ tokHash: e.h }, token))) return true; return false; };
+    if (doc && !doc.reserved && ((await checkAccessToken(row || doc, token)) || ((!row || (row.at || 0) < doc.tokHashMailAt) && (await checkAccessToken({ tokHash: doc.tokHashMail }, token))) || (await extra()))) return { doc };
     if (doc) await limit(key, 10, 3600000);   // unknown IDs are not counted
     return { status: 404 };
   }
@@ -67,6 +68,8 @@ export function createAuth({ store, now, pepper, clerkUser }) {
   // A second token for a record paid while no page was open: the webhook holds no token, and the one in the student's browser must keep working.
   // reissueAccess ends both.
   async function mailAccess(doc) { const t = await newAccessToken(); doc.tokHashMail = t.hash; doc.tokHashMailAt = now(); return t.token; }
+  // One more token beside the others, for an email sent from a request that holds none (the mentor's new times). Only the 3 newest are kept; reissueAccess ends them all.
+  async function addAccess(doc) { const t = await newAccessToken(); doc.tokHashes = [{ h: t.hash, at: now() }, ...(doc.tokHashes || [])].slice(0, 3); return t.token; }
   // Gives a record a new access token (or the given one, for sample data), replacing any old one. Returns the token.
   async function grantAccess(doc, token) {
     const t = token ? { token, hash: hex(await crypto.subtle.sign('HMAC', await hmacKey(), accessMsg(token))) } : await newAccessToken();
@@ -120,5 +123,5 @@ export function createAuth({ store, now, pepper, clerkUser }) {
     if (String(body.chalAns || '').trim() !== String(c.a)) return 'The verification answer is wrong. Please try the new question.';
     return null;
   }
-  return { limit, overLimit, take, newAccessToken, checkAccessToken, openWithToken, reissueAccess, mailAccess, grantAccess, newSession, endSession, endSessionsOf, actor, can, audit, checkChallenge };
+  return { limit, overLimit, take, newAccessToken, checkAccessToken, openWithToken, reissueAccess, mailAccess, addAccess, grantAccess, newSession, endSession, endSessionsOf, actor, can, audit, checkChallenge };
 }

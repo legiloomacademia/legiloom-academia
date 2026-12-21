@@ -171,22 +171,23 @@ test.describe('server', () => {
   // ---- 3. reminders to pick ----
   const PICK = 'student_pick_reminder';
   const hours = async (s, n) => { tick(n * HOUR); await s.cron(); };
-  test('times offered: reminders after 12 and 24 hours, also past the old session time, then "needs attention"', async () => {
+  test('times offered: reminders 2 hours after and 6 hours before the earliest offered time, also past the old session time; "needs attention" after 24 hours', async () => {
     // the first free time is 2 to 3 days away; the mentor answers late, so the old time passes before the second reminder
     const s = await site(), b = await s.book('await'); tick(slotMs(b.slot) - Date.now() - 20 * HOUR);
     const alts = (await s.call('GET', '/api/mentor/me', {}, 'm1')).data.altChoices.slice(-3).map(a => a.key); await b.mentor('action', { action: 'decline', alts });
-    const at = Date.now(), due = (await s.mails(b.id, 'scheduled')).filter(m => m.kind === PICK);
-    expect(due.map(m => Math.round((m.at - at) / HOUR)).sort((x, y) => x - y)).toEqual([12, 24]); expect(due[0].cond).toEqual({ status: 'repick', mentorId: 'm1', slot: b.slot });
+    const at = Date.now(), first = Math.min(...alts.map(slotMs)), due = (await s.mails(b.id, 'scheduled')).filter(m => m.kind === PICK);
+    const min = x => Math.round(x / 60000); expect(due.map(m => min(m.at)).sort((x, y) => x - y)).toEqual([min(at + 2 * HOUR), min(first - 6 * HOUR)]); expect(due[0].cond).toEqual({ status: 'repick', mentorId: 'm1', slot: b.slot });
     const sent = async () => (await s.mails(b.id)).filter(m => m.kind === PICK);
-    await hours(s, 11); expect(await sent()).toHaveLength(0);
+    await hours(s, 1); expect(await sent()).toHaveLength(0);
     await hours(s, 2); expect(await sent()).toHaveLength(1); expect((await sent())[0].body).toContain(slotLabel(alts[2]) + ' IST'); expect((await flags(s, b.id)).attention).toBe(false);
-    await hours(s, 12); expect(await sent()).toHaveLength(2); expect((await flags(s, b.id)).attention).toBe(true);
+    await hours(s, 22); expect((await flags(s, b.id)).attention).toBe(true);
+    tick(first - 6 * HOUR - Date.now() + 60000); await s.cron(); expect(await sent()).toHaveLength(2);
     await b.send('pick', { slot: alts[2] }); expect((await flags(s, b.id)).attention).toBe(false);
   });
   for (const [name, end] of [['a pick', (s, b) => b.send('pick', { slot: s.open[10] })], ['a change by the admin', (s, b) => s.move(b.id, s.open[5])], ['a change by the admin back to the old time', (s, b) => s.move(b.id, b.slot)], ['"none of these times work"', (s, b) => b.send('notime')]])
     test(`${name} ends the reminders`, async () => {
-      const s = await site(), b = await s.book('repick', undefined); expect((await s.kinds(b.id, 'scheduled')).filter(k => k === PICK)).toHaveLength(2);
-      expect((await end(s, b)).status).toBe(200); await hours(s, 25);
+      const s = await site(), b = await s.book('repick', undefined), due = (await s.mails(b.id, 'scheduled')).filter(m => m.kind === PICK); expect(due).toHaveLength(2);
+      expect((await end(s, b)).status).toBe(200); tick(Math.max(...due.map(m => m.at)) - Date.now() + HOUR); await s.cron();
       expect((await s.kinds(b.id)).filter(k => k === PICK)).toEqual([]); expect((await s.kinds(b.id, 'scheduled')).filter(k => k === PICK)).toEqual([]);
     });
   test('a payment that came late gets the reminders too, with its own wording, and the same 24 hours', async () => {
@@ -206,6 +207,60 @@ test.describe('server', () => {
     const s = await site({ env: { MAIL_DAILY_CAP: '100' } }), b = await s.book('repick'); tick(13 * HOUR);   // 75 for everything but access requests, 67.5 of it for reminders
     await s.store.put('mailcount', dateKey(istParts(Date.now())), { n: 70 }); await s.cron();
     expect((await s.mails(b.id, 'scheduled')).find(m => m.kind === PICK && m.why)).toBeTruthy();
+  });
+
+  // ---- Task 37: offered times that pass unseen, the link in the new-times email, the Zoom link in Admin ----
+  const passedBy = async (s, b) => { const alts = b.alts || (await s.get(b.id)).alts; tick(Math.max(...alts.map(slotMs)) - Date.now() + 60000); };
+  test('BK-1057: every offered time passed: the page says so, the booking needs a new time, the admin is emailed once and sees "Needs attention"', async () => {
+    const s = await site(), b = await s.book('repick'); await passedBy(s, b);
+    const v = await b.look(); expect(v.alts).toEqual([]); expect(v.altsPassed).toBe(true); expect(v.needsTime).toBe(true);
+    await b.look(); await s.cron();
+    expect((await s.get(b.id)).needsTime).toEqual({ at: expect.any(Number), passed: true });
+    const mails = (await s.store.all('mail')).filter(m => m.bookingId === b.id && m.kind === 'admin_offers_passed');
+    const sent = mails.find(m => m.status === 'sent'); expect(mails.filter(m => m.status === 'sent')).toHaveLength(1); expect(mails.filter(m => m.status === 'scheduled')).toEqual([]);
+    expect(sent.to).toBe('owner@example.com'); expect(sent.body).toContain('/#/admin');
+    expect(await flags(s, b.id)).toEqual({ needsTime: true, attention: true });
+    expect((await s.log()).filter(l => l.includes(b.id + ': every offered time passed'))).toHaveLength(1);
+  });
+  test('only some offered times passed: the rest are shown and nothing is marked', async () => {
+    const s = await site(), b = await s.book('repick'), d = await s.get(b.id); await s.store.put('booking', b.id, { ...d, alts: ['2020-01-01@10', ...d.alts] });
+    const v = await b.look(); expect(v.alts.map(a => a.key)).toEqual(d.alts); expect(v.altsPassed).toBe(false);
+    expect((await s.get(b.id)).needsTime).toBeUndefined(); expect((await flags(s, b.id)).attention).toBe(false);
+  });
+  test('nobody opens the page: the scheduled check marks it when the last offered time passes and emails the admin once', async () => {
+    const s = await site(), b = await s.book('repick');
+    const check = (await s.mails(b.id, 'scheduled')).find(m => m.kind === 'admin_offers_passed'); expect(check.at).toBe(Math.max(...(await s.get(b.id)).alts.map(slotMs)));
+    await passedBy(s, b); await s.cron(); await s.cron();
+    expect((await s.get(b.id)).needsTime).toEqual({ at: expect.any(Number), passed: true }); expect((await s.kinds(b.id)).filter(k => k === 'admin_offers_passed')).toHaveLength(1);
+    await b.look(); expect((await s.kinds(b.id)).filter(k => k.startsWith('admin_'))).toEqual(['admin_offers_passed']);
+  });
+  test('a pick or "none of these times work" cancels the scheduled check', async () => {
+    for (const end of [b => b.send('pick', { slot: b.alts[0] }), b => b.send('notime')]) {
+      const s = await site(), b = await s.book('repick'), d = await s.get(b.id); expect((await end({ ...b, alts: d.alts })).status).toBe(200); await passedBy(s, { id: b.id, ...d }); await s.cron();
+      expect((await s.kinds(b.id)).filter(k => k === 'admin_offers_passed')).toEqual([]);
+    }
+  });
+  test('the new-times email has a new link; the old link still works; the outbox masks it', async () => {
+    const s = await site(), b = await s.book('repick');
+    const m = (await s.mails(b.id)).find(x => x.kind === 'student_newtimes'); expect(m.body).toContain('Open your booking page: '); expect(m.body).toContain('/#track?id=' + b.id + '&t=••••••');
+    expect((await s.get(b.id)).tokHashes).toHaveLength(1); expect((await b.look()).id).toBe(b.id);
+    expect((await s.log()).filter(l => l.includes(b.id + ' access link added'))).toHaveLength(1);
+    const admin = (await s.call('GET', '/api/admin/data', {}, 'own')).data.bookings.find(x => x.id === b.id); expect(admin.tokHashes).toBeUndefined();
+  });
+  test('extra access tokens: the 3 newest work beside the first; a new link from the admin ends them all', async () => {
+    const { createAuth } = await import('../functions/lib/auth.mjs');
+    const s = await site(), auth = createAuth({ store: s.store, now: Date.now, pepper: 'test-only' }), d = { id: 'BK-9', email: 'x@example.com' };
+    const t0 = await auth.grantAccess(d), extra = []; for (let i = 0; i < 4; i++) { tick(1000); extra.push(await auth.addAccess(d)); } await s.store.put('booking', d.id, d);
+    const opens = async t => !!(await auth.openWithToken('booking', d.id, t, '9.9.9.9')).doc;
+    expect(await Promise.all([t0, ...extra].map(opens))).toEqual([true, false, true, true, true]);
+    tick(1000); const fresh = await auth.reissueAccess('booking', d.id);
+    expect(await Promise.all([t0, ...extra, fresh].map(opens))).toEqual([false, false, false, false, false, true]);
+  });
+  test('the Zoom link reaches full admin views, not payouts-only ones', async () => {
+    const s = await site(), b = await s.book('confirmed'); expect((await b.mentor('link', { url: ZOOM })).status).toBe(200);
+    await s.store.put('staff', 's3', { id: 's3', name: 'Staff s3', email: 's3@example.com', active: true, perms: ['payouts'] }); await s.store.put('sess', sessKey('po'), { role: 'staff', sub: 's3', exp: Date.now() + DAY });
+    const seen = async tok => ((await s.call('GET', '/api/admin/data', {}, tok)).data.bookings.find(x => x.id === b.id) || {}).link;
+    expect((await seen('own')).url).toBe(ZOOM); expect((await seen('desk')).url).toBe(ZOOM); expect(await seen('po')).toBeUndefined();
   });
 });
 
@@ -254,5 +309,18 @@ test.describe('page', () => {
   test('"Needs attention" shows on a booking the server marks', async ({ page, context, isMobile }) => {
     const b = await offered(); await page.route('**/api/admin/data*', async r => { const x = await r.fetch(), d = await x.json(); d.bookings.find(y => y.id === b.id).attention = true; await r.fulfill({ json: d }); });
     await openAdmin(page, context, b, isMobile); await expect(page.locator('[data-t="bk-tags"]')).toContainText('Needs attention');
+  });
+  test('every offered time passed: the page says so, with no empty "Pick one" and no "None of these" button', async ({ page }) => {
+    const b = await offered(); await page.route('**/api/bookings/lookup', async r => { const x = await r.fetch(), d = await x.json(); Object.assign(d.booking, { alts: [], altsPassed: true, needsTime: true }); await r.fulfill({ json: d }); });
+    await page.goto(trackLink(b.id, b.token)); const res = page.locator('[data-t="trk-res"]');
+    await expect(res).toContainText('The times your mentor offered have passed. We will contact you with a new time or a refund.');
+    await expect(res).not.toContainText('Pick one'); await expect(page.getByRole('button', { name: /None of these/ })).toHaveCount(0);
+  });
+  test('Admin shows the mentor\'s Zoom link with Open and Copy', async ({ page, context, isMobile }) => {
+    const b = await paid(), mt = await mentorToken('vikram.patil@example.com'), url = 'https://zoom.us/j/987654321';
+    await api('POST', `/api/mentor/bookings/${b.id}/action`, { action: 'accept' }, mt); expect((await api('POST', `/api/mentor/bookings/${b.id}/link`, { url }, mt)).status).toBe(200);
+    await openAdmin(page, context, b, isMobile); await expect(page.locator('[data-t="bk-zoom"]')).toHaveText(url);
+    const open = page.getByRole('link', { name: 'Open', exact: true }); await expect(open).toHaveAttribute('href', url); await expect(open).toHaveAttribute('target', '_blank');
+    await expect(page.getByRole('button', { name: 'Copy', exact: true })).toBeVisible();
   });
 });

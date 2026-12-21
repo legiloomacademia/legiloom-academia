@@ -45,7 +45,8 @@ export async function handle(ctx, req) {
         const fullContact = can(a, 'bookings') || can(a, 'transactions');
         // attention: the student was offered times 24 hours ago or more (the mentor declined, or the payment came late) and has not picked one
         const offered = {}; for (const d of await store.all('declog')) offered[d.bookingId] = Math.max(offered[d.bookingId] || 0, d.at);
-        const attention = b => b.status === 'repick' && now() - Math.max(offered[b.id] || 0, b.payment_received_at || b.createdAt) >= DAY;
+        // or every offered time has passed
+        const attention = b => b.status === 'repick' && (now() - Math.max(offered[b.id] || 0, b.payment_received_at || b.createdAt) >= DAY || ((b.alts || []).length > 0 && b.alts.every(k => slotMs(k) <= now())));
         if (can(a, 'bookings') || can(a, 'transactions') || can(a, 'payouts')) out.bookings = all.filter(b => fullContact || !paymentStatus(b).startsWith('refund')).map(b => Object.assign(adminView(b, mmap, fbmap, fullContact, can(a, 'bookings'), a.owner), { attention: attention(b) }));   // payouts-only staff see no refunds
         if (can(a, 'research')) {
           const staff = await store.all('staff');

@@ -908,7 +908,8 @@ body.noscroll{overflow:hidden}
           <input type="file" accept=".pdf,.doc,.docx" @change="pickFile($event,'again')" aria-labelledby="booking-again-label">
           <button type="button" class="btn" :disabled="!again || attaching" @click="attachFile('booking', track.res.id, track.token, again)">{{ attaching ? 'Sending…' : 'Send file' }}</button>
         </div>
-        <template v-if="track.res.status==='repick'">
+        <p v-if="track.res.status==='repick' && track.res.altsPassed" class="note" role="status" style="margin:0;background:#fff;">The times your mentor offered have passed. We will contact you with a new time or a refund.</p>
+        <template v-else-if="track.res.status==='repick'">
           <p v-if="track.res.payment_status==='paid_needs_new_time'" style="margin:0;font-size:15px;color:var(--ink2);">We received your payment, but by then that time was no longer free. <template v-if="track.res.alts.length">Pick a new time, at no extra cost. {{ track.res.mentor }} will confirm it.</template><template v-else>{{ track.res.mentor }} has no free time right now. Our team will write to you.</template></p>
           <p v-else style="margin:0;font-size:15px;color:var(--ink2);">Your mentor can't make the original time and offered these slots. Pick one to confirm, at no extra cost:</p>
           <div style="display:flex;flex-wrap:wrap;gap:8px;"><button v-for="a in track.res.alts" type="button" class="chip" style="padding:8px 12px;" @click="pickAlt(a.key)">{{ a.label }}</button></div>
@@ -1395,7 +1396,8 @@ body.noscroll{overflow:hidden}
               <template v-if="aCur.doubt"><dt>Doubt</dt><dd>{{ aCur.doubt }}</dd></template>
               <template v-if="aCur.alts.length"><dt>Slots offered</dt><dd>{{ aCur.alts.map(a=>a.label).join(' · ') }}</dd></template>
               <template v-if="aCur.paper"><dt>Paper</dt><dd><button type="button" class="cbtn" @click="download('admin', aCur.paper.id)">{{ aCur.paper.name }}</button></dd></template>
-              <template v-if="['confirmed','done'].includes(aCur.status)"><dt>Zoom link</dt><dd>{{ aCur.link && aCur.link.url ? 'Added by the mentor' : 'Not added yet' }}</dd></template>
+              <template v-if="aCur.link && aCur.link.url"><dt>Zoom link</dt><dd style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;"><span class="mono" style="overflow-wrap:anywhere;" data-t="bk-zoom">{{ aCur.link.url }}</span><a class="cbtn" :href="aCur.link.url" target="_blank" rel="noopener noreferrer">Open</a><button type="button" class="cbtn" @click="copyLink(aCur.link.url)">Copy</button></dd></template>
+              <template v-else-if="['confirmed','done'].includes(aCur.status)"><dt>Zoom link</dt><dd>Not added yet</dd></template>
               <template v-if="aCur.calls && aCur.calls.length"><dt>Zoom joins</dt><dd>{{ aCur.calls.length }} time{{ aCur.calls.length>1?'s':'' }} the Zoom link was opened</dd></template>
               <template v-if="aCur.feedback"><dt>Feedback</dt><dd><b style="color:#B45309;">{{ '★'.repeat(aCur.feedback.rating) }}</b> {{ aCur.feedback.text }} <span class="tag" :class="aCur.feedback.held==='yes'?'t-ok':'t-fail'">Student says {{ aCur.feedback.held==='yes' ? 'it happened' : 'it did not happen' }}</span></dd></template>
             </dl>
