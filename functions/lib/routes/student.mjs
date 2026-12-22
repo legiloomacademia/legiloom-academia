@@ -9,7 +9,7 @@ import { validateForm, normPhone, txt } from '../../../public/validate.mjs';
 
 export async function handle(ctx, req) {
   const savePhone = async (id, phone) => { const a = await ctx.store.get('account', id); if (a && phone && a.phone !== phone) { a.phone = phone; await ctx.store.put('account', id, a); } };
-  const { store, now, NO_PAY, payments, PEPPER, ok, err, badFields, limit, take, audit, openWithToken, grantAccess, checkFile, saveFile, dropFile, newId, msgsFor, studentView, isOpen, claimSlot, holdSlot, bookingMails, sendMail, mailCtx, later, ADMIN_EMAIL, signedIn, writerOf } = ctx;
+  const { store, now, NO_PAY, payments, PEPPER, ok, err, badFields, limit, take, audit, openWithToken, grantAccess, checkFile, saveFile, dropFile, newId, msgsFor, studentView, isOpen, claimSlot, holdSlot, bookingMails, sendMail, mailCtx, later, ADMIN_EMAIL, signedIn, writerOf, offersPassed } = ctx;
   // One reply for an unknown ID, a missing, wrong or another booking's token, and too many misses, so none tells the caller anything.
   const NO_LINK = 'That link did not work. It may be wrong or replaced by a newer one.';
   const NO_ORDER = 'We could not start the payment. Nothing was charged. Please try again in a minute.';
@@ -64,7 +64,7 @@ export async function handle(ctx, req) {
     if (p0 === 'bookings' && p1 === 'lookup' && method === 'POST') {
       const { doc: b, status } = await openWithToken('booking', clean(body.id, 20).toUpperCase(), body.token, ip, await signedIn(req));
       if (!b) return err(status, NO_LINK);
-      return ok({ booking: await studentView(b) });
+      return ok({ booking: await studentView(await offersPassed(b)) });
     }
     if (p0 === 'bookings' && p1 && p2) {
       // A payment retry needs the signed-in account that made the booking; the token alone is not enough.
