@@ -7,7 +7,7 @@ import { oneLine, rnd } from './util.mjs';
 export const MASK = '••••••';   // what the outbox shows in place of an access token
 const OVER = 'daily email limit reached', OVER_UNPAID = 'daily limit for emails about unpaid records reached', WAITING = 'waiting: the daily email limit for reminders is reached';
 
-export function createMail({ store, now, env, settings, MAIL_TICK, waitUntil }) {
+export function createMail({ store, now, env, settings, MAIL_TICK, waitUntil, audit, ADMIN_EMAIL }) {
   // ----- email: every notification and confirmation goes by email (sign-in emails are Clerk's) -----
   // Each email is recorded in an outbox the admin can read. With MAIL_LIVE, Brevo also delivers it. In demo mode
   // nothing leaves the site. With MAIL_OFF (a mail setting is missing) emails are marked held: not sent, and not sent later either. Reminders are scheduled and checked when they fall due; if the booking
@@ -22,6 +22,8 @@ export function createMail({ store, now, env, settings, MAIL_TICK, waitUntil }) 
   // The emails whose slot in the client's email document names a contact number.
   const CONTACT = '\n\nContact: ' + HELPLINE, WITH_CONTACT = ['student_paid', 'student_link', 'student_reminder', 'mentor_request'];
   const first = n => String(n || '').trim().replace(/^(Adv\.?|CS|Dr\.?|Prof\.?)\s+/i, '').split(/\s+/)[0] || 'there';
+  const altsLeft = b => (b.alts || []).filter(k => slotMs(k) > now());   // offered times still to come
+  const ADMIN = { email: ADMIN_EMAIL, name: 'Admin', role: 'owner' }, PASSED = 'admin_offers_passed', HOUR = 3600000;
   const timeOnly = key => hourLabel(slotHour(key));
   async function mailCtx(bookingId) {
     const b = await store.get('booking', bookingId); if (!b || b.reserved) return null;
@@ -55,7 +57,16 @@ export function createMail({ store, now, env, settings, MAIL_TICK, waitUntil }) 
         'Hi ' + first(b.student) + ',\n\nWe have received your payment of ' + c.fee + ' for a ' + c.dur + ' session with ' + m.name + '. It reached us after the 10 minutes we could hold ' + c.when + ', and that time is no longer available.' +
         (alts ? '\n\nPlease pick a new time on your booking page:\n' + alts + '\n\nThere is no extra cost.' : '\n\nWe will write to you with a new time or a full refund.') + again(b) + myBooking + help]
       : [m.name + ' offered new times for ' + b.id,
-        'Hi ' + first(b.student) + ',\n\n' + m.name + ' cannot make your original time and has offered these instead:\n' + alts + '\n\nPick one on your booking page to confirm. There is no extra cost.' + openPage + help],
+        'Hi ' + first(b.student) + ',\n\n' + m.name + ' cannot make your original time and has offered these instead:\n' + alts + '\n\nPick one on your booking page to confirm. There is no extra cost.' + myBooking + help],
+      student_pick_reminder: ['Reminder: pick a new time for ' + b.id,
+        'Hi ' + first(b.student) + ',\n\n' + (late ? 'Your payment for a ' + c.dur + ' session with ' + m.name + ' is safe, but the session still needs a time.' : m.name + ' cannot make your original time and has offered others. You have not picked one yet.') +
+        '\n\nPlease pick one on your booking page:\n' + altsLeft(b).map(k => '- ' + slotLabel(k) + ' IST').join('\n') + '\n\nThere is no extra cost.' + openPage + help],
+      admin_needs_time: ['Student needs another time: ' + b.id,
+        'Hi,\n\n' + b.student + ' says none of the times ' + m.name + ' offered work for booking ' + b.id + '. We told them that we will contact them with a new time or a refund.\n\nOpen the booking in the admin console and use Change time or Refund:\n' + SITE + '/#/admin'],
+      admin_offers_passed: ['Offered times passed: ' + b.id,
+        'Hi,\n\nEvery time ' + m.name + ' offered for booking ' + b.id + ' has passed, and ' + b.student + ' did not pick one. We told them that we will contact them with a new time or a refund.\n\nOpen the booking in the admin console and use Change time or Refund:\n' + SITE + '/#/admin'],
+      student_time_changed: ['Your session time has changed: ' + c.when,
+        'Hi ' + first(b.student) + ',\n\nYour ' + c.dur + ' session with ' + m.name + ' is now on ' + c.when + '. There is no extra cost.\n\n' + (b.link ? 'Join the meeting: ' + b.link.url : 'We will email you the meeting link as soon as your mentor adds it.') + '\n\nIf this time does not work for you, reply to this email.' + openPage + help],
       student_newlink: ['Your new link for booking ' + b.id,
         'Hi there,\n\nHere is your new link for booking ' + b.id + ' with ' + m.name + ':\n' + link(b.id) + '\n\nThe old link no longer works. Keep this email and do not share the link: anyone who has it can open your booking.' + help],
       student_refund_started: ['Refund started for ' + b.id, 'Hi ' + first(b.student) + ',\n\nWe have started a full refund of ' + c.fee + ' for booking ' + b.id + ' with ' + m.name + '. The session is cancelled.\n\nWe will email you again when the refund is complete. ' + refundTime + help],
@@ -82,7 +93,7 @@ export function createMail({ store, now, env, settings, MAIL_TICK, waitUntil }) 
     const t = T[kind] || [kind, ''];
     return { subject: t[0], body: t[1] + (WITH_CONTACT.includes(kind) ? CONTACT : '') + SIGN };
   }
-  const MAIL_LABEL = { access_received: 'Access request received', access_owner: 'New access request', access_approved: 'Access approved', access_rejected: 'Access not approved', student_paid: 'Payment received', student_link: 'Meeting link', student_reminder: '1-hour reminder', student_newtimes: 'New times offered', student_newlink: 'New access link', student_refund_started: 'Refund started', student_refund: 'Refund done', research_refund_started: 'Refund started', research_refund: 'Refund done', mentor_request: 'New request', mentor_pending: 'Reply reminder', mentor_confirmed: 'Booking confirmed', mentor_today: 'Session today', research_paid: 'Paper received', research_newlink: 'New access link', research_result: 'Report ready' };
+  const MAIL_LABEL = { access_received: 'Access request received', access_owner: 'New access request', access_approved: 'Access approved', access_rejected: 'Access not approved', student_paid: 'Payment received', student_link: 'Meeting link', student_reminder: '1-hour reminder', student_newtimes: 'New times offered', student_time_changed: 'Time changed', student_pick_reminder: 'Reminder to pick a time', admin_needs_time: 'Student needs another time', admin_offers_passed: 'Offered times passed', student_newlink: 'New access link', student_refund_started: 'Refund started', student_refund: 'Refund done', research_refund_started: 'Refund started', research_refund: 'Refund done', mentor_request: 'New request', mentor_pending: 'Reply reminder', mentor_confirmed: 'Booking confirmed', mentor_today: 'Session today', research_paid: 'Paper received', research_newlink: 'New access link', research_result: 'Report ready' };
   // Hands one email to Brevo. Returns '' when it was accepted, else a short reason for the outbox.
   // The reason never quotes Brevo's reply or the thrown error: either can repeat the key or the text.
   async function deliver(to, { subject, body }) {
@@ -140,9 +151,10 @@ export function createMail({ store, now, env, settings, MAIL_TICK, waitUntil }) 
       // up to 2 reply reminders, only if the request is still waiting by then
       for (const h of [4, 9]) await sendMail('mentor_pending', mentor, c, { at: b.createdAt + h * 3600000, cond: { status: 'await', mentorId: b.mentorId, slot: b.slot } });
     }
-    if (event === 'confirmed') {
+    if (event === 'confirmed' || event === 'moved') {   // moved: the admin changed the time; that email has the meeting link too
       await sendMail('mentor_confirmed', mentor, c);
-      if (b.link && b.link.url) await sendMail('student_link', student, c);
+      if (event === 'moved') await sendMail('student_time_changed', student, c);
+      else if (b.link && b.link.url) await sendMail('student_link', student, c);
       const cond = { status: 'confirmed', mentorId: b.mentorId, slot: b.slot };
       const start = slotMs(b.slot); const p = istParts(start);
       if (start <= now()) return;
@@ -150,9 +162,31 @@ export function createMail({ store, now, env, settings, MAIL_TICK, waitUntil }) 
       await sendMail('mentor_today', mentor, c, { at: Math.min(Date.UTC(p.y, p.m, p.d, 8) - IST, start - 3600000), cond });
     }
     if (event === 'link') await sendMail('student_link', student, c);
-    if (event === 'newtimes') await sendMail('student_newtimes', student, c, token && { secret: { token } });
+    if (event === 'newtimes') {
+      await sendMail('student_newtimes', student, c, token && { secret: { token } });
+      const left = altsLeft(b).map(slotMs), cond = { status: 'repick', mentorId: b.mentorId, slot: b.slot };
+      if (left.length) {
+        // reminders to pick: 2 hours after the offer and 6 hours before the earliest time, never later than 1 hour before it
+        const first = Math.min(...left), soon = now() + 2 * HOUR;
+        for (const at of [soon, first - 6 * HOUR].filter((at, i) => at <= first - HOUR && (!i || at > soon))) await sendMail('student_pick_reminder', student, c, { at, cond });
+        await sendMail(PASSED, ADMIN, c, { at: Math.max(...left), cond });   // the check for when every offered time has passed unpicked
+      }
+    }
     const plain = { refund_started: 'student_refund_started', refund: 'student_refund' }[event];
     if (plain) await sendMail(plain, student, c);
+  }
+  // Every offered time passed without a pick: the booking needs a new time, as after "None of these times work". null: not so, or it just changed.
+  const passed = b => b.status === 'repick' && !b.needsTime && (b.alts || []).length > 0 && !altsLeft(b).length;
+  async function markPassed(b) {
+    const next = passed(b) && { ...b, needsTime: { at: now(), passed: true } };
+    if (!next || !(await store.swap('booking', b.id, b, next))) return null;
+    await audit('system', b.id + ': every offered time passed without a pick'); return next;
+  }
+  // The student opens the booking: mark it and email the admin once. Returns the booking to show.
+  async function offersPassed(b) {
+    const next = await markPassed(b); if (!next) return b;
+    await later(mailCtx(b.id).then(c => sendMail(PASSED, ADMIN, c)));
+    return next;
   }
   // Sends scheduled emails that have fallen due and returns how many ended in each state. The cron Worker (workers/cron) runs it on time,
   // with force. Visitors' requests still run it, at most every 20 seconds per server instance, so without the Worker reminders are late, not lost.
@@ -171,12 +205,13 @@ export function createMail({ store, now, env, settings, MAIL_TICK, waitUntil }) 
       } else try {
         const c = x.bookingId ? await mailCtx(x.bookingId) : null;
         const k = x.cond || {}; const b = c && c.b;
-        const still = b && (!k.status || b.status === k.status) && (!k.slot || b.slot === k.slot) && (!k.mentorId || b.mentorId === k.mentorId);
-        const started = still && slotMs(b.slot) <= now(), waited = x.why === WAITING;
+        const still = b && (!k.status || b.status === k.status) && (!k.slot || b.slot === k.slot) && (!k.mentorId || b.mentorId === k.mentorId) && (x.kind !== 'student_pick_reminder' || (!b.needsTime && altsLeft(b).length > 0)) && (x.kind !== PASSED || passed(b));
+        const started = still && b.status !== 'repick' && slotMs(b.slot) <= now(), waited = x.why === WAITING;
         if (!still) { x.status = 'cancelled'; x.why = 'booking changed before it was due'; }
         else if (waited && (started || dateKey(istParts(x.at)) !== dateKey(istParts(t)))) { x.status = 'skipped'; x.why = OVER; }
         else if (started) { x.status = 'cancelled'; x.why = 'the session had already started'; }
         else if (!(await mailQuota(x.kind))) x.why = WAITING;
+        else if (x.kind === PASSED && !(c.b = await markPassed(b))) { x.status = 'cancelled'; x.why = 'booking changed before it was due'; }
         else { x.at = now(); x.why = ''; await sendNow(x, c); }
       } catch (e) {
         console.error('Email not sent: ' + x.id + ' ' + x.kind);   // never the error: it can quote the booking
@@ -193,5 +228,5 @@ export function createMail({ store, now, env, settings, MAIL_TICK, waitUntil }) 
   // email: in demo mode nothing leaves the site, it is a few database writes, and specs read the outbox straight after. A failure is logged, never shown.
   const later = job => { const p = Promise.resolve(job).catch(() => console.error('An email step failed.')); if (!(waitUntil && MAIL_LIVE)) return p; waitUntil(p); };
 
-  return { mailCtx, compose, sendMail, bookingMails, processMail, later, MAIL_CAP, MAIL_LABEL, MAIL_LIVE, MAIL_OFF };
+  return { mailCtx, compose, sendMail, bookingMails, processMail, later, MAIL_CAP, MAIL_LABEL, MAIL_LIVE, MAIL_OFF, offersPassed };
 }

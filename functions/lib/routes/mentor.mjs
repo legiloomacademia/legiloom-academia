@@ -5,7 +5,7 @@ import { CHANGED, mentorFees, catsOf } from '../bookings.mjs';
 import { cleanAvail } from '../slots.mjs';
 
 export async function handle(ctx, req) {
-  const { store, now, MAIL_OFF, ok, err, audit, bookingMails, later, actor, settings, bookings, declinesThisMonth, msgsFor, mentorView, altChoicesFor, takenSet, offerSlots, cleanLink, loadFile } = ctx;
+  const { store, now, MAIL_OFF, ok, err, audit, addAccess, bookingMails, later, actor, settings, bookings, declinesThisMonth, msgsFor, mentorView, altChoicesFor, takenSet, offerSlots, cleanLink, loadFile } = ctx;
   const { method, seg, body, ip, cookies } = req;
   const p0 = seg[0], p1 = seg[1], p2 = seg[2], p3 = seg[3];
     if (p0 === 'mentor') {
@@ -56,7 +56,7 @@ export async function handle(ctx, req) {
           return ok({ mode: 'link', url: b.link.url });
         }
         if (p3 === 'action' && method === 'POST') {
-          const act = body.action; let warn = null;
+          const act = body.action; let warn = null, token;
           // A repeat (a double click, a second tab) finds the booking where the first one left it: the same answer, and no second email.
           const AFTER = { accept: 'confirmed', decline: 'repick', done: 'done' };
           if (AFTER[act] && b.status === AFTER[act]) return ok({ done: true, declines: null });
@@ -70,6 +70,7 @@ export async function handle(ctx, req) {
             if (alts.length < 2) { await store.slotRelease(b.id, b.slot); return few(); }
             await store.slotRelease(b.id, alts);   // the declined time is free again
             b.alts = alts; b.status = 'repick';
+            token = await addAccess(b);   // the new-times email carries a link; the student's older links keep working
           }
           else if (act === 'done' && b.status === 'confirmed') { b.status = 'done'; b.mentorMarked = true; b.verify = b.verify || { mentor: false, student: false }; }
           else if (act === 'undo' && b.status === 'confirmed') b.status = 'await';
@@ -80,8 +81,9 @@ export async function handle(ctx, req) {
             else if (act === 'accept' && st === 'confirmed') return ok({ done: true, declines: null });   // a parallel accept saved first and sent the emails
             return err(409, CHANGED);
           }
-          await later(bookingMails(act === 'accept' ? 'confirmed' : act === 'decline' ? 'newtimes' : 'changed', b.id));
+          await later(bookingMails(act === 'accept' ? 'confirmed' : act === 'decline' ? 'newtimes' : 'changed', b.id, token));
           if (act === 'decline') {
+            await audit(m.name, b.id + ' access link added to the new-times email');
             await store.put('declog', m.id + ':' + now() + ':' + rnd(3), { mentorId: m.id, bookingId: b.id, at: now() });
             const d = await declines();
             warn = d;

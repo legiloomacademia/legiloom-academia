@@ -131,7 +131,9 @@ test('reminders are due 1 hour before the session and no text says 2 hours', asy
   expect(body).toContain('about 1 hour,');
   const { readFileSync } = await import('node:fs');
   for (const f of ['../functions/lib/mail.mjs', '../functions/lib/seed.mjs', '../public/index.html']) {
-    expect(readFileSync(new URL(f, import.meta.url), 'utf8')).not.toMatch(/(?<![\d.])(2 hours|2-hour|two hours)/i);
+    // comments in mail.mjs may name other timings (the pick reminders go 2 hours after an offer); every email text is still checked
+    const text = readFileSync(new URL(f, import.meta.url), 'utf8').replace(f.endsWith('mail.mjs') ? /(^|\s)\/\/.*$/gm : /$^/, '');
+    expect(text, f).not.toMatch(/(?<![\d.])(2 hours|2-hour|two hours)/i);
   }
 });
 
