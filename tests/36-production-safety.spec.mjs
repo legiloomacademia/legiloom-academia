@@ -154,11 +154,11 @@ test('production takes no booking and no paper, whatever the fee', async () => {
 test('production fees start at ₹1; demo mode keeps 0', async () => {
   const { store, call } = await site({ SITE_URL: LIVE });
   const mentor = { name: 'Bina Shah', cat: 'research', phone: '9811100055', email: 'bina@example.com', fees: { p10: 0, p20: 100 } };
-  const settings = { checkFee: 149, removeFee: 499, declineLimit: 3, waGroup: '' };
+  const settings = { checkFee: 149, removePct: 15, declineLimit: 3, waGroup: '' };
   const r = await call('POST', '/api/admin/mentors', mentor);
   expect(r.status).toBe(400); expect(r.data.error).toContain('₹1 or more');
   expect((await call('PUT', '/api/admin/fees', { fees: { m1: { p10: 199, p20: 0 } } })).status).toBe(400);
-  for (const k of ['checkFee', 'removeFee']) expect((await call('PUT', '/api/admin/settings', { ...settings, [k]: 0 })).status, k).toBe(400);
+  expect((await call('PUT', '/api/admin/settings', { ...settings, checkFee: 0 })).status).toBe(400);
   expect(store.count('mentor')).toBe(1); expect((await store.get('mentor', 'm1')).fees).toEqual(asha.fees); expect(await store.get('meta', 'settings')).toBeNull();
   expect((await call('POST', '/api/admin/mentors', { ...mentor, fees: { p10: 1, p20: 1 } })).status).toBe(200);
   expect((await call('PUT', '/api/admin/settings', settings)).status).toBe(200);

@@ -98,7 +98,7 @@ test.describe('core', () => {
       ['research action', 'POST', '/api/admin/research/RS-2001/action', { action: 'assign', to: '' }, 'research'],
       ['payouts', 'POST', '/api/admin/payouts', { mentorId: 'm1', week: 'x' }, 'payouts'],
       ['launch', 'POST', '/api/admin/launch', { id: 'corporate' }, 'requests'],
-      ['settings', 'PUT', '/api/admin/settings', { checkFee: 499, removeFee: 999, declineLimit: 3 }, 'owner'],
+      ['settings', 'PUT', '/api/admin/settings', { checkFee: 499, removePct: 99, declineLimit: 3 }, 'owner'],
       ['fees', 'PUT', '/api/admin/fees', { fees: { m1: { p10: 0, p20: 0 } } }, 'owner'],
       ['mentors add', 'POST', '/api/admin/mentors', { name: 'New Mentor' }, 'owner'],
       ['mentors action', 'POST', '/api/admin/mentors/m2/action', { action: 'cleardeclines' }, 'owner'],

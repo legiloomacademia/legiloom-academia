@@ -20,7 +20,7 @@ const MSG = {
   challenge: 'Keep this under 600 characters.',
   duration: 'Choose a 10-minute or 20-minute session.',
   title: 'Enter the full title of your paper (at least 10 characters, 3 words).',
-  ptype: 'Choose the type of paper.', note: 'Describe what you need in at least one clear sentence (15+ characters, 4+ words).',
+  ptype: 'Choose the type of paper.', words: 'Enter the number of words in your paper: a whole number from 100 to 100000.', note: 'Describe what you need in at least one clear sentence (15+ characters, 4+ words).',
   price: 'Choose what you are ready to pay for a session.',
   adult: 'Tell us whether you are 18 or older.',
   guardianName: "Enter your parent's or guardian's full name.",
@@ -28,6 +28,10 @@ const MSG = {
   guardianSame: "Use your parent's or guardian's own email.",
   guardianAgree: 'Your parent or guardian must agree before you continue.'
 };
+export function wholeNumber(v, lo, hi) { return /^\d+$/.test(txt(v)) && Number(v) >= lo && Number(v) <= hi; }
+// The rupee price of check + removal help. The rate has up to 2 decimals, so it is counted in hundredths: a plain product can land just under a half rupee.
+// No minimum, except that Razorpay cannot take less than ₹1.
+export function removePrice(words, pct) { return pct > 0 ? Math.max(1, Math.round(words * Math.round(pct * 100) / 10000)) : 0; }
 // Returns { field: message } for every field that fails. Empty object = all good.
 export function validateForm(kind, f) {
   f = f || {}; const e = {};
@@ -47,6 +51,7 @@ export function validateForm(kind, f) {
     need('college', sensible(f.college, 3, 1));
     need('title', sensible(f.title, 10, 3) && txt(f.title).length <= 200);
     need('ptype', PTYPES.includes(f.ptype));
+    if (f.service === 'remove') need('words', wholeNumber(f.words, 100, 100000));
   } else if (kind === 'other') {
     need('note', sensible(f.note, 15, 4) && txt(f.note).length <= 800);
     need('price', !!txt(f.price));

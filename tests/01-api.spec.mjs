@@ -17,7 +17,7 @@ test('backend rules: paths, research desk, team access, mentors, declines, chat,
     r = await h('GET', '/api/mentors');
     T('paths: research first, LLM abroad removed, new paths present', r.data.paths[0].id === 'research' && !r.data.paths.some(p => p.id === 'abroad') && ['clat', 'moot', 'adr', 'internship', 'other'].every(id => r.data.paths.some(p => p.id === id)), r.data.paths.map(p => p.id));
     T('12 mentors listed', r.data.mentors.length === 12, r.data.mentors.length);
-    T('fees exposed', r.data.fees.check === 149 && r.data.fees.remove === 499, r.data.fees);
+    T('fees exposed', r.data.fees.check === 149 && r.data.fees.removePct === 15, r.data.fees);
     r = await h('POST', '/api/guide', { q: 'I want to publish my research paper in a UGC CARE journal' });
     T('guide: research answer is descriptive', r.data.category === 'research' && r.data.steps.length >= 4 && r.data.summary.length > 150, r.data);
     r = await h('POST', '/api/guide', { q: 'How do I prepare for CLAT in 4 months?' });
@@ -40,9 +40,9 @@ test('backend rules: paths, research desk, team access, mentors, declines, chat,
     T('honeypot blocks bots', r.status === 400, r.data);
     r = await h('POST', '/api/research', Object.assign(paperBody({ file: { name: 'big.pdf', data: 'A'.repeat(6 * 1024 * 1024) } }), await chal()));
     T('research rejects files over 4 MB', r.status === 400 && /too large/.test(r.data.error), r.data);
-    r = await h('POST', '/api/research', Object.assign(paperBody({ name: 'QA Fail', phone: '9811100002', title: 'Paper with a failed payment', service: 'remove', simulateFail: true, file: { name: 'p.docx', data: pdf } }), await chal()));
+    r = await h('POST', '/api/research', Object.assign(paperBody({ name: 'QA Fail', phone: '9811100002', title: 'Paper with a failed payment', service: 'remove', words: 4000, price: 600, simulateFail: true, file: { name: 'p.docx', data: pdf } }), await chal()));
     T('failed payment sends no "paper received" email', true);
-    T('failed payment leaves submission unpaid', r.data.submission.pay === 'failed' && r.data.submission.status === 'unpaid' && r.data.submission.fee === 499, r.data);
+    T('failed payment leaves submission unpaid', r.data.submission.pay === 'failed' && r.data.submission.status === 'unpaid' && r.data.submission.fee === 600, r.data);
     rsFail = r.data.submission.id; rsFailTok = r.data.accessToken;
     r = await h('POST', '/api/research/retry', { id: rsFail, token: rsFailTok });
     T('payment retry moves it to the queue', r.data.submission.pay === 'paid' && r.data.submission.status === 'received', r.data);
@@ -84,7 +84,7 @@ test('backend rules: paths, research desk, team access, mentors, declines, chat,
     const tt = r.token;
     d = (await h('GET', '/api/admin/data', null, tt)).data;
     T('team member sees only research', d.research && !d.bookings && !d.payouts && !d.mentorsFull && !d.staff && d.me.perms.join() === 'research', Object.keys(d));
-    T('team member sees only research fees, not payout rate or decline rules', d.settings.checkFee > 0 && d.settings.removeFee > 0 && !('basePrice' in d.settings) && !('sessionFee' in d.settings) && !('declineLimit' in d.settings), d.settings);
+    T('team member sees only research fees, not payout rate or decline rules', d.settings.checkFee > 0 && d.settings.removePct > 0 && !('basePrice' in d.settings) && !('sessionFee' in d.settings) && !('declineLimit' in d.settings), d.settings);
     T('team member activity log shows only their own actions', (d.log || []).length > 0 && d.log.every(l => l.includes(' · QA Team · ')), d.log);
     T('owner still sees the whole activity log', ((await h('GET', '/api/admin/data', null, own)).data.log || []).some(l => / · admin · /.test(l)));
     r = await h('POST', '/api/admin/bookings/BK-1001/action', { action: 'refund' }, tt);
@@ -220,13 +220,13 @@ test('backend rules: paths, research desk, team access, mentors, declines, chat,
   });
 
   await test.step('settings, "something else" form, free research booking', async () => {
-    r = await h('PUT', '/api/admin/settings', { checkFee: 199, removeFee: 599, declineLimit: 3, autoPause: true, waGroup: 'https://chat.whatsapp.com/AbCdEfGhIjKl123' }, own);
+    r = await h('PUT', '/api/admin/settings', { checkFee: 199, removePct: 20, declineLimit: 3, autoPause: true, waGroup: 'https://chat.whatsapp.com/AbCdEfGhIjKl123' }, own);
     T('settings saved', r.status === 200, r.data);
     r = await h('GET', '/api/mentors');
     T('new fees and help group are public', r.data.fees.check === 199 && r.data.waGroup === 'https://chat.whatsapp.com/AbCdEfGhIjKl123' && !('session' in r.data.fees), r.data.fees);
-    r = await h('PUT', '/api/admin/settings', { checkFee: -5, removeFee: 599, declineLimit: 3 }, own);
+    r = await h('PUT', '/api/admin/settings', { checkFee: -5, removePct: 20, declineLimit: 3 }, own);
     T('bad settings rejected', r.status === 400, r.data);
-    r = await h('PUT', '/api/admin/settings', { checkFee: 199, removeFee: 599, declineLimit: 3, waGroup: 'https://evil.example.com/join' }, own);
+    r = await h('PUT', '/api/admin/settings', { checkFee: 199, removePct: 20, declineLimit: 3, waGroup: 'https://evil.example.com/join' }, own);
     T('help group must be a WhatsApp invite link', r.status === 400 && /WhatsApp/.test(r.data.error), r.data);
     r = await h('POST', '/api/interest', Object.assign({ path: 'other', name: 'QA Other', phone: '9811170000', email: 'qa.other@gmail.com', note: 'I need help preparing for the Chevening scholarship', price: '₹500' }, await chal()));
     T('"something else" request saved', r.data.saved, r.data);

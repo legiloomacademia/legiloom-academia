@@ -2,7 +2,7 @@
 import { PATHS, PERMS, PERM_IDS, BLOCKING, demoMode } from '../../../public/config.mjs';
 import { DAY, istParts, dateKey, slotMs, slotLabel, stamp, monthStart, weekKey, weekLabel } from '../../../public/time.mjs';
 import { clean, num, maskAcc } from '../util.mjs';
-import { validEmail, validName, normPhone, showPhone, txt } from '../../../public/validate.mjs';
+import { validEmail, validName, normPhone, showPhone, txt, wholeNumber } from '../../../public/validate.mjs';
 import { CHANGED, mentorFees, catsOf, cleanCats } from '../bookings.mjs';
 import { defaultAvail } from '../seed.mjs';
 import { cleanAvail } from '../slots.mjs';
@@ -15,7 +15,7 @@ const DEMAND_BASE = { corporate: { count: 15, price: '₹299' } };   // demo mod
 const nextId = (rows, prefix) => prefix + (rows.reduce((mx, x) => Math.max(mx, parseInt(x.id.slice(1)) || 0), 0) + 1);
 
 export async function handle(ctx, req) {
-  const { store, env, now, DEMO, MAIL_OFF, ok, err, take, audit, endSessionsOf, reissueAccess, sendMail, bookingMails, later, newSession, endSession, actor, can, settings, settingsFor, mentors, bookings, pathsLive, payments, paidView, adminView, slotsFor, altChoicesFor, holdSlot, offerSlots, mailCtx, compose, MAIL_LABEL, MAIL_CAP, clerk, waitUntil, seedOnce, loadFile, checkFile, saveFile, SHOW_OTP, ADMIN_EMAIL, ADMIN_PASSWORD, sessionCookie } = ctx;
+  const { store, env, now, DEMO, MAIL_OFF, ok, err, take, audit, endSessionsOf, reissueAccess, sendMail, rejected, bookingMails, later, newSession, endSession, actor, can, settings, settingsFor, mentors, bookings, pathsLive, payments, paidView, adminView, slotsFor, altChoicesFor, holdSlot, offerSlots, mailCtx, compose, MAIL_LABEL, MAIL_CAP, clerk, waitUntil, seedOnce, loadFile, checkFile, saveFile, SHOW_OTP, ADMIN_EMAIL, ADMIN_PASSWORD, sessionCookie } = ctx;
   const { method, seg, body, ip, cookies } = req;
   const p0 = seg[0], p1 = seg[1], p2 = seg[2], p3 = seg[3];
     if (p0 === 'admin' && p1 === 'login' && method === 'POST') {
@@ -77,7 +77,7 @@ export async function handle(ctx, req) {
         if (a.owner) {
           const tx = (d, type, name, amount) => ({ id: d.id, type, name, amount, status: paymentStatus(d), received: d.amount_received_paise === undefined ? null : d.amount_received_paise / 100, paymentId: d.pid || '', manual: d.pay === 'manual', created: stamp(d.createdAt), receivedAt: d.payment_received_at ? stamp(d.payment_received_at) : '',
             refund: d.refund ? { by: d.refund.started_by, started: stamp(d.refund.started_at), done: d.refund.done_at ? stamp(d.refund.done_at) : '', problem: d.refund.problem || '' } : null, canRefund: payments.canRefund(d), note: d.payment_problem || '', ts: d.createdAt });
-          out.transactions = all.filter(b => b.pay !== 'free').map(b => tx(b, 'Session', b.student, b.amount || 0)).concat((await store.all('research')).filter(r => !r.reserved).map(r => tx(r, 'Paper', r.name, r.fee || 0))).sort((x, y) => y.ts - x.ts);
+          out.transactions = all.filter(b => b.pay !== 'free').map(b => tx(b, 'Session', b.student, b.amount || 0)).concat((await store.all('research')).filter(r => !r.reserved && r.pay !== 'free').map(r => tx(r, 'Paper', r.name, r.fee || 0))).sort((x, y) => y.ts - x.ts);
           out.mentorsFull = ms.map(m => ({ id: m.id, hidden: !!m.hidden, fees: mentorFees(m), name: m.name, role: m.role, cat: m.cat, cats: catsOf(m), avail: m.avail || [], about: m.about, exp: m.exp, langs: m.langs, phone: m.phone, phoneShown: showPhone(m.phone), email: m.email || '', payout: m.payout || { method: '' }, active: m.active !== false, perms: m.perms || [], pausedWhy: m.pausedWhy || '', invite: inviteState(m, now()), sessions: all.filter(b => b.mentorId === m.id && b.status === 'done').length }));
           out.staff = (await store.all('staff')).sort((x, y) => x.id.localeCompare(y.id)).map(s => Object.assign({}, s, { phoneShown: showPhone(s.phone) }));
           // Pending first, then newest.
@@ -185,6 +185,21 @@ export async function handle(ctx, req) {
         const r = await store.get('research', p2); if (!r || r.reserved) return err(404, 'Submission not found');
         const act = body.action; let msg = ''; const prev = structuredClone(r);
         if (act === 'refund') return a.owner ? payments.refund('research', r.id, a.name) : err(403, OWNER_ONLY);
+        if (act === 'reject') {
+          if (r.pay !== 'free' && !a.owner) return err(403, OWNER_ONLY);
+          if (r.service !== 'remove' || !r.words || paymentStatus(r) !== 'paid' || !['received', 'review'].includes(r.status) || r.result) return err(400, 'Only a paper with a word count that is new or in review, without a result, can be rejected.');
+          if (!wholeNumber(body.found, 1, 1000000)) return err(400, 'Enter the actual word count as a whole number.');
+          const found = Number(body.found); if (found === r.words) return err(400, 'That is the word count the student entered, so there is no mismatch.');
+          r.rejection = { reason: 'word_count', words: r.words, found, by: a.name, at: now() };
+          if (r.pay === 'free') r.status = 'cancelled';
+          if (!(await store.swap('research', r.id, prev, r))) return err(409, CHANGED);
+          if (r.pay === 'free') { await rejected(r); return ok({ done: true, msg: 'rejected' }); }
+          // The rejection is saved before the refund, so a refund that is confirmed later (a retry, the webhook) still tells the student why.
+          const out = await payments.refund('research', r.id, a.name), d = await store.get('research', r.id);
+          if (out.status !== 200 && d.status !== 'cancelled') { const { rejection, ...kept } = d; await store.swap('research', r.id, d, kept); }   // no refund: not rejected
+          return out.status === 200 ? ok({ done: true, msg: 'rejected, ' + out.data.msg }) : out;
+        }
+        if (r.rejection) return err(400, 'This paper is rejected.');
         if (act === 'assign') {
           if (!body.to) { r.assignee = null; msg = 'unassigned'; }
           else { const [kind, id] = String(body.to).split(':'); const who = kind === 'staff' ? await store.get('staff', id) : kind === 'mentor' ? await store.get('mentor', id) : null; if (!who) return err(400, 'Pick a reviewer'); r.assignee = { kind, id }; if (r.status === 'received') r.status = 'review'; msg = 'assigned to ' + who.name; }
@@ -232,8 +247,10 @@ export async function handle(ctx, req) {
       const emailTaken = async em => [...(await mentors()), ...(await store.all('staff'))].some(x => String(x.email || '').toLowerCase() === em);
       if (p1 === 'reset' && method === 'POST') { if (!demoMode(env)) return err(403, 'Reset is only available on the demo site.'); await seedOnce(); await endSession(cookies.admin); const tok = await newSession('owner', ADMIN_EMAIL, 12); await audit('admin', 'demo data reset'); return ok({ done: true }, [sessionCookie('admin', tok, 12)]); }
       if (p1 === 'settings' && method === 'PUT') {
-        const v = { checkFee: num(body.checkFee, MIN_FEE, 100000), removeFee: num(body.removeFee, MIN_FEE, 100000), declineLimit: num(body.declineLimit, 1, 20) };
-        for (const k in v) if (v[k] === null || v[k] !== Math.round(v[k])) return err(400, 'Check the value for ' + ({ checkFee: 'plagiarism check fee', removeFee: 'removal help fee', declineLimit: 'decline limit' })[k] + ' (whole numbers only).');
+        const v = { checkFee: num(body.checkFee, MIN_FEE, 100000), declineLimit: num(body.declineLimit, 1, 20) };
+        for (const k in v) if (v[k] === null || v[k] !== Math.round(v[k])) return err(400, 'Check the value for ' + ({ checkFee: 'plagiarism check fee', declineLimit: 'decline limit' })[k] + ' (whole numbers only).');
+        if (!/^\d+(\.\d{1,2})?$/.test(txt(body.removePct)) || Number(body.removePct) > 100) return err(400, 'Check the check + removal help rate: a number from 0 to 100, with up to 2 decimals. Enter 0 to make it free.');
+        v.removePct = Number(body.removePct);
         const wa = txt(body.waGroup);
         if (wa && !/^https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9]{10,40}$/.test(wa)) return err(400, 'Paste the WhatsApp group invite link, for example https://chat.whatsapp.com/AbCdEf123456');
         const next = Object.assign({}, sets, v, { autoPause: !!body.autoPause, waGroup: wa });

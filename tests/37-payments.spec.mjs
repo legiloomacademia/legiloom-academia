@@ -128,8 +128,8 @@ test('a session request is pending, holds its time for 10 minutes and returns on
   expect(await later(10 * MIN, () => s.stateOf(s.slots[0]))).toBe('open');
 });
 test('a paper is saved as pending and charged at the admin\'s price', async () => {
-  const s = await site(); const r = await s.paper({ service: 'remove', fee: 1 });
-  expect(r.order).toEqual({ id: expect.any(String), keyId: PAY_TEST.RAZORPAY_KEY_ID, amount: 49900 });
+  const s = await site(); const r = await s.paper({ service: 'remove', words: 4000, price: 600, fee: 1 });
+  expect(r.order).toEqual({ id: expect.any(String), keyId: PAY_TEST.RAZORPAY_KEY_ID, amount: 60000 });
   expect(await r.get()).toMatchObject({ payment_status: 'pending', status: 'unpaid' });
   expect(await s.mails()).toEqual([]);
 });
