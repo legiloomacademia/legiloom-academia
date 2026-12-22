@@ -258,20 +258,33 @@ test.describe('page', () => {
 
   test('Settings: the rate with a live example, free at 0, an empty box is refused', async ({ page }) => {
     await admin(page, 'settings'); const box = page.getByLabel('Check + removal help rate (% of word count)'), eg = page.locator('[data-t="pct-example"]');
-    await expect(box).toHaveValue('15'); await expect(eg).toHaveText('Example: 4000 words x 15% = ₹600');
-    await box.fill('12.5'); await expect(eg).toHaveText('Example: 4000 words x 12.5% = ₹500'); await box.fill('0'); await expect(eg).toHaveText('Free for students');
+    await expect(box).toHaveValue('15'); await expect(eg).toHaveText('₹15 per 100 words. Example: 4,000 words = ₹600');
+    await box.fill('12.5'); await expect(eg).toHaveText('₹12.5 per 100 words. Example: 4,000 words = ₹500'); await box.fill('0'); await expect(eg).toHaveText('Free for students');
     await box.fill(''); await expect(eg).toHaveText('Enter a rate from 0 to 100.'); await page.click('[data-t="set-save"]'); expect(await toastHas(page, /rate/)).toBe(true);
     expect((await api('GET', '/api/mentors')).data.fees.removePct).toBe(15);
     await box.fill('10'); await page.click('[data-t="set-save"]:not([aria-busy])'); expect(await toastHas(page, /Settings saved/)).toBe(true);
-    await page.goto('/'); await expect(page.locator('#research')).toContainText('4000 words x 10% = ₹400'); await expect(page.locator('#research')).not.toContainText(/minimum/i);
+    await page.goto('/'); await expect(page.locator('#research')).toContainText('Example: 4,000 words = ₹400'); await expect(page.locator('#research')).not.toContainText(/minimum/i);
+  });
+  test('the home page card: two rows, label left and price right, then an example; Free and no example at 0%', async ({ page }) => {
+    await page.goto('/'); const list = page.locator('[data-t="rs-prices"]'), rows = list.locator('div'), eg = page.locator('[data-t="rs-example"]');
+    await expect(rows).toHaveText([/^Check only\s*₹149$/, /^Check \+ removal help\s*₹15 per 100 words$/]); await expect(eg).toHaveText('Example: 4,000 words = ₹600');
+    const card = await list.boundingBox();
+    for (const row of await rows.all()) {
+      const l = await row.locator('dt').boundingBox(), v = await row.locator('dd').boundingBox();
+      expect(l.x + l.width).toBeLessThanOrEqual(v.x); expect(Math.abs(v.x + v.width - card.x - card.width)).toBeLessThan(2); expect(Math.abs(l.y - v.y)).toBeLessThan(4);
+    }
+    expect(await fits(page)).toBe(true);
+    await rate(0); await page.reload(); await expect(rows).toHaveText([/₹149$/, /^Check \+ removal help\s*Free$/]); await expect(eg).toHaveCount(0);
   });
   test('the form asks for the word count, shows the calculation and charges it', async ({ page }) => {
     await form(page); const words = page.getByLabel(/Number of words in your paper/), pay = page.locator('[data-t="rs-pay"]');
     await expect(words).toHaveCount(0); await expect(pay).toHaveText('Pay ₹149 & submit');
-    await page.check('input[value="remove"]'); await expect(words).toBeVisible(); await expect(page.locator('#rs-form')).toContainText('4000 words x 15% = ₹600');
+    await page.check('input[value="remove"]'); await expect(words).toBeVisible(); await expect(page.locator('#rs-form')).toContainText('Example: 4,000 words = ₹600');
+    await expect(page.locator('#rs-form .svc')).toContainText(['Check only · ₹149', 'Check + removal help · ₹15 per 100 words']); await expect(page.locator('#rs-form')).not.toContainText('%');
     await expect(page.locator('#rs-form')).toContainText('Enter the correct word count. If it does not match your paper, we will reject the submission and refund you.');
     await pay.click(); await expect(page.locator('#rs-form .ferr')).toContainText('100 to 100000');
-    await words.fill('200'); await expect(page.locator('[data-t="rs-calc"]')).toHaveText('Your price: 200 words x 15% = ₹30'); await expect(pay).toHaveText('Pay ₹30 & submit'); expect(await fits(page)).toBe(true);
+    await words.fill('200'); await expect(page.locator('[data-t="rs-calc"]')).toHaveText('Your price: ₹30 for 200 words'); await expect(pay).toHaveText('Pay ₹30 & submit'); expect(await fits(page)).toBe(true);
+    await words.fill('4000'); await expect(page.locator('[data-t="rs-calc"]')).toHaveText('Your price: ₹600 for 4,000 words'); await words.fill('200');
     await pay.click(); await expect(page.locator('#rs-form .okbox')).toContainText('₹30 paid');
   });
   test('the price changed while the form was open: the new price is shown and nothing is sent', async ({ page }) => {
@@ -283,13 +296,14 @@ test.describe('page', () => {
   test('at 0% the paper is submitted for free, and no text speaks of a payment or a refund', async ({ page }) => {
     await rate(0); await form(page); await page.check('input[value="remove"]'); await page.fill('[data-t="rs-words"]', '4000');
     const f = page.locator('#rs-form'); await expect(f).toContainText('we will reject the submission.'); await expect(f).not.toContainText('refund you');
+    await expect(f.locator('.svc').nth(1)).toContainText('Check + removal help · Free'); await expect(f).not.toContainText('Example:'); await expect(page.locator('[data-t="rs-calc"]')).toHaveCount(0);
     await expect(page.locator('[data-t="rs-pay"]')).toHaveText('Submit for free'); await page.click('[data-t="rs-pay"]');
     const ok = f.locator('.okbox'); await expect(ok).toContainText('Submitted! Your ID is'); await expect(ok).not.toContainText(/₹|paid/);
     await ok.getByRole('button', { name: 'Track this submission' }).click(); await expect(page.locator('#rs-result .steps')).toContainText('Free'); await expect(page.locator('#rs-result .steps')).not.toContainText('Paid');
   });
   test('Admin rejects a paid paper; the student sees why', async ({ page }) => {
     const p = await paper(); await admin(page, 'research'); await page.locator(`[data-rs="${p.id}"]`).click(); const m = page.locator('.modal');
-    await expect(m).toContainText('4000 words x 15% = ₹600'); await m.getByRole('button', { name: 'Reject: word count mismatch' }).click();
+    await expect(m).toContainText('4,000 words at ₹15 per 100 words = ₹600'); await m.getByRole('button', { name: 'Reject: word count mismatch' }).click();
     const go = page.locator('[data-t="rej-go"]'); await expect(go).toBeDisabled(); await m.getByLabel('Actual word count').fill('6200'); await expect(go).toHaveText('Reject and refund ₹600'); expect(await fits(page)).toBe(true);
     await go.click(); await expect(m).toHaveCount(0); await expect(page.locator(`[data-rs="${p.id}"]`)).toHaveCount(0);   // out of "To do"
     await page.goto(trackLink(p.id, p.token)); const res = page.locator('#rs-result'); await expect(res).toContainText('the word count does not match'); await expect(res).toContainText('You entered 4000 words. We found 6200.');
@@ -309,7 +323,7 @@ test.describe('page', () => {
   test('research staff can reject free papers but not paid ones', async ({ page }) => {
     const p = await paper(); await rate(0); const f = await paper({ price: 0, phone: '9811100077' }); const tok = await mentorToken('sneha.pillai@example.com', 'team');
     await signIn(page.context(), { admin: tok }); await page.goto('/#/admin'); await page.reload(); const b = page.getByRole('button', { name: 'Reject: word count mismatch' });
-    await page.click('[data-tab="research"]'); await page.locator(`[data-rs="${p.id}"]`).click(); await expect(page.locator('.modal')).toContainText('4000 words x 15%'); await expect(b).toHaveCount(0); await page.keyboard.press('Escape');
+    await page.click('[data-tab="research"]'); await page.locator(`[data-rs="${p.id}"]`).click(); await expect(page.locator('.modal')).toContainText('4,000 words at ₹15 per 100 words'); await expect(b).toHaveCount(0); await page.keyboard.press('Escape');
     await page.locator(`[data-rs="${f.id}"]`).click(); await expect(b).toBeVisible();
   });
   test('the booking detail shows the Zoom link row before the mentor adds a link', async ({ page, isMobile }) => {
