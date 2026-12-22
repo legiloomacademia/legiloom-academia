@@ -20,14 +20,14 @@ async function site(env = PAY_TEST, demo = DEMO_ENV) {
   await store.put(...SEEDED);
   for (const [id, perms] of [['s1', ['research']], ['s2', ['bookings']]]) await store.put('staff', id, { id, name: 'Staff ' + id, email: id + '@example.com', active: true, perms });
   for (const [tok, role, sub] of [['own', 'owner', 'x'], ['rsd', 'staff', 's1'], ['desk', 'staff', 's2']]) await store.put('sess', sessKey(tok), { role, sub, exp: Date.now() + 1e8 });
-  const call = (method, path, body, tok = '') => core.handle(method, path, body || {}, '1.1.1.1', { admin: tok }, undefined, studentAuth(method, path, STUDENT, false));
+  const call = (method, path, body, tok = '', ip = '1.1.1.1', who = STUDENT) => core.handle(method, path, body || {}, ip, { admin: tok }, undefined, studentAuth(method, path, who, false));
   let seq = 0;
   const s = {
     store, rz, call,
     set: x => call('PUT', '/api/admin/settings', { ...SETTINGS, ...x }, 'own'),
-    async send(x = {}) {
+    async send({ ip, email, ...x } = {}) {
       const c = (await call('GET', '/api/challenge')).data, [a, b] = c.q.match(/\d+/g).map(Number);
-      return call('POST', '/api/research', paperBody({ service: 'remove', words: 4000, price: 600, phone: '98112' + (10000 + seq++), file: PDF, chalId: c.id, chalAns: String(a + b), ...x }));
+      return call('POST', '/api/research', paperBody({ service: 'remove', words: 4000, price: 600, phone: '98112' + (10000 + seq++), file: PDF, chalId: c.id, chalAns: String(a + b), ...x }), '', ip, email);
     },
     pay: async r => { const p = rz.pay(r.data.order.id); expect((await call('POST', '/api/research/confirm', { id: r.data.submission.id, token: r.data.accessToken, ...paidReply(r.data.order.id, p.id) })).status).toBe(200); return p; },
     async paid(x) { const r = await s.send(x); expect(r.status, JSON.stringify(r.data)).toBe(200); const p = await s.pay(r); return { id: r.data.submission.id, token: r.data.accessToken, p }; },
@@ -120,6 +120,40 @@ test.describe('server', () => {
     for (let i = 0; i < 9; i++) expect((await s.send({ price: 0 })).status, String(i)).toBe(200);
     const last = [await s.send({ price: 0 }), await s.send({ price: 0 })]; expect(last.at(-1).status).toBe(429);
     const off = await site({ SITE_URL: LIVE }, {}); await off.set({ removePct: 0 }); expect((await off.send({ price: 0 })).status).toBe(503);
+  });
+
+  // ---- security scan of PR #72: F1 email quota, F2 storage ----
+  const DAY = 86400000, FULL = 'We cannot take more files right now';
+  // network n, so the limit of one network does not get in the way
+  const flood = async (s, n, x) => { let last; for (let i = 0; i < n; i++) last = await s.send({ price: 0, ip: '10.0.' + i + '.1', email: `f${i}@gmail.com`, ...x }); return last; };
+  test('F1: the site takes 20 free papers a day; the 21st is refused with nothing saved, and paid papers go on', async () => {
+    const s = await site(); await s.set({ removePct: 0 }); expect((await flood(s, 20)).status).toBe(200);
+    const r = await s.send({ price: 0, ip: '10.9.9.9', email: 'new@gmail.com' }); expect(r.status).toBe(429); expect(r.data.error).toBe('We have reached the limit for free submissions today. Please try again tomorrow.');
+    expect(await s.store.all('research')).toHaveLength(20); expect(await s.store.all('file')).toHaveLength(20);
+    expect((await s.send({ service: 'check', ip: '10.9.9.9', email: 'new@gmail.com' })).status).toBe(200);
+    const real = Date.now, t = real(); try { Date.now = () => t + DAY; expect((await s.send({ price: 0, ip: '10.9.9.9', email: 'new@gmail.com' })).status).toBe(200); } finally { Date.now = real; }
+  });
+  test('F1: every email about a free paper counts toward the unpaid cap, and a paid paper is still emailed', async () => withMailApi(async calls => {
+    const s = await site({ ...PAY_LIVE, ...MAIL_ENV, SITE_URL: LIVE, MAIL_DAILY_CAP: '40' }, {}); await s.set({ removePct: 0 });   // 40 a day: 30 for ordinary email, 3 of them for unpaid
+    await flood(s, 5); expect((await s.mails()).map(m => m.status).sort()).toEqual(['sent', 'sent', 'sent', 'skipped', 'skipped']);
+    const id = (await s.store.all('research'))[0].id; expect((await s.reject(id)).status).toBe(200); expect((await s.mails()).find(m => m.kind === 'research_rejected')).toMatchObject({ status: 'skipped', why: expect.stringContaining('unpaid') });
+    await s.set({ removePct: 15 }); await s.paid({ ip: '10.9.9.9' }); expect(calls).toHaveLength(4); expect(calls.at(-1).body.textContent).toContain('your payment of ₹600');
+  }));
+  test('F2: free papers waiting for review hold at most 50 MB; a reviewed one makes room; paid uploads are never blocked', async () => {
+    const s = await site(); await s.set({ removePct: 0 }); const first = await s.send({ price: 0 }), id = first.data.submission.id;
+    const d = await s.get(id); await s.store.put('research', id, { ...d, status: 'review', file: { ...d.file, size: 50 * 1048576 - 100 } });
+    const tables = async () => Object.fromEntries(await Promise.all(['research', 'file', 'chunk', 'unpaidfile', 'mail', 'payorder'].map(async t => [t, (await s.store.all(t)).length]))), before = await tables();
+    const r = await s.send({ price: 0 }); expect(r.status).toBe(503); expect(r.data.error).toContain(FULL); expect(await tables()).toEqual(before);
+    expect((await s.send({ service: 'check' })).status).toBe(200); await s.set({ removePct: 15 }); expect((await s.send()).status).toBe(200);
+    await s.set({ removePct: 0 }); expect((await s.act(id, { action: 'result', plag: 5, ai: 5, summary: 'All sections look fine.' })).status).toBe(200); expect((await s.send({ price: 0 })).status).toBe(200);
+  });
+  test('F2: a free file never counts toward the limit for files of unpaid records', async () => {
+    const s = await site(); await s.free(); expect(await s.store.all('unpaidfile')).toEqual([]);
+    await s.set({ removePct: 15 }); await s.send(); expect(await s.store.all('unpaidfile')).toHaveLength(1);
+  });
+  test('F2: a full unpaid-file limit does not block a free paper', async () => {
+    const s = await site(); await s.store.put('unpaidfile', 'Fx', { id: 'Fx', size: 50 * 1048576, chunks: 0, owner: { type: 'research', id: 'RS-9' }, at: Date.now() });
+    expect((await s.send()).status).toBe(503); await s.free();
   });
 
   test('reject a paid paper: owner only, full refund, reason stored and shown, one email', async () => {

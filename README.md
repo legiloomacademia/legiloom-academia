@@ -71,7 +71,7 @@ No email goes out when a payment fails or runs out: nobody has proved that the a
 
 A student who pays after their file was deleted is asked for it again in the payment email and on the tracking page (`POST /api/bookings/<id>/file` or `/api/research/file`, paid records only). A page that is still open sends it by itself. A paper's 48 hours start when its file is back.
 
-The files of all unpaid records together may take 50 MB (`UNPAID_MAX` in `functions/lib/files.mjs`). Above that, a new request with a file is refused with "try again in about 15 minutes"; paid records and bookings without a file go on. The `unpaidfile` rows count it.
+The files of all unpaid records together may take 50 MB (`UNPAID_MAX` in `functions/lib/files.mjs`). Above that, a new request with a file is refused with "try again in about 15 minutes"; paid records and bookings without a file go on. The `unpaidfile` rows count it. Free papers waiting for review have their own 50 MB, so they never stop a paid upload.
 
 A payment that arrives after the time was freed is confirmed if the time is still free. Otherwise the record becomes `paid_needs_new_time`: the student gets new times by email, and the owner sees it at the top of Transactions with a refund button.
 
@@ -136,7 +136,8 @@ These keep anonymous visitors from using up the daily email limit. Days end at m
 | Access requests from one network | 5 a day. At most 100 waiting at once; one open request per email; 7 days after a rejection before the same email can ask again |
 | Free bookings from one network (demo mode only) | 10 a day |
 | Research requests from one network | 10 a day |
-| "Replace student link" emails for records nobody has paid for | 20 a day. Staff still see the link and can send it themselves |
+| Free papers (removal rate 0%), whole site | 20 a day |
+| Emails about free papers, and "Replace student link" emails for records nobody has paid for, together | 20 a day. Staff still see the link and can send it themselves |
 
 Sign-in limits (not email): 30 student sign-ins from one network in 15 minutes, 20 mentor or team logins from one network in 15 minutes (`OTP_IP_LIMIT`), and 5 tries a day to delete one account.
 

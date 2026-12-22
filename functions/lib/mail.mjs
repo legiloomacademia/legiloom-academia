@@ -114,7 +114,7 @@ export function createMail({ store, now, env, settings, MAIL_TICK, waitUntil, au
   }
   // Sends (records) an email now, or schedules it for `opts.at`. `opts.cond` = what the booking must still look like when it falls due.
   // `opts.secret` = an access token: the delivered email has it, the outbox shows MASK. A scheduled email cannot carry one.
-  // `opts.unpaid` = the record is not paid, so the email also counts toward UNPAID_CAP.
+  // `opts.unpaid` = the record is not paid, so the email also counts toward UNPAID_CAP. So does every email about a free paper.
   // Returns the status it was recorded with.
   async function sendMail(kind, to, ctx, opts) {
     opts = opts || {}; if (!to || !validEmail(to.email)) return;
@@ -123,7 +123,7 @@ export function createMail({ store, now, env, settings, MAIL_TICK, waitUntil, au
     const t = now(); const due = opts.at && opts.at > t;
     const rec = { id: 'ML' + t + rnd(4), kind, to: to.email, toName: to.name, role: to.role, bookingId: (ctx && ctx.b && ctx.b.id) || (ctx && ctx.r && ctx.r.id) || '', created: t, at: due ? opts.at : t, status: due ? 'scheduled' : 'sent', cond: opts.cond || null };
     if (!due) {
-      const over = opts.unpaid && !MAIL_OFF && !(await store.bump('mailcount', 'unpaid:' + dateKey(istParts(t)), UNPAID_CAP));
+      const over = (opts.unpaid || ctx?.r?.pay === 'free') && !MAIL_OFF && !(await store.bump('mailcount', 'unpaid:' + dateKey(istParts(t)), UNPAID_CAP));
       if (!over && (await mailQuota(kind))) await sendNow(rec, ctx, opts.secret);
       else if (opts.cond) { rec.subject = compose(kind, ctx).subject; rec.status = 'scheduled'; rec.why = WAITING; }   // a reminder: processMail tries again
       else { const c = compose(kind, ctx); rec.subject = c.subject; rec.body = c.body; rec.status = 'skipped'; rec.why = over ? OVER_UNPAID : OVER; }

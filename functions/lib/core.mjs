@@ -44,7 +44,7 @@ export function createCore(opts) {
   const PEPPER = env.SESSION_PEPPER || (DEMO ? 'demo-pepper' : '');
   const NO_PAY = 'Payments are not open yet. Please check back soon.';
 
-  const { fileRows, checkFile, saveFile, dropFile, loadFile } = createFiles({ store, now, env });
+  const { fileRows, checkFile, saveFile, freeRoom, dropFile, loadFile } = createFiles({ store, now, env });
   const clerk = opts.clerk || createClerk({ env, fetch: opts.clerkFetch });   // Clerk sign-in; specs pass a stand-in or answers for Clerk's servers
   const { limit, take, openWithToken, reissueAccess, mailAccess, addAccess, grantAccess, newSession, endSession, endSessionsOf, actor, can, audit, checkChallenge } = createAuth({ store, now, pepper: PEPPER, clerkUser: id => clerk.user(id) });
   const { settings, settingsFor, mentors, bookings, pathsLive, newId, declinesThisMonth, msgsFor, paidView, adminView, mentorView, studentView, researchStudentView, cleanLink } = createBookings({ store, now, can });
@@ -58,7 +58,7 @@ export function createCore(opts) {
   const err = (status, error) => ({ status, data: { error } });
   const badFields = fe => ({ status: 400, data: { error: Object.values(fe)[0], fields: fe } });
 
-  const ctx = { store, ai, now, DEMO, NO_PAY, payments, ok, err, badFields, limit, take, openWithToken, reissueAccess, addAccess, offersPassed, grantAccess, PEPPER, audit, checkChallenge, checkFile, saveFile, dropFile, loadFile, sendMail, rejected, bookingMails, later,
+  const ctx = { store, ai, now, DEMO, NO_PAY, payments, ok, err, badFields, limit, take, openWithToken, reissueAccess, addAccess, offersPassed, grantAccess, PEPPER, audit, checkChallenge, checkFile, saveFile, freeRoom, dropFile, loadFile, sendMail, rejected, bookingMails, later,
     settings, mentors, pathsLive, newId, msgsFor, studentView, researchStudentView, slotsFor, claimSlot, holdSlot, offerSlots, takenSet, isOpen,
     env, newSession, endSession, endSessionsOf, sessionCookie, actor, can, bookings, settingsFor, declinesThisMonth, mentorView, paidView, adminView, altChoicesFor, cleanLink, mailCtx, compose, MAIL_LABEL, MAIL_CAP, MAIL_LIVE, MAIL_OFF, waitUntil, seedOnce, SHOW_OTP, ADMIN_EMAIL, ADMIN_PASSWORD, clerk, ACCOUNTS, studentOf, writerOf, identityOf, signedIn };
 

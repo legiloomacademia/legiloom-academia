@@ -7,7 +7,7 @@ import { owns } from '../accounts.mjs';
 import { validateForm, normPhone, removePrice } from '../../../public/validate.mjs';
 
 export async function handle(ctx, req) {
-  const { store, now, NO_PAY, payments, ok, err, badFields, limit, take, audit, openWithToken, grantAccess, checkChallenge, checkFile, saveFile, dropFile, loadFile, settings, newId, sendMail, researchStudentView, writerOf, signedIn } = ctx;
+  const { store, now, NO_PAY, payments, ok, err, badFields, limit, take, audit, openWithToken, grantAccess, checkChallenge, checkFile, saveFile, freeRoom, dropFile, loadFile, settings, newId, sendMail, researchStudentView, writerOf, signedIn } = ctx;
   const { method, seg, ip } = req; let { body } = req;
   const p0 = seg[0], p1 = seg[1], p2 = seg[2], p3 = seg[3];
   const NO_ORDER = 'We could not start the payment. Nothing was charged. Please try again in a minute.';
@@ -32,13 +32,15 @@ export async function handle(ctx, req) {
       if (payments.real && !(await take('rs-acct:' + s.account.id, 10, DAY))) return err(429, 'Too many submissions from your account today. Please try again tomorrow.');
       const free = remove && !fee;
       if (payments.real && !free && !(fee >= 1)) return err(503, NO_PAY);   // the owner has not set this price
+      if (free && !(await freeRoom(c.file))) return err(503, FULL);
+      if (free && !(await take('rs-free', 20, DAY))) return err(429, 'We have reached the limit for free submissions today. Please try again tomorrow.');   // the whole site: no payment slows these down
       const fail = payments.mode === 'demo' && !free && !!body.simulateFail;
       const id = await newId('research', 'rseq', 'RS-', 1000);
       const t = now();
       const rec = { id, name, phone, email: clean(body.email, 120).toLowerCase(), college: oneLine(body.college, 120), title, ptype: clean(body.ptype, 40) || 'Research paper', service: body.service, ...(remove && { words, removePct: sets.removePct }), fee, pay: free ? 'free' : fail ? 'failed' : 'paid', utr: free ? '' : digits(12), status: fail ? 'unpaid' : 'received', createdAt: t, account: s.account.id, dueAt: t + 2 * DAY, assignee: null, result: null, notes: clean(body.notes, 600) };
       Object.assign(rec, consentOf(body, t));
       if (fail) rec.fileRemoved = c.file.name;   // an unpaid record that has ended keeps no file
-      else rec.file = await saveFile(c.file, { type: 'research', id }, payments.real);
+      else rec.file = await saveFile(c.file, { type: 'research', id }, payments.real && !free);
       if (rec.file === null) { await store.del('research', id); return err(503, FULL); }
       let order;
       if (payments.real && !free) {
