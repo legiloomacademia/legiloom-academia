@@ -15,6 +15,8 @@ export function mentorFees(m) {
 
 // A mentor's allowed career paths: cats, set only by the admin. A mentor saved before Task 32b has only cat.
 export const catsOf = m => (m && Array.isArray(m.cats) && m.cats.length ? m.cats : m && m.cat ? [m.cat] : []);
+// Staff rejected this paper. While its refund is being asked for, or after Razorpay refused it, the paper is not cancelled and so not rejected.
+const rejected = r => !!r.rejection && r.status === 'cancelled';
 // Paths sent by a form: real ones (not "Something else"), each once, in the order given.
 export const cleanCats = list => [...new Set(Array.isArray(list) ? list : [])].filter(id => PATHS.some(p => p.id === id && !p.other));
 
@@ -31,9 +33,9 @@ export function createBookings({ store, now, can }) {
 
   // Settings shown in the admin console, limited to what each person's sections use.
   function settingsFor(a, sets) {
-    if (a.owner) return { checkFee: sets.checkFee, removeFee: sets.removeFee, declineLimit: sets.declineLimit, autoPause: sets.autoPause, waGroup: sets.waGroup };
+    if (a.owner) return { checkFee: sets.checkFee, removePct: sets.removePct, declineLimit: sets.declineLimit, autoPause: sets.autoPause, waGroup: sets.waGroup };
     const o = {};
-    if (can(a, 'research')) { o.checkFee = sets.checkFee; o.removeFee = sets.removeFee; }
+    if (can(a, 'research')) { o.checkFee = sets.checkFee; o.removePct = sets.removePct; }
     if (can(a, 'alerts')) { o.declineLimit = sets.declineLimit; o.autoPause = sets.autoPause; }
     return o;
   }
@@ -89,7 +91,8 @@ export function createBookings({ store, now, can }) {
   function researchStudentView(r) {
     const left = r.dueAt - now();
     return { id: r.id, title: r.title, ptype: r.ptype, service: r.service, fee: r.fee, pay: r.pay, payment_status: paymentStatus(r), status: r.status, created: stamp(r.createdAt), due: stamp(r.dueAt), hoursLeft: Math.max(0, Math.ceil(left / 3600000)),
-      result: r.result ? { plag: r.result.plag, ai: r.result.ai, summary: r.result.summary, hasReport: !!r.result.report, at: stamp(r.result.at) } : null, file: r.file ? r.file.name : '', fileRemoved: r.fileRemoved || '' };
+      result: r.result ? { plag: r.result.plag, ai: r.result.ai, summary: r.result.summary, hasReport: !!r.result.report, at: stamp(r.result.at) } : null, file: r.file ? r.file.name : '', fileRemoved: r.fileRemoved || '',
+      words: r.words, removePct: r.removePct, rejection: rejected(r) ? { words: r.rejection.words, found: r.rejection.found } : null };
   }
 
   return { settings, settingsFor, mentors, bookings, pathsLive, newId, declinesThisMonth, msgsFor, paidView, adminView, mentorView, studentView, researchStudentView, cleanLink };

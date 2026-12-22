@@ -39,7 +39,7 @@ test('full walkthrough: research desk, free booking, chat, Zoom link, feedback, 
     await p.click('#research button:has-text("Submit my paper")'); await p.waitForSelector('#rs-form');
     await p.fill('[data-t="rs-name"]', 'Meera Joshi'); await p.fill('[data-t="rs-mobile"]', '9822011111'); await p.fill('[data-t="rs-title"]', 'Data protection and consent under the DPDP Act');
     await p.fill('[data-t="rs-college"]', 'ILS Law College, Pune');
-    await p.check('input[value="remove"]');
+    await p.check('input[value="remove"]'); await p.fill('[data-t="rs-words"]', '4000');
     await p.setInputFiles('[data-t="rs-file"]', PDF); await sleep(300);
     T('pay button disabled until agreement', await p.isDisabled('[data-t="rs-pay"]'));
     await p.check('[data-t="rs-adult-yes"]'); await p.check('[data-t="rs-agree"]');
@@ -47,7 +47,7 @@ test('full walkthrough: research desk, free booking, chat, Zoom link, feedback, 
     await p.fill('[data-t="rs-chal"]', '0'); await p.click('[data-t="rs-pay"]'); await sleep(1800);
     T('wrong spam-check answer rejected', /verification|check/i.test(await p.textContent('#rs-form .err') || ''));
     await solveChallenge(p, '[data-t="rs-chal"]');
-    T('pay button shows the removal fee', /499/.test(await p.textContent('[data-t="rs-pay"]')));
+    T('pay button shows the removal price', /₹600/.test(await p.textContent('[data-t="rs-pay"]')));
     await p.click('[data-t="rs-pay"]'); await p.waitForSelector('#rs-form .okbox', { timeout: 8000 });
     const okTxt = await p.textContent('#rs-form .okbox'); rsId = (okTxt.match(/RS-\d+/) || [])[0];
     T('submitted with an ID and the 48-hour promise', !!rsId && /48 hours/.test(okTxt), okTxt);

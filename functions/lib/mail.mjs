@@ -1,5 +1,5 @@
 // Every email: compose, send or schedule, quota and the due-reminder sweep.
-import { REPLY_HOURS, HELPLINE, demoMode } from '../../public/config.mjs';
+import { REPLY_HOURS, HELPLINE, SUPPORT_EMAIL, demoMode } from '../../public/config.mjs';
 import { IST, dateKey, istParts, slotMs, slotLabel, hourLabel, slotHour } from '../../public/time.mjs';
 import { validEmail } from '../../public/validate.mjs';
 import { oneLine, rnd } from './util.mjs';
@@ -18,9 +18,7 @@ export function createMail({ store, now, env, settings, MAIL_TICK, waitUntil, au
   const UNPAID_CAP = Math.min(20, Math.ceil((MAIL_CAP - ACCESS_RESERVE) / 10));   // a day's emails to addresses no payment has proved, so the rest stays free for paying students
   const MAIL_LIVE = !demoMode(env) && !!(env.BREVO_API_KEY && env.MAIL_FROM_EMAIL && env.MAIL_REPLY_TO);
   const MAIL_OFF = !MAIL_LIVE && !demoMode(env);
-  const SIGN = '\n\nLegiloom Academia\nEvery aspiration deserves a direction';
-  // The emails whose slot in the client's email document names a contact number.
-  const CONTACT = '\n\nContact: ' + HELPLINE, WITH_CONTACT = ['student_paid', 'student_link', 'student_reminder', 'mentor_request'];
+  const SIGN = '\n\nLegiloom Academia\nEvery aspiration deserves a direction\n\n' + (SITE && 'Website: ' + SITE + '\n') + 'Email: ' + SUPPORT_EMAIL + '\nHelpline: ' + HELPLINE;
   const first = n => String(n || '').trim().replace(/^(Adv\.?|CS|Dr\.?|Prof\.?)\s+/i, '').split(/\s+/)[0] || 'there';
   const altsLeft = b => (b.alts || []).filter(k => slotMs(k) > now());   // offered times still to come
   const ADMIN = { email: ADMIN_EMAIL, name: 'Admin', role: 'owner' }, PASSED = 'admin_offers_passed', HOUR = 3600000;
@@ -79,9 +77,10 @@ export function createMail({ store, now, env, settings, MAIL_TICK, waitUntil, au
         'Hi ' + first(m.name) + ',\n\nYou have confirmed a ' + c.dur + ' session with ' + b.student + ' on ' + c.when + ' (booking ' + b.id + ').\n\n' + (b.link ? 'Your meeting link is saved and the student has it.' : 'Next step: create a new Zoom meeting for this session and paste the link on the booking in your portal. The student gets it by email straight away.') + '\n\n' + SITE + '/#/mentor'],
       mentor_today: ['Today: session with ' + b.student + ' at ' + timeOnly(b.slot),
         'Hi ' + first(m.name) + ',\n\nYou have a ' + c.dur + ' session today with ' + b.student + ' at ' + c.when + '.\n\n' + (b.link ? 'Meeting link: ' + b.link.url : 'You have not added the meeting link yet. Please add it on your portal now so the student can join.') + '\n\n' + SITE + '/#/mentor'],
-      research_paid: ['We have received your paper: ' + c.r?.id, 'Hi ' + first(c.r?.name) + ',\n\nWe have received your payment of ₹' + c.r?.fee + (c.r?.fileRemoved ? ' for' : ' and') + ' your paper "' + title + '".' + again(c.r) + '\n\nYour plagiarism and AI-content report will be ready within 48 hours' + (c.r?.fileRemoved ? ' of that' : '') + '. ' + (c.token ? 'Track it any time: ' + link(c.r?.id) : 'To track it, ' + firstEmail('paper')) + help],
+      research_paid: ['We have received your paper: ' + c.r?.id, 'Hi ' + first(c.r?.name) + ',\n\nWe have received ' + (c.r?.pay === 'free' ? '' : 'your payment of ₹' + c.r?.fee + (c.r?.fileRemoved ? ' for ' : ' and ')) + 'your paper "' + title + '".' + again(c.r) + '\n\nYour plagiarism and AI-content report will be ready within 48 hours' + (c.r?.fileRemoved ? ' of that' : '') + '. ' + (c.token ? 'Track it any time: ' + link(c.r?.id) : 'To track it, ' + firstEmail('paper')) + help],
       research_refund_started: ['Refund started for ' + c.r?.id, 'Hi ' + first(c.r?.name) + ',\n\nWe have started a full refund of ₹' + c.r?.fee + ' for your paper "' + title + '" (' + c.r?.id + '). The submission is cancelled.\n\nWe will email you again when the refund is complete. ' + refundTime + help],
       research_refund: ['Refund processed for ' + c.r?.id, 'Hi ' + first(c.r?.name) + ',\n\nWe have refunded ₹' + c.r?.fee + ' for your paper "' + title + '" (' + c.r?.id + '). ' + refundTime + help],
+      research_rejected: ['We could not accept your paper: ' + c.r?.id, 'Hi ' + first(c.r?.name) + ',\n\nWe could not accept your paper "' + title + '" (' + c.r?.id + ') because the word count does not match.\n\nWords you entered: ' + c.r?.rejection?.words + '\nWords we found: ' + c.r?.rejection?.found + (c.r?.pay === 'free' ? '' : '\n\nWe have started a full refund of ₹' + c.r?.fee + '.') + '\n\nYou can submit it again with the correct word count:\n' + SITE + '/#research' + help],
       research_newlink: ['Your new link for paper ' + c.r?.id, 'Hi there,\n\nHere is your new link for paper ' + c.r?.id + ':\n' + link(c.r?.id) + '\n\nThe old link no longer works. Keep this email and do not share the link: anyone who has it can open your submission.' + help],
       research_result: ['Your report is ready: ' + c.r?.id, 'Hi ' + first(c.r?.name) + ',\n\nYour plagiarism and AI-content report for "' + title + '" is ready.\n\nSimilarity: ' + (c.r?.result || {}).plag + '%\nAI-content indicator: ' + (c.r?.result || {}).ai + '%\n\nTo read the reviewer\'s notes and download the full report, ' + firstEmail('paper') + help],
       // Access requests (c.q: the request). These go to people who have proved only that they own the email.
@@ -91,9 +90,9 @@ export function createMail({ store, now, env, settings, MAIL_TICK, waitUntil, au
       access_rejected: ['Your Legiloom Academia access request', 'Hi ' + first(c.q?.name) + ',\n\nThank you for your interest in Legiloom Academia. We are not able to approve your request at this time.'],
     };
     const t = T[kind] || [kind, ''];
-    return { subject: t[0], body: t[1] + (WITH_CONTACT.includes(kind) ? CONTACT : '') + SIGN };
+    return { subject: t[0], body: t[1] + SIGN };
   }
-  const MAIL_LABEL = { access_received: 'Access request received', access_owner: 'New access request', access_approved: 'Access approved', access_rejected: 'Access not approved', student_paid: 'Payment received', student_link: 'Meeting link', student_reminder: '1-hour reminder', student_newtimes: 'New times offered', student_time_changed: 'Time changed', student_pick_reminder: 'Reminder to pick a time', admin_needs_time: 'Student needs another time', admin_offers_passed: 'Offered times passed', student_newlink: 'New access link', student_refund_started: 'Refund started', student_refund: 'Refund done', research_refund_started: 'Refund started', research_refund: 'Refund done', mentor_request: 'New request', mentor_pending: 'Reply reminder', mentor_confirmed: 'Booking confirmed', mentor_today: 'Session today', research_paid: 'Paper received', research_newlink: 'New access link', research_result: 'Report ready' };
+  const MAIL_LABEL = { access_received: 'Access request received', access_owner: 'New access request', access_approved: 'Access approved', access_rejected: 'Access not approved', student_paid: 'Payment received', student_link: 'Meeting link', student_reminder: '1-hour reminder', student_newtimes: 'New times offered', student_time_changed: 'Time changed', student_pick_reminder: 'Reminder to pick a time', admin_needs_time: 'Student needs another time', admin_offers_passed: 'Offered times passed', student_newlink: 'New access link', student_refund_started: 'Refund started', student_refund: 'Refund done', research_refund_started: 'Refund started', research_refund: 'Refund done', research_rejected: 'Paper rejected', mentor_request: 'New request', mentor_pending: 'Reply reminder', mentor_confirmed: 'Booking confirmed', mentor_today: 'Session today', research_paid: 'Paper received', research_newlink: 'New access link', research_result: 'Report ready' };
   // Hands one email to Brevo. Returns '' when it was accepted, else a short reason for the outbox.
   // The reason never quotes Brevo's reply or the thrown error: either can repeat the key or the text.
   async function deliver(to, { subject, body }) {
@@ -115,21 +114,28 @@ export function createMail({ store, now, env, settings, MAIL_TICK, waitUntil, au
   }
   // Sends (records) an email now, or schedules it for `opts.at`. `opts.cond` = what the booking must still look like when it falls due.
   // `opts.secret` = an access token: the delivered email has it, the outbox shows MASK. A scheduled email cannot carry one.
-  // `opts.unpaid` = the record is not paid, so the email also counts toward UNPAID_CAP.
+  // `opts.unpaid` = the record is not paid, so the email also counts toward UNPAID_CAP. So does every email about a free paper.
   // Returns the status it was recorded with.
   async function sendMail(kind, to, ctx, opts) {
     opts = opts || {}; if (!to || !validEmail(to.email)) return;
     if (opts.secret) ctx = { ...ctx, ...Object.fromEntries(Object.keys(opts.secret).map(k => [k, MASK])) };
+    if (/^research_refund/.test(kind) && ctx.r.rejection) await rejected(ctx.r);   // the refund of a rejected paper went through: in the first try, a later one or the webhook
     const t = now(); const due = opts.at && opts.at > t;
     const rec = { id: 'ML' + t + rnd(4), kind, to: to.email, toName: to.name, role: to.role, bookingId: (ctx && ctx.b && ctx.b.id) || (ctx && ctx.r && ctx.r.id) || '', created: t, at: due ? opts.at : t, status: due ? 'scheduled' : 'sent', cond: opts.cond || null };
     if (!due) {
-      const over = opts.unpaid && !MAIL_OFF && !(await store.bump('mailcount', 'unpaid:' + dateKey(istParts(t)), UNPAID_CAP));
+      const over = (opts.unpaid || ctx?.r?.pay === 'free') && !MAIL_OFF && !(await store.bump('mailcount', 'unpaid:' + dateKey(istParts(t)), UNPAID_CAP));
       if (!over && (await mailQuota(kind))) await sendNow(rec, ctx, opts.secret);
       else if (opts.cond) { rec.subject = compose(kind, ctx).subject; rec.status = 'scheduled'; rec.why = WAITING; }   // a reminder: processMail tries again
       else { const c = compose(kind, ctx); rec.subject = c.subject; rec.body = c.body; rec.status = 'skipped'; rec.why = over ? OVER_UNPAID : OVER; }
     } else rec.subject = compose(kind, ctx).subject;
     await store.put('mail', rec.id, rec);
     return rec.status;
+  }
+  // A paper staff rejected: the audit line and the student's email, once per paper.
+  async function rejected(r) {
+    const x = r.rejection; if (!(await store.add('mailsend', 'rejected:' + r.id, { at: now() }))) return;
+    await audit(x.by, r.id + ' rejected: word count mismatch (student entered ' + x.words + ', found ' + x.found + ')');
+    await sendMail('research_rejected', { email: r.email, name: r.name, role: 'student' }, { r, wa: (await settings()).waGroup });
   }
   // Counts today's emails. Close to the daily limit reminders give way first, then everything except access-request emails.
   function mailQuota(kind) {
@@ -228,5 +234,5 @@ export function createMail({ store, now, env, settings, MAIL_TICK, waitUntil, au
   // email: in demo mode nothing leaves the site, it is a few database writes, and specs read the outbox straight after. A failure is logged, never shown.
   const later = job => { const p = Promise.resolve(job).catch(() => console.error('An email step failed.')); if (!(waitUntil && MAIL_LIVE)) return p; waitUntil(p); };
 
-  return { mailCtx, compose, sendMail, bookingMails, processMail, later, MAIL_CAP, MAIL_LABEL, MAIL_LIVE, MAIL_OFF, offersPassed };
+  return { mailCtx, compose, sendMail, rejected, bookingMails, processMail, later, MAIL_CAP, MAIL_LABEL, MAIL_LIVE, MAIL_OFF, offersPassed };
 }
