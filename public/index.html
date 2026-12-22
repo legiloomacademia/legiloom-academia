@@ -148,6 +148,9 @@ button[aria-busy="true"]::after{content:'';display:inline-block;width:.85em;heig
 .dur button:disabled{background:#F3F5F7;border-color:#E3E8EC;cursor:not-allowed}.dur button:disabled span{color:var(--mut)}
 .price-row{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:14px;color:var(--soft)}
 .price-row b{color:var(--ink)}
+.price-list{margin:0;font-size:15px;color:var(--ink2)}
+.price-list div{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:8px 0;border-bottom:1px solid var(--line)}
+.price-list dd{margin:0;font-weight:800;color:var(--ink);text-align:right}
 .wa-btn{display:inline-flex;align-items:center;gap:8px;background:#0E7A3D;color:#FFFFFF;border-radius:14px;padding:12px 18px;font:800 15px 'Nunito',sans-serif;text-decoration:none;min-height:48px;box-sizing:border-box}
 .wa-btn:hover{color:#FFFFFF;filter:brightness(1.08)}
 .wa-link{color:#0B6B3A;font-weight:800}
@@ -479,7 +482,10 @@ body.noscroll{overflow:hidden}
         <span class="badge badge-on" style="align-self:flex-start;">Result within 48 hours</span>
         <h3 class="disp" style="margin:0;font-size:21px;font-weight:800;">Plagiarism &amp; AI-content check</h3>
         <p style="margin:0;font-size:15px;line-height:1.5;color:var(--soft);">Upload your paper and get a similarity score, an AI-content indicator and a reviewer's notes. Add help removing plagiarism if you need it.</p>
-        <div style="font-size:14px;color:var(--ink2);"><b>₹{{ fees.check }}</b> check · <template v-if="fees.removePct"><b>{{ fees.removePct }}% of your word count</b> check + removal help ({{ pctExample(fees.removePct) }})</template><template v-else><b>Free</b> check + removal help</template></div>
+        <div>
+          <dl class="price-list" data-t="rs-prices"><div><dt>Check only</dt><dd>₹{{ fees.check }}</dd></div><div><dt>Check + removal help</dt><dd>{{ removeRate(fees.removePct) }}</dd></div></dl>
+          <p v-if="fees.removePct" style="margin:6px 0 0;font-size:13px;color:var(--mut);" data-t="rs-example">{{ pctExample(fees.removePct) }}</p>
+        </div>
         <button type="button" :class="['btn', payOpen?'':'soon']" :disabled="!payOpen" style="align-self:flex-start;" @click="openPaper" data-t="rs-open">{{ payOpen ? 'Submit my paper' : 'Opening soon' }}</button>
         <p v-if="gateMsg && payOpen" style="margin:0;font-size:14px;color:var(--ink2);" role="status">{{ gateMsg }}</p>
       </div>
@@ -531,14 +537,14 @@ body.noscroll{overflow:hidden}
         </div>
         <div style="display:flex;flex-direction:column;gap:8px;">
           <b style="font-size:14px;color:var(--ink2);">Choose a service</b>
-          <label :class="['svc', rs.service==='check'?'on':'']"><input type="radio" value="check" v-model="rs.service"><span><b>Plagiarism &amp; AI-content check · ₹{{ fees.check }}</b><br><span style="font-size:13px;color:var(--soft);">Similarity score, AI-content indicator and reviewer notes within 48 hours.</span></span></label>
-          <label :class="['svc', rs.service==='remove'?'on':'']"><input type="radio" value="remove" v-model="rs.service"><span><b>Check + help removing plagiarism / AI content · {{ fees.removePct ? fees.removePct + '% of your word count' : 'Free' }}</b><br><span style="font-size:13px;color:var(--soft);">Everything above, plus a reviewer marks the flagged parts and suggests how to rewrite and cite them.</span></span></label>
+          <label :class="['svc', rs.service==='check'?'on':'']"><input type="radio" value="check" v-model="rs.service"><span><b>Check only · ₹{{ fees.check }}</b><br><span style="font-size:13px;color:var(--soft);">Similarity score, AI-content indicator and reviewer notes within 48 hours.</span></span></label>
+          <label :class="['svc', rs.service==='remove'?'on':'']"><input type="radio" value="remove" v-model="rs.service"><span><b>Check + removal help · {{ removeRate(fees.removePct) }}</b><br><span style="font-size:13px;color:var(--soft);">Everything above, plus a reviewer marks the flagged parts and suggests how to rewrite and cite them.</span></span></label>
         </div>
         <div v-if="rs.service==='remove'" style="display:flex;flex-direction:column;gap:8px;">
           <label :class="['fld', rsFe.words?'bad':'']"><span>Number of words in your paper <span class="req">*</span></span><input type="number" min="100" max="100000" step="1" inputmode="numeric" v-model.number="rs.words" :aria-invalid="!!rsFe.words" aria-describedby="rs-words-note" data-t="rs-words"><small v-if="rsFe.words" class="ferr">{{ rsFe.words }}</small></label>
           <div id="rs-words-note" style="font-size:14px;line-height:1.5;color:var(--ink2);">
-            <template v-if="fees.removePct">Example: {{ pctExample(fees.removePct) }}<br></template>
-            <b v-if="fees.removePct && rsPrice" data-t="rs-calc">Your price: {{ rs.words }} words x {{ fees.removePct }}% = ₹{{ rsPrice }}</b><br v-if="fees.removePct && rsPrice">
+            <template v-if="fees.removePct">{{ pctExample(fees.removePct) }}<br></template>
+            <b v-if="fees.removePct && rsPrice" data-t="rs-calc">Your price: ₹{{ num(rsPrice) }} for {{ num(rs.words) }} words</b><br v-if="fees.removePct && rsPrice">
             Enter the correct word count. If it does not match your paper, we will reject the submission{{ fees.removePct ? ' and refund you' : '' }}.
           </div>
         </div>
@@ -1716,7 +1722,7 @@ body.noscroll{overflow:hidden}
           <label class="fld">Check + removal help rate (% of word count)<input type="number" min="0" max="100" step="0.01" v-model.number="setf.removePct" aria-describedby="pct-example" data-t="set-pct"></label>
           <label class="fld">Decline limit per month<input type="number" min="1" max="20" v-model.number="setf.declineLimit"></label>
         </div>
-        <p id="pct-example" style="margin:0;font-size:14px;color:var(--ink2);" role="status" data-t="pct-example">{{ !(setf.removePct>=0 && setf.removePct<=100) || setf.removePct==='' ? 'Enter a rate from 0 to 100.' : setf.removePct ? 'Example: ' + pctExample(setf.removePct) : 'Free for students' }}</p>
+        <p id="pct-example" style="margin:0;font-size:14px;color:var(--ink2);" role="status" data-t="pct-example">{{ !(setf.removePct>=0 && setf.removePct<=100) || setf.removePct==='' ? 'Enter a rate from 0 to 100.' : setf.removePct ? removeRate(setf.removePct) + '. ' + pctExample(setf.removePct) : 'Free for students' }}</p>
         <label class="fld">WhatsApp help group invite link<input type="url" v-model.trim="setf.waGroup" placeholder="https://chat.whatsapp.com/…" data-t="set-wa"><small>Shown on the website, the payment-failed screens and the footer, so students can ask for help. Leave empty to hide it.</small></label>
         <label style="display:flex;gap:10px;align-items:center;font-size:14px;"><input type="checkbox" v-model="setf.autoPause" style="width:18px;height:18px;accent-color:#0B6CAD;">Pause a mentor's access automatically when they cross the decline limit</label>
         <div><button type="button" class="btn" @click="saveSettings" data-t="set-save">Save settings</button></div>
@@ -1764,7 +1770,7 @@ body.noscroll{overflow:hidden}
             <dt>College</dt><dd>{{ rsCur.college || 'Not given' }}</dd>
             <dt>Type</dt><dd>{{ rsCur.ptype }}</dd>
             <dt>Service</dt><dd>{{ rsCur.service==='remove' ? 'Check + removal help' : 'Plagiarism & AI check' }} ·<template v-if="rsCur.pay!=='free'"> ₹{{ rsCur.fee }} ·</template> <span :class="payTag(rsCur)[1]">{{ payTag(rsCur)[0] }}</span></dd>
-            <template v-if="rsCur.words"><dt>Word count</dt><dd>{{ rsCur.words }} words x {{ rsCur.removePct }}% = {{ rsCur.fee ? '₹' + rsCur.fee : 'Free' }} <span style="color:var(--soft);">(entered by the student)</span></dd></template>
+            <template v-if="rsCur.words"><dt>Word count</dt><dd>{{ num(rsCur.words) }} words{{ rsCur.fee ? ' at ' + removeRate(rsCur.removePct) + ' = ₹' + num(rsCur.fee) : ' · Free' }} <span style="color:var(--soft);">(entered by the student)</span></dd></template>
             <template v-if="rsCur.rejection && rsCur.status==='cancelled'"><dt>Rejected</dt><dd>Word count mismatch: the student entered {{ rsCur.rejection.words }}, {{ rsCur.rejection.by }} found {{ rsCur.rejection.found }}</dd></template>
             <template v-if="isPaid(rsCur) && rsCur.status!=='cancelled'"><dt>Due</dt><dd>{{ rsCur.due }} <b v-if="rsCur.status!=='done'" :style="{color: rsCur.hoursLeft<0?'#991B1B':'inherit'}">({{ rsCur.hoursLeft<0 ? 'overdue by ' + (-rsCur.hoursLeft) + 'h' : rsCur.hoursLeft + 'h left' }})</b></dd></template>
             <template v-if="rsCur.notes"><dt>Student notes</dt><dd>{{ rsCur.notes }}</dd></template>
@@ -2609,7 +2615,10 @@ const app = Vue.createApp(oneAtATime({
         refunded: '₹' + fee + ' was refunded to the account you paid from.'
       }[r.payment_status] || '';
     },
-    pctExample(pct) { return '4000 words x ' + pct + '% = ₹' + removePrice(4000, pct); },
+    num(n) { return Number(n).toLocaleString('en-IN'); },
+    // pct% of the word count is the same as ₹pct for every 100 words.
+    removeRate(pct) { return pct ? '₹' + pct + ' per 100 words' : 'Free'; },
+    pctExample(pct) { return 'Example: 4,000 words = ₹' + this.num(removePrice(4000, pct)); },
     rsTodo(r) { return this.isPaid(r) && !['done', 'cancelled'].includes(r.status); },
     canReject(r) { return r.service === 'remove' && !!r.words && this.isPaid(r) && ['received', 'review'].includes(r.status) && !r.result && (r.pay === 'free' || this.me.owner); },
     statTag(b) { if (b.status === 'done') return b.verified ? ['Completed · verified', 'tag t-ok'] : ['Completed · to verify', 'tag t-wait']; return STAT[b.status] || [b.status, 'tag t-grey']; },
