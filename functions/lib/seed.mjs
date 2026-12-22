@@ -2,6 +2,7 @@
 import { MASK } from './mail.mjs';
 import { DEFAULT_SETTINGS, DEFAULT_TIMES, HOURS, BLOCKING, demoMode, TERMS_VERSION, PRIVACY_VERSION } from '../../public/config.mjs';
 import { IST, DAY, istParts, dateKey, slotKey, slotMs, slotLabel, monthStart, weekKey } from '../../public/time.mjs';
+import { removePrice } from '../../public/validate.mjs';
 import { rnd, digits, maskContact } from './util.mjs';
 
 // Tiny one-page PDF (ASCII text) so the demo has real files to download.
@@ -233,7 +234,7 @@ export function createSeed({ store, now, env, fileRows, compose, grantAccess }) 
       const id = 'RS-' + (1001 + k); const created = t - r[7] * 3600000;
       const paper = { id: 'F' + rnd(10), name: r[3].replace(/[^A-Za-z0-9 ,._-]/g, '').slice(0, 60) + '.pdf', mime: 'application/pdf', data: makePdf(r[3], ['Author: ' + r[0], r[2], '', 'Submitted for plagiarism and AI-content check (demo file).']), owner: { type: 'research', id } };
       rows.push(...fileRows(paper));
-      const rec = { id, name: r[0], phone: r[1], email: r[0].split(' ')[0].toLowerCase() + '@example.com', college: r[2], title: r[3], ptype: r[4], service: r[5], fee: r[5] === 'remove' ? DEFAULT_SETTINGS.removeFee : DEFAULT_SETTINGS.checkFee, pay: 'paid', utr: digits(12), status: r[6], createdAt: created, dueAt: created + 2 * DAY, file: { id: paper.id, name: paper.name }, assignee: r[9] ? { kind: 'staff', id: r[9] } : null, result: null };
+      const rec = { id, name: r[0], phone: r[1], email: r[0].split(' ')[0].toLowerCase() + '@example.com', college: r[2], title: r[3], ptype: r[4], service: r[5], ...(r[5] === 'remove' ? { words: 4000, removePct: DEFAULT_SETTINGS.removePct, fee: removePrice(4000, DEFAULT_SETTINGS.removePct) } : { fee: DEFAULT_SETTINGS.checkFee }), pay: 'paid', utr: digits(12), status: r[6], createdAt: created, dueAt: created + 2 * DAY, file: { id: paper.id, name: paper.name }, assignee: r[9] ? { kind: 'staff', id: r[9] } : null, result: null };
       if (r[8]) {
         const rep = { id: 'F' + rnd(10), name: 'Report ' + id + '.pdf', mime: 'application/pdf', data: makePdf('Plagiarism & AI report - ' + id, ['Paper: ' + r[3], 'Similarity: ' + r[8].plag + '%', 'AI-content indicator: ' + r[8].ai + '%', '', 'Reviewed by the Legiloom Academia publications desk (demo report).']), owner: { type: 'research', id } };
         rows.push(...fileRows(rep));

@@ -71,7 +71,7 @@ No email goes out when a payment fails or runs out: nobody has proved that the a
 
 A student who pays after their file was deleted is asked for it again in the payment email and on the tracking page (`POST /api/bookings/<id>/file` or `/api/research/file`, paid records only). A page that is still open sends it by itself. A paper's 48 hours start when its file is back.
 
-The files of all unpaid records together may take 50 MB (`UNPAID_MAX` in `functions/lib/files.mjs`). Above that, a new request with a file is refused with "try again in about 15 minutes"; paid records and bookings without a file go on. The `unpaidfile` rows count it.
+The files of all unpaid records together may take 50 MB (`UNPAID_MAX` in `functions/lib/files.mjs`). Above that, a new request with a file is refused with "try again in about 15 minutes"; paid records and bookings without a file go on. The `unpaidfile` rows count it. Free papers waiting for review have their own 50 MB, so they never stop a paid upload.
 
 A payment that arrives after the time was freed is confirmed if the time is still free. Otherwise the record becomes `paid_needs_new_time`: the student gets new times by email, and the owner sees it at the top of Transactions with a refund button.
 
@@ -136,7 +136,8 @@ These keep anonymous visitors from using up the daily email limit. Days end at m
 | Access requests from one network | 5 a day. At most 100 waiting at once; one open request per email; 7 days after a rejection before the same email can ask again |
 | Free bookings from one network (demo mode only) | 10 a day |
 | Research requests from one network | 10 a day |
-| "Replace student link" emails for records nobody has paid for | 20 a day. Staff still see the link and can send it themselves |
+| Free papers (removal rate 0%), whole site | 20 a day |
+| Emails about free papers, and "Replace student link" emails for records nobody has paid for, together | 20 a day. Staff still see the link and can send it themselves |
 
 Sign-in limits (not email): 30 student sign-ins from one network in 15 minutes, 20 mentor or team logins from one network in 15 minutes (`OTP_IP_LIMIT`), and 5 tries a day to delete one account.
 
@@ -262,6 +263,7 @@ Playwright starts a local server by itself (`wrangler pages dev` with a local da
 | `41-access-requests` | The request form's server checks, one open request per email, the 7-day cooldown, the cap, the emails, approve and reject by the owner only |
 | `42-account-admin` | Block and unblock a student, revoke and remove mentors and team, students deleting their own account and what is kept |
 | `43-sign-in-ui` | The page: Log in / Sign up, the booking gate keeping the mentor, length and time across sign-in, My bookings, the account menu, the request form and the owner's approval, desktop and phone |
+| `55-word-price` | Check + removal help priced by word count: the rate setting, rounding, 0% (free papers), a changed or tampered price, "Reject: word count mismatch" with its refund and email, the contact footer in every email, and the Zoom link row in a booking; the page, desktop and phone |
 | `54-reschedule` | The admin changes a paid booking's time (slots, emails, reminders, double clicks, two admins at once, paused mentors), the student's "None of these times work for me", the reminders to pick a time and the "Needs attention" badge; the page, desktop and phone |
 | `52-invites` | The invitation a new mentor gets: sent once, failures never undo the registration, cooldown, resend, revoke, Joined; the link opening Clerk's window and ending in the mentor portal; the Admin list, desktop and phone |
 | `31-cron` | The scheduled reminder run: who may start it, due and not due, the mentor's 8 AM email, no duplicates, the daily limit, and no sending in demo mode; the cron Worker and its settings |

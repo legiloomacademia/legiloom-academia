@@ -24,12 +24,14 @@ export const PERMS = [
 export const PERM_IDS = PERMS.map(p => p[0]);
 // Session fees are set per mentor (10-min and 20-min); the student pays only the mentor's fee, no platform fee.
 // waGroup: the public WhatsApp help group invite link shown on the site (admin sets it in Settings).
-export const DEFAULT_SETTINGS = { checkFee: 149, removeFee: 499, declineLimit: 3, autoPause: true, waGroup: 'https://chat.whatsapp.com/DemoLinkLegiloom2026' };
+// removePct: the price of check + removal help, as a percentage of the paper's word count; 0 = free. Settings saved before Task 38 hold a fixed removeFee, which nothing reads.
+export const DEFAULT_SETTINGS = { checkFee: 149, removePct: 15, declineLimit: 3, autoPause: true, waGroup: 'https://chat.whatsapp.com/DemoLinkLegiloom2026' };
 export const DURATIONS = [10, 20];
 // Date each legal text went live; change it with the text (stored with each booking from Task 26A).
 export const TERMS_VERSION = '2026-12-13';
 export const PRIVACY_VERSION = '2026-12-13';
 export const HELPLINE = '+91 93419 00487';   // the one helpline: website footer, help box, legal pages and emails
+export const SUPPORT_EMAIL = 'support.legiloomacademia@gmail.com';   // the one support address: error pages and emails
 export const REPLY_HOURS = 12;   // mentors confirm a request within this many hours
 // ---------- form validation (shared by the site and the server, so both apply the same rules) ----------
 export const DEGREES = ['BA LLB', 'BBA LLB', 'B.Com LLB', 'LLB (3-year)', 'LLM', 'Class 12 / CLAT aspirant', 'Other'];

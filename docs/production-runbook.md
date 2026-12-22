@@ -266,7 +266,7 @@ Mentors added before Task 32b keep their old weekly times until you apply the de
 
 - [ ] `/#/terms` and `/#/privacy`: no square brackets, no "Insert", and the right name, address, email and website.
 - [ ] No page says "free" or "demo". Before payments open, none says "Razorpay" either. The About section shows no people, or only real ones the client approved.
-- [ ] The client confirms the helpline +91 93419 00487 is answered. The site, the emails and the grievance contact all show it (set once as `HELPLINE` in `public/config.mjs`).
+- [ ] The client confirms the helpline +91 93419 00487 is answered. The site, the emails and the grievance contact all show it (set once as `HELPLINE` in `public/config.mjs`, next to `SUPPORT_EMAIL`).
 - [ ] The client's lawyer has approved the AI sentence in Privacy section 6 (Q21 in `docs/client-questions.md`).
 
 ## 4. Go-live gate
@@ -290,7 +290,7 @@ SELECT (SELECT COUNT(*) FROM docs WHERE tbl = 'meta' AND id = 'seed') AS sample_
 
 Only when all of these are true: Razorpay has activated the account for live payments, the client has approved it in writing, the refund wording in the Terms is approved, and the whole flow passed on staging with test keys (README, "Test payments on staging").
 
-1. Every mentor has fees of ₹1 or more for both lengths, and both research fees are ₹1 or more (Admin, Settings). A length without a fee cannot be booked.
+1. Every mentor has fees of ₹1 or more for both lengths, and the plagiarism check fee is ₹1 or more and the check + removal help rate is the one the client wants (Admin, Settings; 0% makes it free). A length without a fee cannot be booked.
 2. Razorpay, **Live mode**, Account & Settings, Payment Capture: automatic capture. Only the Razorpay account owner can change it. Without it Razorpay takes the money, the site never confirms the booking, and Razorpay sends the money back days later.
 3. Razorpay, Live mode, API keys: make a live key. Razorpay first checks the website you named; its docs say up to 3 working days, so add `https://academia.legiloom.org` early. Save both values in the password manager.
 4. Razorpay, Live mode, Webhooks, add one. Test and live webhooks are separate, so the staging one does not count.

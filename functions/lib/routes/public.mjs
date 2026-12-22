@@ -12,7 +12,7 @@ export async function handle(ctx, req) {
   const p0 = seg[0], p1 = seg[1], p2 = seg[2], p3 = seg[3];
     if (p0 === 'mentors' && method === 'GET') {
       const ms = await mentors(); const sets = await settings();
-      return ok({ paths: await pathsLive(ms), fees: { check: sets.checkFee, remove: sets.removeFee }, waGroup: sets.waGroup || '',
+      return ok({ paths: await pathsLive(ms), fees: { check: sets.checkFee, removePct: sets.removePct }, waGroup: sets.waGroup || '',
         mentors: ms.filter(m => m.active !== false && !m.hidden).map(m => ({ id: m.id, cat: m.cat, cats: catsOf(m), name: m.name, role: m.role, about: m.about, exp: m.exp, langs: m.langs, fees: mentorFees(m) })) });
     }
     // Public reviews: every rating students left after a session (first name and initial only).

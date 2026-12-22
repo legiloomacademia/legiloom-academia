@@ -34,6 +34,12 @@ export function createFiles(ctx) {
     }
     await store.putMany(rows); return { id, name: f.name, size };
   }
+  // Room for one more free paper: the files of free papers nobody has reviewed yet get their own 50 MB, apart from the unpaid files, so they never stop a paid upload.
+  // shortcut: read before the file is saved, so papers sent at the same moment can pass together. The 20 free papers a day (research.mjs) bound that; reserve the size in a row if that limit is raised.
+  async function freeRoom(f) {
+    const waiting = (await store.all('research')).filter(r => r.pay === 'free' && r.file && ['received', 'review'].includes(r.status));
+    return waiting.reduce((sum, r) => sum + r.file.size, Math.floor(f.data.length * 3 / 4)) <= UNPAID_MAX;
+  }
   // The 'unpaidfile' row goes last: if this stops half way, the sweep in payments.mjs finds it and finishes.
   async function dropFile(id) {
     const f = (await store.get('unpaidfile', id)) || (await store.get('file', id)); if (!f) return;
@@ -45,5 +51,5 @@ export function createFiles(ctx) {
     let data = ''; for (let k = 0; k < meta.chunks; k++) { const c = await store.get('chunk', id + ':' + k); data += c ? c.d : ''; }
     return { name: meta.name, mime: meta.mime, size: meta.size, owner: meta.owner, data };
   }
-  return { fileRows, checkFile, saveFile, dropFile, loadFile };
+  return { fileRows, checkFile, saveFile, freeRoom, dropFile, loadFile };
 }
