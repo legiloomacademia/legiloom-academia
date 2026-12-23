@@ -27,6 +27,7 @@ export const PERM_IDS = PERMS.map(p => p[0]);
 // removePct: the price of check + removal help, as a percentage of the paper's word count; 0 = free. Settings saved before Task 38 hold a fixed removeFee, which nothing reads.
 export const DEFAULT_SETTINGS = { checkFee: 149, removePct: 15, declineLimit: 3, autoPause: true, waGroup: 'https://chat.whatsapp.com/DemoLinkLegiloom2026' };
 export const DURATIONS = [10, 20];
+export const MAX_FILE_MB = 10;   // upload limit; the MAX_FILE_MB variable overrides it, and the page gets the one in force from /api/health
 // Date each legal text went live; change it with the text (stored with each booking from Task 26A).
 export const TERMS_VERSION = '2026-12-13';
 export const PRIVACY_VERSION = '2026-12-13';

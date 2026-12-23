@@ -38,8 +38,8 @@ test('backend rules: paths, research desk, team access, mentors, declines, chat,
     T('research needs consent', r.status === 400, r.data);
     r = await h('POST', '/api/research', Object.assign(paperBody({ website: 'http://spam', file: { name: 'paper.pdf', data: pdf } }), await chal()));
     T('honeypot blocks bots', r.status === 400, r.data);
-    r = await h('POST', '/api/research', Object.assign(paperBody({ file: { name: 'big.pdf', data: 'A'.repeat(6 * 1024 * 1024) } }), await chal()));
-    T('research rejects files over 4 MB', r.status === 400 && /too large/.test(r.data.error), r.data);
+    r = await h('POST', '/api/research', Object.assign(paperBody({ file: { name: 'big.pdf', data: 'A'.repeat(14 * 1024 * 1024) } }), await chal()));
+    T('research rejects files over 10 MB', r.status === 400 && /too large/.test(r.data.error), r.data);
     r = await h('POST', '/api/research', Object.assign(paperBody({ name: 'QA Fail', phone: '9811100002', title: 'Paper with a failed payment', service: 'remove', words: 4000, price: 600, simulateFail: true, file: { name: 'p.docx', data: pdf } }), await chal()));
     T('failed payment sends no "paper received" email', true);
     T('failed payment leaves submission unpaid', r.data.submission.pay === 'failed' && r.data.submission.status === 'unpaid' && r.data.submission.fee === 600, r.data);

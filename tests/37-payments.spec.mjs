@@ -1,5 +1,6 @@
 // Task 29: Razorpay payments for sessions (BK-) and papers (RS-). Razorpay itself is never called: fakeRazorpay() stands in, and signatures use made-up secrets.
 import { test, expect } from '@playwright/test';
+import { randomBytes } from 'node:crypto';
 import { onRequest } from '../functions/api/[[path]].js';
 import { createCore } from '../functions/lib/core.mjs';
 import { d1Store } from '../functions/lib/store.mjs';
@@ -469,8 +470,8 @@ for (const kind of ['BK', 'RS']) test.describe(`${kind}, the attached file`, () 
     expect(left(s)).toEqual(NONE);
   });
 });
-test('the files of all unpaid records together stop at 50 MB; paid records and requests without a file go on', async () => {
-  const s = await site(); const big = pdf(4 * MB - 3), full = [];
+test('the files of all unpaid records together stop at 125 MB; paid records and requests without a file go on', async () => {
+  const s = await site(); const big = pdf(10 * MB - 3), full = [];
   const early = await withFile(s, 'RS'); await failed(s, early); await early.confirm(s.rz.pay(early.order.id));   // paid, its file still to come
   for (let i = 0; i < 12; i++) { full.push(await withFile(s, 'BK', { slot: s.slots[i], paper: big, email: `f${i}@gmail.com` })); expect(full[i].status, String(i)).toBe(200); }
   const orders = () => s.rz.calls.filter(c => c[0] === 'order').length, n = orders(), docs = t => s.db.rows(`SELECT id FROM docs WHERE tbl = '${t}'`).length, had = [docs('booking'), docs('research')];
@@ -483,12 +484,40 @@ test('the files of all unpaid records together stop at 50 MB; paid records and r
   expect((await attach(s, early, big)).status, 'a paid record').toBe(200);
   await full[0].confirm(s.rz.pay(full[0].order.id)); expect(fileOf(await full[0].get()).name).toBe('draft.pdf');
   expect((await withFile(s, 'BK', { slot: s.slots[13], paper: big })).status, 'a paid file no longer counts').toBe(200);
-  await later(11 * MIN, async () => { await s.sweep(); await s.sweep(); expect(left(s)).toEqual({ file: 2, chunk: 28, unpaidfile: 0 }); expect((await withFile(s, 'BK', { slot: s.slots[14], paper: big })).status).toBe(200); });
+  await later(11 * MIN, async () => { await s.sweep(); await s.sweep(); expect(left(s)).toEqual({ file: 2, chunk: 70, unpaidfile: 0 }); expect((await withFile(s, 'BK', { slot: s.slots[14], paper: big })).status).toBe(200); });
 });
-test('requests at the same moment cannot pass the 50 MB together', async () => {
-  const s = await site(undefined, { lag: true }); await s.store.put('unpaidfile', 'Fx', { id: 'Fx', size: 45 * MB, chunks: 1, owner: { type: 'booking', id: 'BK-1' }, at: Date.now() });
-  const rs = await Promise.all([0, 1, 2, 3].map(i => withFile(s, 'BK', { slot: s.slots[i], paper: pdf(4 * MB - 3) })));
-  expect(rs.filter(r => r.status === 200).length).toBeLessThanOrEqual(1); expect((await s.store.all('unpaidfile')).reduce((n, f) => n + f.size, 0)).toBeLessThanOrEqual(50 * MB);
+test('requests at the same moment cannot pass the 125 MB together', async () => {
+  const s = await site(undefined, { lag: true }); await s.store.put('unpaidfile', 'Fx', { id: 'Fx', size: 115 * MB, chunks: 1, owner: { type: 'booking', id: 'BK-1' }, at: Date.now() });
+  const rs = await Promise.all([0, 1, 2, 3].map(i => withFile(s, 'BK', { slot: s.slots[i], paper: pdf(10 * MB - 3) })));
+  expect(rs.filter(r => r.status === 200).length).toBeLessThanOrEqual(1); expect((await s.store.all('unpaidfile')).reduce((n, f) => n + f.size, 0)).toBeLessThanOrEqual(125 * MB);
+});
+// what each statement sends to D1, to hold uploads and deletes inside its limits
+const watch = db => { const seen = [], real = db.prepare; db.prepare = sql => { const st = real(sql); return { ...st, bind: (...a) => { seen.push({ sql, a }); return st.bind(...a); } }; }; return seen; };
+const real10 = () => ({ name: 'draft.pdf', data: randomBytes(10 * MB).toString('base64') });
+for (const kind of ['BK', 'RS']) test(`${kind}: a real 10 MB file is stored, downloaded unchanged and swept, inside D1's limits`, async () => {
+  const s = await site(); const big = real10(), seen = watch(s.db);
+  const p = await withFile(s, kind, kind === 'BK' ? { paper: big } : { file: big }); expect(p.status).toBe(200);
+  expect(left(s)).toEqual({ file: 1, chunk: 35, unpaidfile: 1 });
+  for (const q of seen) {
+    expect(q.a.length, 'bound parameters').toBeLessThanOrEqual(100);
+    expect(q.a.reduce((n, v) => n + String(v).length, 0), 'bytes bound to one statement').toBeLessThan(4.1 * MB);
+  }
+  const got = await s.call('GET', '/api/admin/files/' + fileOf(await p.get()).id, {}, 'own');
+  expect(got.data.file.data === big.data, 'downloaded unchanged').toBe(true);
+  seen.length = 0; await later(11 * MIN, s.sweep); expect(left(s)).toEqual(NONE);
+  expect(seen.filter(q => q.sql.startsWith('DELETE FROM docs') && q.a[0] === 'chunk'), 'one statement clears the chunks').toHaveLength(1);
+});
+test('a file of exactly 10 MB is accepted and one byte more is refused', async () => {
+  const s = await site();
+  for (const extra of [0, 1, 2]) {
+    const r = await s.paper({ file: { name: 'p.pdf', data: Buffer.alloc(10 * MB + extra, 1).toString('base64') } });
+    expect([r.status, r.r.data.error], `10 MB + ${extra}`).toEqual(extra ? [400, 'File is too large. The limit is 10 MB.'] : [200, undefined]);
+  }
+});
+test('a save that fails half way leaves no file rows behind', async () => {
+  const s = await site(); let inserts = 0; const real = s.db.prepare;
+  s.db.prepare = sql => { if (sql.includes('(?, ?, ?), (') && ++inserts === 2) throw new Error('D1 is down'); return real(sql); };   // the second statement of the save
+  expect((await withFile(s, 'BK', { paper: real10() })).status).toBe(500); expect(inserts).toBe(2); expect(left(s)).toEqual(NONE);
 });
 test('a file left behind by a request that died half way is deleted by the cron run', async () => {
   const s = await site(); const p = await withFile(s, 'BK'); await s.store.del('booking', p.id);
