@@ -44,7 +44,7 @@ export function createCore(opts) {
   const PEPPER = env.SESSION_PEPPER || (DEMO ? 'demo-pepper' : '');
   const NO_PAY = 'Payments are not open yet. Please check back soon.';
 
-  const { fileRows, checkFile, saveFile, freeRoom, dropFile, loadFile } = createFiles({ store, now, env });
+  const { maxMB, fileRows, checkFile, saveFile, freeRoom, dropFile, loadFile } = createFiles({ store, now, env });
   const clerk = opts.clerk || createClerk({ env, fetch: opts.clerkFetch });   // Clerk sign-in; specs pass a stand-in or answers for Clerk's servers
   const { limit, take, openWithToken, reissueAccess, mailAccess, addAccess, grantAccess, newSession, endSession, endSessionsOf, actor, can, audit, checkChallenge } = createAuth({ store, now, pepper: PEPPER, clerkUser: id => clerk.user(id) });
   const { settings, settingsFor, mentors, bookings, pathsLive, newId, declinesThisMonth, msgsFor, paidView, adminView, mentorView, studentView, researchStudentView, cleanLink } = createBookings({ store, now, can });
@@ -81,7 +81,7 @@ export function createCore(opts) {
       console.error('Health check failed:', e);
       return { status: 503, data: DOWN };
     } finally { clearTimeout(timer); }
-    const data = { ok: true, db: true, ai: !!ai, calls: 'zoom', mail: MAIL_LIVE ? 'brevo' : MAIL_OFF ? 'not configured' : 'outbox', payments: payments.mode === 'off' ? 'not configured' : payments.mode, accounts: ACCOUNTS, demo: DEMO };
+    const data = { ok: true, db: true, ai: !!ai, calls: 'zoom', mail: MAIL_LIVE ? 'brevo' : MAIL_OFF ? 'not configured' : 'outbox', payments: payments.mode === 'off' ? 'not configured' : payments.mode, maxMB, accounts: ACCOUNTS, demo: DEMO };
     if (BLOCKED) return { status: 503, data: { ...data, ok: false, error: 'DEMO_MODE or DEMO_SHOW_OTP is set, but SITE_URL is not a local or staging address. The site is closed until both are deleted and it is deployed again.' } };
     return ok(data);
   }

@@ -56,7 +56,7 @@ Set these on `legiloom`, **Production** environment only. Examples show the form
 | `GEMINI_API_KEY` | **Yes** | Optional | `<Google AI Studio key>` | The client's Google AI Studio account. Without it the AI guide gives built-in answers |
 | `GEMINI_MODEL` | No | Optional | `<model name>` | Leave out to use the default in `functions/lib/ai.mjs` |
 | `MAIL_DAILY_CAP` | No | Optional | `280` | Leave out on Brevo's free plan (300 a day). `0` does not stop email; it means 280 |
-| `MAX_FILE_MB` | No | Optional | `4` | Leave out |
+| `MAX_FILE_MB` | No | Optional | `10` | Leave out |
 | `OTP_IP_LIMIT` | No | Optional | `20` | Mentor and team logins from one network in 15 minutes. Leave out. Only the tests raise it |
 | `DEBUG_ERRORS` | No | Optional | `1` | Any value writes unexpected errors to the Cloudflare log. Leave out unless you are looking for a fault |
 

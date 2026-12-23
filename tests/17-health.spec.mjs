@@ -31,7 +31,7 @@ for (const env of [{}, { DEMO_MODE: 'true' }]) {
     const f = fakeDb();
     const r = await call({ ...env, DB: f.db });
     expect(r.status).toBe(200);
-    expect(r.body).toEqual({ ok: true, db: true, ai: false, calls: 'zoom', mail: env.DEMO_MODE ? 'outbox' : 'not configured', payments: env.DEMO_MODE ? 'demo' : 'not configured', accounts: env.DEMO_MODE ? 'demo' : 'not configured', demo: !!env.DEMO_MODE });
+    expect(r.body).toEqual({ ok: true, db: true, ai: false, calls: 'zoom', mail: env.DEMO_MODE ? 'outbox' : 'not configured', payments: env.DEMO_MODE ? 'demo' : 'not configured', maxMB: 10, accounts: env.DEMO_MODE ? 'demo' : 'not configured', demo: !!env.DEMO_MODE });
     expect(f.prepared).toEqual(['SELECT 1']);
     expect(r.logs).toEqual([]);
   });
@@ -102,3 +102,7 @@ for (const path of ['/api/health', '/api/mentors']) {
     expect(r.logs[0]).toContain('add a D1 binding named DB');
   });
 }
+
+test('health reports the upload limit in force, which the page uses', async () => {
+  expect((await call({ MAX_FILE_MB: '2', DB: fakeDb().db })).body.maxMB).toBe(2);
+});

@@ -71,7 +71,7 @@ No email goes out when a payment fails or runs out: nobody has proved that the a
 
 A student who pays after their file was deleted is asked for it again in the payment email and on the tracking page (`POST /api/bookings/<id>/file` or `/api/research/file`, paid records only). A page that is still open sends it by itself. A paper's 48 hours start when its file is back.
 
-The files of all unpaid records together may take 50 MB (`UNPAID_MAX` in `functions/lib/files.mjs`). Above that, a new request with a file is refused with "try again in about 15 minutes"; paid records and bookings without a file go on. The `unpaidfile` rows count it. Free papers waiting for review have their own 50 MB, so they never stop a paid upload.
+The files of all unpaid records together may take 125 MB (`UNPAID_MAX` in `functions/lib/files.mjs`). Above that, a new request with a file is refused with "try again in about 15 minutes"; paid records and bookings without a file go on. The `unpaidfile` rows count it. Free papers waiting for review have their own 125 MB, so they never stop a paid upload.
 
 A payment that arrives after the time was freed is confirmed if the time is still free. Otherwise the record becomes `paid_needs_new_time`: the student gets new times by email, and the owner sees it at the top of Transactions with a refund button.
 
@@ -214,7 +214,7 @@ Students, mentors and team members sign in through [Clerk](https://clerk.com) (f
 - **Team member:** `/#/admin`, "Team member" tab, the same way. Sample emails: rahul.verma@example.com (bookings/feedback/requests) and sneha.pillai@example.com (research desk/feedback).
 - Optional `SITE_URL` sets the address used in email links (if unset, links use the address of the request).
 - Sessions run on Zoom: the mentor creates a meeting (ideally from a Legiloom Academia Zoom account) and pastes the link on the confirmed booking. Only `zoom.us` links are accepted. No video API key is needed.
-- Optional `MAX_FILE_MB` sets the upload limit (default 4 MB).
+- Optional `MAX_FILE_MB` sets the upload limit (default 10 MB). A 10 MB upload or download takes about 40 database calls and Workers Free allows 50 a request, so use Workers Paid.
 
 ## Run locally
 
@@ -267,7 +267,7 @@ Playwright starts a local server by itself (`wrangler pages dev` with a local da
 | `54-reschedule` | The admin changes a paid booking's time (slots, emails, reminders, double clicks, two admins at once, paused mentors), the student's "None of these times work for me", the reminders to pick a time and the "Needs attention" badge; the page, desktop and phone |
 | `52-invites` | The invitation a new mentor gets: sent once, failures never undo the registration, cooldown, resend, revoke, Joined; the link opening Clerk's window and ending in the mentor portal; the Admin list, desktop and phone |
 | `31-cron` | The scheduled reminder run: who may start it, due and not due, the mentor's 8 AM email, no duplicates, the daily limit, and no sending in demo mode; the cron Worker and its settings |
-| `37-payments` | Razorpay on the server, against real SQL: which keys open payments, signatures, amounts, the webhook, expiry, late payments, files of unpaid records and their 50 MB limit, no email before payment, refunds and who may start them, and that no secret or payment reference leaks |
+| `37-payments` | Razorpay on the server, against real SQL: which keys open payments, signatures, amounts, the webhook, expiry, late payments, files of unpaid records and their 125 MB limit, no email before payment, refunds and who may start them, and that no secret or payment reference leaks |
 | `38-checkout` | Razorpay on the page, with a stand-in for Checkout: paying, failed, closed and waiting screens, tracking, Transactions, the refund dialog and the CSV, desktop and phone |
 | `36-production-safety` | Demo settings on a production address close the site and touch no data; unsent email is never called sent; production takes no booking or paper, says "Opening soon" and never "free"; no placeholder people; the request counter starts at 0 |
 
