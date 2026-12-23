@@ -139,9 +139,9 @@ test.describe('server', () => {
     const id = (await s.store.all('research'))[0].id; expect((await s.reject(id)).status).toBe(200); expect((await s.mails()).find(m => m.kind === 'research_rejected')).toMatchObject({ status: 'skipped', why: expect.stringContaining('unpaid') });
     await s.set({ removePct: 15 }); await s.paid({ ip: '10.9.9.9' }); expect(calls).toHaveLength(4); expect(calls.at(-1).body.textContent).toContain('your payment of ₹600');
   }));
-  test('F2: free papers waiting for review hold at most 50 MB; a reviewed one makes room; paid uploads are never blocked', async () => {
+  test('F2: free papers waiting for review hold at most 125 MB; a reviewed one makes room; paid uploads are never blocked', async () => {
     const s = await site(); await s.set({ removePct: 0 }); const first = await s.send({ price: 0 }), id = first.data.submission.id;
-    const d = await s.get(id); await s.store.put('research', id, { ...d, status: 'review', file: { ...d.file, size: 50 * 1048576 - 100 } });
+    const d = await s.get(id); await s.store.put('research', id, { ...d, status: 'review', file: { ...d.file, size: 125 * 1048576 - 100 } });
     const tables = async () => Object.fromEntries(await Promise.all(['research', 'file', 'chunk', 'unpaidfile', 'mail', 'payorder'].map(async t => [t, (await s.store.all(t)).length]))), before = await tables();
     const r = await s.send({ price: 0 }); expect(r.status).toBe(503); expect(r.data.error).toContain(FULL); expect(await tables()).toEqual(before);
     expect((await s.send({ service: 'check' })).status).toBe(200); await s.set({ removePct: 15 }); expect((await s.send()).status).toBe(200);
@@ -152,7 +152,7 @@ test.describe('server', () => {
     await s.set({ removePct: 15 }); await s.send(); expect(await s.store.all('unpaidfile')).toHaveLength(1);
   });
   test('F2: a full unpaid-file limit does not block a free paper', async () => {
-    const s = await site(); await s.store.put('unpaidfile', 'Fx', { id: 'Fx', size: 50 * 1048576, chunks: 0, owner: { type: 'research', id: 'RS-9' }, at: Date.now() });
+    const s = await site(); await s.store.put('unpaidfile', 'Fx', { id: 'Fx', size: 125 * 1048576, chunks: 0, owner: { type: 'research', id: 'RS-9' }, at: Date.now() });
     expect((await s.send()).status).toBe(503); await s.free();
   });
 

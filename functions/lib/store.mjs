@@ -18,8 +18,8 @@ export function d1Store(db) {
     async get(tbl, id) { const r = await db.prepare('SELECT data FROM docs WHERE tbl = ? AND id = ?').bind(tbl, id).first(); return r ? JSON.parse(r.data) : null; },
     async put(tbl, id, obj) { await db.prepare('INSERT INTO docs (tbl, id, data) VALUES (?, ?, ?) ON CONFLICT(tbl, id) DO UPDATE SET data = excluded.data').bind(tbl, id, JSON.stringify(obj)).run(); },
     async putMany(rows) {
-      for (let i = 0; i < rows.length; i += 30) {
-        const chunk = rows.slice(i, i + 30);
+      for (let i = 0; i < rows.length; i += 10) {   // 10 file chunks are 4 MB in one statement; a 10 MB file in one statement would be 12 MB
+        const chunk = rows.slice(i, i + 10);
         const sql = 'INSERT INTO docs (tbl, id, data) VALUES ' + chunk.map(() => '(?, ?, ?)').join(', ') + ' ON CONFLICT(tbl, id) DO UPDATE SET data = excluded.data';
         await db.prepare(sql).bind(...chunk.flatMap(r => [r[0], r[1], JSON.stringify(r[2])])).run();
       }

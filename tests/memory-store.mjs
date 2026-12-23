@@ -14,7 +14,7 @@ export function memoryStore({ lag = false } = {}) {
     async prefix(t, p) { await wait(); return Object.entries(data[t] || {}).filter(([k]) => k.startsWith(p)).map(([, v]) => cp(v)); },
     async get(t, id) { await wait(); const v = (data[t] || {})[id]; return v ? cp(v) : null; },
     async put(t, id, o) { await wait(); (data[t] = data[t] || {})[id] = cp(o); },
-    async putMany(rows) { for (let i = 0; i < rows.length; i += 30) { await wait(); rows.slice(i, i + 30).forEach(r => { (data[r[0]] = data[r[0]] || {})[r[1]] = cp(r[2]); }); } },
+    async putMany(rows) { for (let i = 0; i < rows.length; i += 10) { await wait(); rows.slice(i, i + 10).forEach(r => { (data[r[0]] = data[r[0]] || {})[r[1]] = cp(r[2]); }); } },
     async add(t, id, o) { await wait(); data[t] = data[t] || {}; if (data[t][id]) return false; data[t][id] = cp(o); return true; },
     async bump(t, id, max) { await wait(); const r = ((data[t] = data[t] || {})[id] = data[t][id] || { n: 0 }); if (r.n >= max) return false; r.n++; return true; },
     async swap(t, id, prev, next) { await wait(); if (JSON.stringify((data[t] || {})[id]) !== JSON.stringify(prev)) return false; data[t][id] = cp(next); return true; },

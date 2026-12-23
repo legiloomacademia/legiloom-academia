@@ -1941,7 +1941,7 @@ body.noscroll{overflow:hidden}
 
 <script src="/vue.global.prod.js"></script>
 <script type="module">
-import { PATHS, HOURS, DEFAULT_TIMES, DEGREES, SEMS, LANGS, PTYPES, REPLY_HOURS, HELPLINE, SUPPORT_EMAIL, TERMS_VERSION, PRIVACY_VERSION } from '/config.mjs';
+import { PATHS, HOURS, DEFAULT_TIMES, DEGREES, SEMS, LANGS, PTYPES, REPLY_HOURS, MAX_FILE_MB, HELPLINE, SUPPORT_EMAIL, TERMS_VERSION, PRIVACY_VERSION } from '/config.mjs';
 import { slotLabel } from '/time.mjs';
 import { validateForm, normPhone, validEmail, wholeNumber, removePrice } from '/validate.mjs';
 
@@ -1961,7 +1961,7 @@ async function detect() {
     try {
       const r = await fetch('/api/health', { signal: ctl.signal, cache: 'no-store' });
       const j = await r.json();
-      if (r.ok && j.ok && j.db) return { ok: true, ai: !!j.ai, demo: j.demo === true, mail: j.mail === 'brevo', pay: ['live', 'test', 'demo'].includes(j.payments) ? j.payments : '' };
+      if (r.ok && j.ok && j.db) return { ok: true, ai: !!j.ai, demo: j.demo === true, mail: j.mail === 'brevo', maxMB: j.maxMB || MAX_FILE_MB, pay: ['live', 'test', 'demo'].includes(j.payments) ? j.payments : '' };
     } catch (e) {} finally { clearTimeout(t); }
   }
   return { ok: false, ai: false, demo: false, mail: false, pay: '' };
@@ -2154,7 +2154,7 @@ const app = Vue.createApp(oneAtATime({
       f: blankForm(), lastToken: '',
       track: { id: '', token: '', res: null, err: '', chat: '', fbRating: 0, fbText: '', fbHeld: 'yes' },
       howSteps: [['Ask or pick a path', 'Type your doubt for the AI guide, or go straight to a career path.'], ['Book in two minutes', 'Choose a 10 or 20 minute session and pay only the mentor\'s fee shown.'], ['Talk privately', 'Chat and video-call on Legiloom Academia. Neither you nor your mentor sees the other\'s number.'], ['Grow with feedback', 'Rate your session so we keep quality high.']],
-      maxMB: 4,
+      maxMB: MAX_FILE_MB,
       // mentor
       mtoken: false, mName: '', menuOpen: false, mEmail: '', mFees: null, mLinkDraft: {}, mSeen: (() => { try { return JSON.parse(ls.get('mb_seen') || '{}') || {}; } catch (e) { return {}; } })(), _polling: false, mErr: '', mAccounts: [],
       mLoaded: false, mBookings: [], mAvail: [], mAltChoices: [], mSel: null, mDeclining: false, mPicked: [], mTab: 'req', mDeclines: null, mPerms: [], mChat: '', mReview: '',
@@ -2282,7 +2282,7 @@ const app = Vue.createApp(oneAtATime({
         if (!this.down) { this.down = true; this.$nextTick(() => this.$refs.downTitle.focus()); }
         return;
       }
-      this.down = false; this.demo = h.demo; this.payments = h.pay; this.aiOn = h.ai; this.mailOn = h.mail;
+      this.down = false; this.demo = h.demo; this.payments = h.pay; this.aiOn = h.ai; this.mailOn = h.mail; this.maxMB = h.maxMB;
       // Sessions live in HttpOnly cookies; the server says who is signed in. Older versions kept tokens in localStorage.
       ls.set('mb_atoken', ''); ls.set('mb_mtoken', ''); ls.set('mb_mname', '');
       const bye = ss.get('lg_bye'); if (bye) { ss.set('lg_bye', ''); this.flash(bye); }   // the message from the Log out that loaded this page
