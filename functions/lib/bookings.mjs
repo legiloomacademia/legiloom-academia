@@ -17,6 +17,8 @@ export function mentorFees(m) {
 export const catsOf = m => (m && Array.isArray(m.cats) && m.cats.length ? m.cats : m && m.cat ? [m.cat] : []);
 // Staff rejected this paper. While its refund is being asked for, or after Razorpay refused it, the paper is not cancelled and so not rejected.
 const rejected = r => !!r.rejection && r.status === 'cancelled';
+// The admin changed the time and the mentor has not confirmed it. moved: { from: the time before it ('' when the same), told: the student was emailed that it moves }.
+export const isMoving = b => b.status === 'await' && !!b.moved;
 // Paths sent by a form: real ones (not "Something else"), each once, in the order given.
 export const cleanCats = list => [...new Set(Array.isArray(list) ? list : [])].filter(id => PATHS.some(p => p.id === id && !p.other));
 
@@ -54,7 +56,7 @@ export function createBookings({ store, now, can }) {
     }
     return prefix + Date.now();
   }
-  async function declinesThisMonth(mentorId, m) { m = m || await store.get('mentor', mentorId); const from = Math.max(monthStart(now()), (m && m.declineReset) || 0); return (await store.all('declog')).filter(d => d.mentorId === mentorId && d.at >= from); }
+  async function declinesThisMonth(mentorId, m) { m = m || await store.get('mentor', mentorId); const from = Math.max(monthStart(now()), (m && m.declineReset) || 0); return (await store.all('declog')).filter(d => d.mentorId === mentorId && d.at >= from && !d.adminTime); }
   // Messages of one booking (keys start with "<bookingId>:"), optionally only those newer than `since` (ms).
   async function msgsFor(bookingId, since) {
     const rows = store.prefix ? await store.prefix('msg', bookingId + ':') : (await store.all('msg')).filter(m => m.b === bookingId);
@@ -78,15 +80,15 @@ export function createBookings({ store, now, can }) {
     return { id: b.id, duration: b.duration || 20, amount: b.amount || 0, student: b.student, college: b.college, degree: b.degree + ' · Semester ' + b.sem, lang: b.lang, doubt: b.doubt, challenge: b.challenge,
       slot: b.slot, slotLabel: slotLabel(b.slot), status: b.status, alts: (b.alts || []).map(k => ({ key: k, label: slotLabel(k) })),
       free: b.pay === 'free', paper: b.paper || null, review: b.review || '', verified: !!b.verified, mentorMarked: !!b.mentorMarked,
-      feedback: fbmap[b.id] ? { rating: fbmap[b.id].rating, text: fbmap[b.id].text } : null, messages: mm[b.id] || [], link: b.link ? b.link.url : '' };
+      feedback: fbmap[b.id] ? { rating: fbmap[b.id].rating, text: fbmap[b.id].text } : null, messages: mm[b.id] || [], link: b.link ? b.link.url : '', moved: isMoving(b) ? { from: b.moved.from && slotLabel(b.moved.from) } : null };
   }
   async function studentView(b) {
     const m = await store.get('mentor', b.mentorId); const fb = await store.get('feedback', b.id); const sets = await settings();
-    const alts = (b.alts || []).filter(k => slotMs(k) > now());
-    return { id: b.id, student: b.student, mentor: (m || {}).name || '', mentorRole: (m || {}).role || '', slotLabel: slotLabel(b.slot), pay: b.pay, payment_status: paymentStatus(b), status: b.status, needsTime: !!b.needsTime, duration: b.duration || 20, amount: b.amount || 0, email: b.email ? b.email.replace(/^(.)[^@]*(@.*)$/, '$1•••$2') : '',
+    const alts = (b.alts || []).filter(k => slotMs(k) > now()), moving = isMoving(b);   // moving: the new time and the Zoom link stay hidden until the mentor confirms
+    return { id: b.id, student: b.student, mentor: (m || {}).name || '', mentorRole: (m || {}).role || '', moving, slotLabel: moving ? 'New time being confirmed' : slotLabel(b.slot), pay: b.pay, payment_status: paymentStatus(b), status: b.status, needsTime: !!b.needsTime, duration: b.duration || 20, amount: b.amount || 0, email: b.email ? b.email.replace(/^(.)[^@]*(@.*)$/, '$1•••$2') : '',
       alts: alts.map(k => ({ key: k, label: slotLabel(k) })), altsPassed: b.status === 'repick' && !!(b.alts || []).length && !alts.length,
       messages: await msgsFor(b.id), review: b.review || '', paper: b.paper ? { name: b.paper.name } : null, fileRemoved: b.fileRemoved || '',
-      feedback: fb ? { rating: fb.rating, text: fb.text, held: fb.held } : null, canFeedback: b.status === 'done', free: b.pay === 'free', link: b.link ? b.link.url : '' };
+      feedback: fb ? { rating: fb.rating, text: fb.text, held: fb.held } : null, canFeedback: b.status === 'done', free: b.pay === 'free', link: b.link && !moving ? b.link.url : '' };
   }
   function researchStudentView(r) {
     const left = r.dueAt - now();

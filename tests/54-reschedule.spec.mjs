@@ -1,4 +1,4 @@
-// Task 36: the admin changes a booking's time, the student says no offered time works, and reminders to pick a time.
+// Tasks 36 and 41: the admin changes a booking's time and the mentor confirms it, the student says no offered time works, and reminders to pick a time.
 import { test, expect } from '@playwright/test';
 import { createCore } from '../functions/lib/core.mjs';
 import { d1Store } from '../functions/lib/store.mjs';
@@ -58,32 +58,108 @@ test.describe('server', () => {
   test.afterEach(() => { Date.now = real; });
 
   // ---- 1. the admin changes the time ----
-  for (const status of ['await', 'confirmed', 'repick']) test(`Change time, booking ${status}: confirmed at the new time, the old and offered times are free, both are told`, async () => {
-    const s = await site(), b = await s.book(status), to = s.open[5], had = await s.kinds(b.id), paid = await s.get(b.id);
-    const r = await s.move(b.id, to); expect(r.status).toBe(200);
-    expect(await s.get(b.id)).toEqual({ ...paid, slot: to, status: 'confirmed', alts: [] });   // payment and everything else untouched
+  const added = (all, had) => { const k = [...all]; for (const x of had) k.splice(k.indexOf(x), 1); return k; };
+  const accept = (s, b, slot) => b.mentor('action', { action: 'accept', slot });
+  const mine = async (s, id) => (await s.call('GET', '/api/mentor/me', {}, 'm1')).data.bookings.find(x => x.id === id);
+  for (const status of ['await', 'confirmed', 'repick']) test(`Change time, booking ${status}: the new time is held and waits for the mentor; only a student who was confirmed hears of it, without the time`, async () => {
+    const s = await site(), b = await s.book(status); if (status === 'confirmed') await b.mentor('link', { url: ZOOM });
+    const to = s.open[5], had = await s.kinds(b.id), paid = await s.get(b.id), told = status === 'confirmed';
+    const r = await s.move(b.id, to); expect(r.status).toBe(200); expect(r.data.msg).toBe(`time changed from ${slotLabel(b.slot)} to ${slotLabel(to)}, waiting for Asha Rao to confirm`);
+    expect(await s.get(b.id)).toEqual({ ...paid, slot: to, status: 'await', alts: [], moved: { from: b.slot, told } });   // payment and everything else untouched
     expect(s.rows(b.id)).toEqual([to + ' booked']);
-    expect(await s.log()).toContain(`Staff s2 ${b.id} time changed from ${slotLabel(b.slot)} to ${slotLabel(to)}`);
-    const kinds = await s.kinds(b.id); for (const k of had) kinds.splice(kinds.indexOf(k), 1);
-    expect(kinds).toEqual(['mentor_confirmed', 'student_time_changed']);
+    expect(await s.log()).toContain(`Staff s2 ${b.id} ${r.data.msg}`);
+    expect(added(await s.kinds(b.id), had).sort()).toEqual(['mentor_moved', ...(told ? ['student_moving'] : [])]);
+    const mails = await s.mails(b.id), ask = mails.find(m => m.kind === 'mentor_moved');
+    expect(ask.to).toBe('asha@example.com'); expect(ask.body).toContain(`Old time: ${slotLabel(b.slot)} IST\nNew time: ${slotLabel(to)} IST`); expect(ask.body).toContain('/#/mentor');
+    if (told) { const m = mails.find(x => x.kind === 'student_moving'); expect(m.to).toBe(STUDENT); expect(m.subject + m.body).not.toMatch(/zoom/i); expect(m.subject + m.body).not.toContain(slotLabel(to)); expect(m.body).toContain('once Asha Rao confirms'); }
+    // the only scheduled emails are the 2 reply reminders, counted from the change
+    const due = await s.mails(b.id, 'scheduled'); expect(due.map(m => m.kind)).toEqual(['mentor_pending', 'mentor_pending']); expect(due.every(m => m.cond.slot === to && m.cond.status === 'await')).toBe(true);
+    expect(due.map(m => Math.round((m.at - Date.now()) / HOUR)).sort((x, y) => x - y)).toEqual([4, 9]);
+    expect(await mine(s, b.id)).toMatchObject({ status: 'await', slot: to, moved: { from: slotLabel(b.slot) } });
+    const v = await b.look(); expect(v).toMatchObject({ status: 'await', moving: true, slotLabel: 'New time being confirmed', link: '' }); expect(JSON.stringify(v)).not.toContain(slotLabel(to));
+    expect((await b.send('room')).status).toBe(400);
+  });
+  for (const link of [ZOOM, '']) test(`the mentor confirms ${link ? 'with' : 'without'} a saved link: the student gets the new time, the mentor the confirmation, reminders are for the new time only`, async () => {
+    const s = await site(), b = await s.book('confirmed'), to = s.open[5]; if (link) await b.mentor('link', { url: link });
+    await s.move(b.id, to); const had = await s.kinds(b.id), before = await s.get(b.id);
+    expect((await accept(s, b, to)).status).toBe(200); const { moved, ...rest } = before; expect(await s.get(b.id)).toEqual({ ...rest, status: 'confirmed' });
+    expect(added(await s.kinds(b.id), had).sort()).toEqual(['mentor_confirmed', 'student_time_changed']);
     const mail = (await s.mails(b.id)).find(m => m.kind === 'student_time_changed');
-    expect(mail).toMatchObject({ to: STUDENT, subject: expect.stringContaining('Your session time has changed') }); expect(mail.body).toContain(slotLabel(to) + ' IST');
+    expect(mail.subject).toBe(`Your session time has changed: ${slotLabel(to)} IST`); expect(mail.body).toContain(slotLabel(to) + ' IST'); expect(mail.body.includes(ZOOM)).toBe(!!link);
     const due = await s.mails(b.id, 'scheduled'); expect(due.map(m => m.kind).sort()).toEqual(['mentor_today', 'student_reminder']);
     expect(due.every(m => m.cond.slot === to)).toBe(true); expect(due.find(m => m.kind === 'student_reminder').at).toBe(slotMs(to) - HOUR);
+    expect(await b.look()).toMatchObject({ status: 'confirmed', moving: false, slotLabel: slotLabel(to), link }); expect((await mine(s, b.id)).moved).toBeNull();
+    // a second click: the same answer and no second email
+    const n = (await s.mails(b.id)).length; expect((await accept(s, b, to)).status).toBe(200); expect(await s.mails(b.id)).toHaveLength(n);
   });
-  test('the meeting link stays, and the student gets one email with it', async () => {
-    const s = await site(), b = await s.book('confirmed'); await b.mentor('link', { url: ZOOM });
-    const links = (await s.kinds(b.id)).filter(k => k === 'student_link').length;
-    await s.move(b.id, s.open[5]); expect((await s.get(b.id)).link.url).toBe(ZOOM);
-    expect((await s.mails(b.id)).find(m => m.kind === 'student_time_changed').body).toContain(ZOOM);
-    expect((await s.kinds(b.id)).filter(k => k === 'student_link')).toHaveLength(links);
+  test('no reminder for the old time goes out, before or after the mentor confirms', async () => {
+    for (const confirm of [false, true]) {
+      const s = await site(), b = await s.book('confirmed'), old = await s.mails(b.id, 'scheduled'); expect(old.map(m => m.kind).sort()).toEqual(['mentor_today', 'student_reminder']);
+      const to = s.open.at(-1); await s.move(b.id, to); for (const m of old) expect((await s.store.get('mail', m.id)).status).toBe('cancelled');
+      if (confirm) await accept(s, b, to);
+      tick(slotMs(b.slot) - Date.now() + 60000); await s.cron(); expect((await s.kinds(b.id)).filter(k => /student_reminder|mentor_today/.test(k))).toEqual([]);
+    }
+  });
+  test('the mentor cannot make it: other times go to the student, and it counts neither towards the limit nor the auto-pause', async () => {
+    const s = await site(); await s.store.put('meta', 'settings', { declineLimit: 0, autoPause: true });
+    const b = await s.book('confirmed'), to = s.open[5], alts = s.open.slice(10, 13); await s.move(b.id, to); const had = await s.kinds(b.id); tick(25 * HOUR);
+    const r = await b.mentor('action', { action: 'decline', alts, slot: to }); expect(r.status).toBe(200); expect(r.data.declines).toBeNull();
+    const d = await s.get(b.id); expect(d).toMatchObject({ status: 'repick', alts, slot: b.slot }); expect(d.moved).toBeUndefined(); expect(s.rows(b.id)).toEqual(alts.map(k => k + ' offered').sort());
+    expect(added(await s.kinds(b.id), had).filter(k => k !== 'mentor_pending')).toEqual(['student_newtimes']);
+    const me = (await s.call('GET', '/api/mentor/me', {}, 'm1')).data; expect(me.declines.count).toBe(0); expect((await s.store.get('mentor', 'm1')).active).toBe(true);
+    const data = (await s.call('GET', '/api/admin/data', {}, 'own')).data; expect(data.alerts).toEqual([]); expect(data.bookings.find(x => x.id === b.id).attention, 'the 24 hours to pick start at the offer').toBe(false);
+    expect((await b.send('pick', { slot: alts[0] })).status).toBe(200); expect(await s.get(b.id)).toMatchObject({ status: 'confirmed', slot: alts[0] });
+    // an ordinary decline still counts
+    const c = await s.book('repick', s.open[1]); expect(c.id).toBeTruthy(); expect((await s.store.get('mentor', 'm1')).active).toBe(false);
+  });
+  test('the mentor does not answer: 2 reply reminders, nothing to the student, and the admin can change the time again', async () => {
+    const s = await site(), b = await s.book('confirmed'); await s.move(b.id, s.open[5]); const student = async () => (await s.mails(b.id)).filter(m => m.role === 'student').length, n = await student();
+    tick(5 * HOUR); await s.cron(); tick(5 * HOUR); await s.cron(); tick(10 * HOUR); await s.cron();
+    expect((await s.kinds(b.id)).filter(k => k === 'mentor_pending')).toHaveLength(2); expect(await student()).toBe(n);
+    expect((await s.move(b.id, s.open[6])).status).toBe(200); expect(await student()).toBe(n);
+  });
+  test('a second change before the mentor confirms: the first new time is free, the mentor is asked again, the student is not emailed twice, and the outdated Confirm is refused', async () => {
+    const s = await site(), b = await s.book('confirmed'), [one, two] = [s.open[5], s.open[6]]; await s.move(b.id, one); await s.move(b.id, two);
+    expect(await s.get(b.id)).toMatchObject({ status: 'await', slot: two, moved: { from: b.slot, told: true } }); expect(s.rows(b.id)).toEqual([two + ' booked']);
+    const kinds = await s.kinds(b.id); expect(kinds.filter(k => k === 'mentor_moved')).toHaveLength(2); expect(kinds.filter(k => k === 'student_moving')).toHaveLength(1);
+    expect((await s.mails(b.id, 'scheduled')).every(m => m.cond.slot === two)).toBe(true);
+    for (const body of [{ action: 'accept', slot: one }, { action: 'decline', slot: one, alts: s.open.slice(10, 13) }]) expect((await b.mentor('action', body)).status).toBe(409);
+    expect((await s.get(b.id)).status).toBe('await'); expect((await accept(s, b, two)).status).toBe(200);
+    expect((await s.mails(b.id)).filter(m => m.kind === 'student_time_changed').map(m => m.subject)).toEqual([`Your session time has changed: ${slotLabel(two)} IST`]);
+  });
+  test('the mentor confirms while the admin changes the time again: one of the two wins, never a confirmed time nobody saw', async () => {
+    const s = await site({ lag: true }), b = await s.book('confirmed'), [one, two] = [s.open[5], s.open[6]]; await s.move(b.id, one);
+    await Promise.all([accept(s, b, one), s.move(b.id, two)]); const d = await s.get(b.id);
+    expect([[one, 'confirmed'], [two, 'await']]).toContainEqual([d.slot, d.status]); expect(s.rows(b.id)).toEqual([d.slot + ' booked']);
+  });
+  test('back to the first time: the mentor is still asked, and the email never shows the same time twice', async () => {
+    const s = await site(), b = await s.book('confirmed'); await s.move(b.id, s.open[5]); expect((await s.move(b.id, b.slot)).status).toBe(200);
+    expect(await s.get(b.id)).toMatchObject({ status: 'await', slot: b.slot, moved: { from: s.open[5], told: true } });
+    const c = await s.book('repick', s.open[1]); await s.move(c.id, c.slot); expect((await s.get(c.id)).moved).toEqual({ from: '', told: false });
+    expect((await s.mails(c.id)).find(m => m.kind === 'mentor_moved').body).not.toContain('Old time');
+  });
+  test('a new time that has passed cannot be confirmed, only answered with other times', async () => {
+    const s = await site(), b = await s.book('confirmed'), to = s.open[5]; await s.move(b.id, to); tick(slotMs(to) - Date.now() + 60000);
+    const r = await accept(s, b, to); expect(r.status).toBe(400); expect(r.data.error).toContain('passed'); expect((await s.kinds(b.id)).includes('student_time_changed')).toBe(false);
+  });
+  test('Resend while the mentor has not confirmed: the mentor is asked again, and no student email shows the new time', async () => {
+    for (const status of ['await', 'confirmed']) {
+      const s = await site(), b = await s.book(status), to = s.open[5]; await s.move(b.id, to); const had = await s.kinds(b.id), old = (await s.mails(b.id)).length;
+      expect((await s.act(b.id, { action: 'resend' })).status).toBe(200); expect(added(await s.kinds(b.id), had).sort()).toEqual(['mentor_moved', ...(status === 'confirmed' ? ['student_moving'] : [])]);
+      const now = await s.mails(b.id); expect(now.length).toBeGreaterThan(old); expect(now.filter(m => m.role === 'student' && (m.subject + m.body).includes(slotLabel(to)))).toEqual([]);
+    }
+  });
+  test('reassigning a moved booking makes it an ordinary request to the new mentor', async () => {
+    const s = await site(), b = await s.book('confirmed'); await s.move(b.id, s.open[5]); expect((await s.act(b.id, { action: 'reassign', mentorId: 'm2' })).status).toBe(200);
+    const d = await s.get(b.id); expect(d).toMatchObject({ status: 'await', mentorId: 'm2', slot: s.open[5] }); expect(d.moved).toBeUndefined(); expect((await s.kinds(b.id)).filter(k => k === 'mentor_request')).toHaveLength(2);
   });
   test('a second click on the same time, later or at the same moment, changes nothing and sends nothing', async () => {
     const s = await site({ lag: true }), b = await s.book('confirmed'), to = s.open[5];
     expect((await Promise.all([s.move(b.id, to), s.move(b.id, to)])).map(r => r.status)).toEqual([200, 200]);
     const d = await s.get(b.id); expect((await s.move(b.id, to)).status).toBe(200); expect(await s.get(b.id)).toEqual(d);
-    expect((await s.kinds(b.id)).filter(k => k === 'student_time_changed')).toHaveLength(1); expect(s.rows(b.id)).toEqual([to + ' booked']);
-    expect((await s.log()).filter(l => l.includes('time changed'))).toHaveLength(1);
+    for (const kind of ['mentor_moved', 'student_moving']) expect((await s.kinds(b.id)).filter(k => k === kind)).toHaveLength(1);
+    expect(s.rows(b.id)).toEqual([to + ' booked']); expect((await s.log()).filter(l => l.includes('time changed'))).toHaveLength(1);
+    await accept(s, b, to); expect((await s.move(b.id, to)).status).toBe(200); expect((await s.get(b.id)).status, 'a click after the mentor confirmed').toBe('confirmed');
   });
   test('two admins pick different times at the same moment: one wins and the other time is not left blocked', async () => {
     const s = await site({ lag: true }), b = await s.book('confirmed');
@@ -129,10 +205,10 @@ test.describe('server', () => {
   test('a request still waiting for the mentor cannot be "changed" to the time it already has', async () => {
     const s = await site(), b = await s.book(); expect((await s.move(b.id, b.slot)).status).toBe(400); expect((await s.get(b.id)).status).toBe('await');
   });
-  test('paid, needs a new time: the change confirms it and the mentor sees it', async () => {
+  test('paid, needs a new time: the change asks the mentor, who sees it now', async () => {
     const s = await site(), b = await s.late(), seen = async () => (await s.call('GET', '/api/mentor/me', {}, 'm1')).data.bookings.find(x => x.id === b.id);
     expect(await seen()).toBeUndefined(); expect((await s.move(b.id, s.open[5])).status).toBe(200);
-    expect(await s.get(b.id)).toMatchObject({ status: 'confirmed', payment_status: 'paid' }); expect(await seen()).toMatchObject({ status: 'confirmed', slot: s.open[5] });
+    expect(await s.get(b.id)).toMatchObject({ status: 'await', payment_status: 'paid' }); expect(await seen()).toMatchObject({ status: 'await', slot: s.open[5] });
   });
   for (const x of [{ active: false }, { hidden: true }]) test(`the mentor is ${x.hidden ? 'hidden' : 'paused'}: the admin can still change the time, students cannot book`, async () => {
     const s = await site(), b = await s.book('confirmed'); await s.store.put('mentor', 'm1', { ...(await s.store.get('mentor', 'm1')), ...x });
@@ -278,14 +354,59 @@ test.describe('page', () => {
     const box = page.locator('[data-t="move-box"]'), save = box.getByRole('button', { name: 'Save new time' });
     await expect(save).toBeDisabled();
     await box.locator('[data-day="3"]').click();
+    await expect(box).toContainText('asks Adv. Vikram Patil to confirm'); await expect(box).not.toContainText('confirms the session');
     const noon = box.locator('[data-slot$="@12"]'); await noon.click();   // no sample mentor opens noon
     await expect(box.locator('[data-t="move-warn"]')).toContainText('outside');
     await box.locator('[data-slot$="@12"] + [data-slot]').click();
     const to = await noon.getAttribute('data-slot'); await noon.click();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await save.click(); await expect(box).toHaveCount(0); expect(await toastHas(page, /time changed from/)).toBe(true);
-    expect(await booking(b.id)).toMatchObject({ slot: to, status: 'confirmed', payment_status: 'paid' });
+    expect(await booking(b.id)).toMatchObject({ slot: to, status: 'await', payment_status: 'paid' });
+    for (const el of [page.locator(isMobile ? '.sheet' : 'tr.click', { hasText: isMobile ? 'Reassign' : b.id }), page.locator('[data-t="bk-status"]')]) await expect(el).toContainText('Waiting for mentor to confirm the new time');
     await expect(page.locator('dl.kv').first()).toContainText(slotLabel(to)); expect(errors).toEqual([]);
+  });
+  const VIKRAM = 'vikram.patil@example.com';
+  // A confirmed booking the admin moved to another free time.
+  const moved = async () => {
+    const b = await paid(), mt = await mentorToken(VIKRAM); expect((await api('POST', `/api/mentor/bookings/${b.id}/action`, { action: 'accept' }, mt)).status).toBe(200);
+    const to = (await api('GET', `/api/admin/bookings/${b.id}/slots`, null, own)).data.days.flatMap(d => d.slots).filter(x => x.state === 'open' && x.key !== b.slot).at(-1).key;
+    expect((await api('POST', `/api/admin/bookings/${b.id}/action`, { action: 'time', slot: to }, own)).status).toBe(200); return { ...b, to, mt };
+  };
+  test('the mentor sees the alert and the marked booking, and confirms; the student sees the time only then', async ({ page, context, isMobile }) => {
+    const errors = watchErrors(page), b = await moved(); await page.goto(trackLink(b.id, b.token)); const res = page.locator('[data-t="trk-res"]');
+    await expect(res).toContainText('Waiting for mentor to confirm the new time'); await expect(res).toContainText('We will email you the new time'); await expect(res).not.toContainText(slotLabel(b.to));
+    await signIn(context, { mentor: b.mt }); await page.goto('/#/mentor'); await page.reload();
+    const alert = page.locator('[data-t="m-moved"]'), detail = page.locator('#m-detail');
+    await expect(alert).toContainText('The admin has rescheduled a session, please confirm'); await expect(alert).toContainText(slotLabel(b.slot)); await expect(alert).toContainText(slotLabel(b.to));
+    await expect(page.locator('.row', { hasText: b.id })).toContainText('Confirm new time');
+    await alert.getByRole('button', { name: 'View session' }).click(); await expect(detail).toContainText('does not count towards your monthly limit');
+    await expect(detail.getByRole('button', { name: "Can't make it: offer other slots" })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await detail.getByRole('button', { name: 'Confirm new time' }).click(); await expect(alert).toHaveCount(0); expect(await toastHas(page, /emailed the new time/)).toBe(true);
+    expect(await booking(b.id)).toMatchObject({ slot: b.to, status: 'confirmed' });
+    await page.goto(trackLink(b.id, b.token)); await page.reload(); await expect(res).toContainText(slotLabel(b.to)); expect(errors).toEqual([]);
+  });
+  test('Confirm in the alert works too, and a time the admin changed meanwhile is refused and reloaded', async ({ page, context }) => {
+    const b = await moved(); await signIn(context, { mentor: b.mt }); await page.goto('/#/mentor'); await page.reload();
+    const alert = page.locator('[data-t="m-moved"]'), yes = alert.getByRole('button', { name: 'Confirm new time' }); await expect(alert).toContainText(slotLabel(b.to));
+    expect((await api('POST', `/api/admin/bookings/${b.id}/action`, { action: 'time', slot: b.slot }, own)).status).toBe(200);
+    await yes.click(); expect(await toastHas(page, /just changed/)).toBe(true); expect((await booking(b.id)).status).toBe('await');
+    await expect(alert.locator('[data-t="m-moved-to"]')).toHaveText(slotLabel(b.slot)); await yes.click(); await expect(alert).toHaveCount(0); expect((await booking(b.id)).status).toBe('confirmed');
+  });
+  test('the mentor offers other times for a moved session: no warning', async ({ page, context }) => {
+    const b = await moved(), before = (await api('GET', '/api/mentor/me', null, b.mt)).data.declines.count; await signIn(context, { mentor: b.mt }); await page.goto('/#/mentor'); await page.reload();
+    await page.locator('[data-t="m-moved"]').getByRole('button', { name: 'View session' }).click(); const d = page.locator('#m-detail');
+    await d.getByRole('button', { name: "Can't make it: offer other slots" }).click(); for (const i of [0, 1]) await d.locator('.alt-grid .chip').nth(i).click();
+    await d.getByRole('button', { name: /Send 2 new slots/ }).click(); expect(await toastHas(page, /^Slots sent to [^.]*\.$/)).toBe(true);
+    expect((await booking(b.id)).status).toBe('repick'); expect((await api('GET', '/api/mentor/me', null, b.mt)).data.declines.count).toBe(before);
+  });
+  test('the admin list and detail show that the mentor has not confirmed, and Change time is still there', async ({ page, context, isMobile }) => {
+    const b = await moved(); await openAdmin(page, context, b, isMobile);
+    await expect(page.locator('[data-t="bk-status"]')).toHaveText('Waiting for mentor to confirm the new time'); await expect(page.getByRole('button', { name: 'Change time' })).toBeVisible();
+    await expect(page.locator('dl.kv').first()).toContainText('was ' + slotLabel(b.slot)); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    if (!isMobile) expect(await page.locator('tr.click', { hasText: b.id }).locator('td:last-child .tag').evaluate(el => el.getBoundingClientRect().right <= el.closest('.card').getBoundingClientRect().right), 'the longer tag is not cut off').toBe(true);
+    if (isMobile) await page.getByRole('button', { name: 'Back to bookings' }).click();
+    await expect(page.locator(isMobile ? '.m-card' : 'tr.click', { hasText: b.id })).toContainText('Waiting for mentor to confirm the new time');
   });
   test('Change time is not offered for a session that is over', async ({ page, context, isMobile }) => {
     const b = await paid(); await api('POST', `/api/admin/bookings/${b.id}/action`, { action: 'done' }, own); await openAdmin(page, context, b, isMobile);
