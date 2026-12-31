@@ -56,6 +56,21 @@ test.describe('server', () => {
     expect((await s.call('GET', '/api/admin/data')).data.mail[0].label).toBe('Team member added');
   });
 
+  test('only the owner sees the team member email in the mail list', async () => {
+    const s = await site(); await add(s);
+    await s.store.put('mentor', 'm1', { ...(await s.store.get('mentor', 'm1')), perms: ['bookings'] });
+    await s.store.put('staff', 's9', { id: 's9', name: 'Desk', email: 'desk@example.com', active: true, perms: ['bookings'] });
+    await s.store.put('sess', sessKey('desk'), { role: 'staff', sub: 's9', exp: real() + 400 * 24 * HOUR });
+    await s.call('POST', '/api/bookings', student({ mentorId: 'm2', slot: (await s.call('GET', '/api/slots', { mentor: 'm2' })).data.days.flatMap(d => d.slots).find(x => x.state === 'open').key }), '');
+    const list = async tok => (await s.call('GET', '/api/admin/data', {}, tok)).data.mail;
+    expect((await list('own')).filter(m => m.kind === 'team_added')).toHaveLength(1);
+    for (const tok of ['desk', 'm1']) {
+      const mail = await list(tok);
+      expect.soft(mail.map(m => m.kind), tok).toContain('mentor_request');   // their bookings mail is still there
+      expect.soft(mail.filter(m => m.kind === 'team_added' || m.to === 'kavya@example.com'), tok).toEqual([]);
+    }
+  });
+
   test('with no sections the email says the admin will give access', async () => {
     const s = await site(); await add(s, { perms: [] });
     expect((await s.mails())[0].body.startsWith(text('The admin will give you access to the sections you work on.'))).toBe(true);

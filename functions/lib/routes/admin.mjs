@@ -85,8 +85,8 @@ export async function handle(ctx, req) {
             .map(r => ({ email: r.email, role: r.role, name: r.name, phone: r.phone, phoneShown: showPhone(r.phone), area: r.area || '', areaName: (PATHS.find(p => p.id === r.area) || {}).name || '', areas: catsOf({ cats: r.areas, cat: r.area }), areaNames: catsOf({ cats: r.areas, cat: r.area }).map(c => (PATHS.find(p => p.id === c) || {}).name || c), bio: r.bio || '', years: r.years ?? null, status: r.status, at: stamp(r.at), ts: r.at, decided: r.decidedAt ? stamp(r.decidedAt) + ' by ' + r.decidedBy : '', why: r.why || '' }));
         }
         // Email outbox: what each student and mentor was sent (and what is scheduled). Access tokens are never shown.
-        // Research mails need 'research', access-request mails and mails to the owner only the owner, every other mail 'bookings'.
-        const mailFor = x => a.owner || (String(x.kind).startsWith('research_') ? can(a, 'research') : !/^(access|admin)_/.test(x.kind) && can(a, 'bookings'));
+        // Research mails need 'research'; access-request mails, team member mails and mails to the owner only the owner; every other mail 'bookings'.
+        const mailFor = x => a.owner || (String(x.kind).startsWith('research_') ? can(a, 'research') : !/^(access|admin|team)_/.test(x.kind) && can(a, 'bookings'));
         if (a.owner || can(a, 'bookings') || can(a, 'research')) {
           const mails = (await store.all('mail')).filter(mailFor).sort((x, y) => y.at - x.at).slice(0, 300);
           out.mail = []; const cache = {};
