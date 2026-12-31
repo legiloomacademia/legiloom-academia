@@ -66,3 +66,101 @@ test.describe('page', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 });
+
+// Task 40: the fees card on a phone, and saves that are never undone by an older reply.
+test.describe('phone', () => {
+  test.skip(({ isMobile }) => !isMobile, 'Phone project only');
+  test.use({ viewport: { width: 375, height: 812 } });
+
+  async function openFees(page) {
+    const at = await resetData();
+    await signIn(page.context(), { admin: at });
+    await page.route(/fonts\.(googleapis|gstatic)/, r => r.abort());
+    await page.clock.install();   // lets a test fire the console's 15 second refresh
+    await page.goto('/#/admin'); await page.click('[data-tab="settings"]');
+    await expect(page.locator('[data-t="fee10-m1"]')).toHaveValue(/\d/);
+    return at;
+  }
+  const box = (page, id, n) => page.locator(`[data-t="fee${n}-${id}"]`);
+  const fees = async id => (await api('GET', '/api/mentors')).data.mentors.find(m => m.id === id).fees;
+  // Starts the console's refresh now and keeps its reply, read before any later save, until release() is called.
+  async function holdRefresh(page) {
+    let release, held; const gate = new Promise(r => release = r), got = new Promise(r => held = r);
+    await page.route('**/api/admin/data', async route => { const response = await route.fetch(); held(); await gate; await route.fulfill({ response }); }, { times: 1 });
+    await page.clock.fastForward(15000); await got;
+    return async () => { const done = page.waitForEvent('requestfinished', r => r.url().endsWith('/api/admin/data')); release(); await done; await page.waitForTimeout(300); };
+  }
+  async function save(page) {
+    const done = page.waitForResponse('**/api/admin/data');
+    await page.click('[data-t="fees-save"]'); await done;
+  }
+
+  for (const width of [360, 375, 760]) {
+    test(`both fee boxes are fully on screen at ${width}px, side by side and 16px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 812 });
+      await openFees(page);
+      // Bounding boxes, before anything is filled or clicked in the card: fill() scrolls sideways and would hide the bug.
+      for (const row of await page.locator('[data-fee]').all()) {
+        const [a, b] = await Promise.all((await row.locator('input').all()).map(i => i.boundingBox()));
+        for (const r of [a, b]) { expect(r.x).toBeGreaterThanOrEqual(0); expect(r.x + r.width).toBeLessThanOrEqual(width); }
+        expect(a.y).toBe(b.y); expect(b.x).toBeGreaterThan(a.x + a.width);
+      }
+      await expect(box(page, 'm1', 10)).toHaveCSS('font-size', '16px');
+      await expect(page.locator('[data-fee="m1"]').getByText('10-minute fee (₹)')).toBeVisible();
+      await expect(page.locator('[data-fee="m1"]').getByText('20-minute fee (₹)')).toBeVisible();
+    });
+  }
+
+  test('a delayed old reply does not bring back the old fee', async ({ page }) => {
+    await openFees(page);
+    const release = await holdRefresh(page);
+    await box(page, 'm1', 10).fill('77'); await save(page);
+    await release();
+    await expect(box(page, 'm1', 10)).toHaveValue('77');
+    await page.click('[data-t="fees-save"]');
+    await expect(page.locator('[data-t="fees-msg"]')).toContainText('No fee changed');
+    expect((await fees('m1')).p10).toBe(77);
+  });
+
+  test('a delayed old reply does not bring back old settings', async ({ page }) => {
+    await openFees(page);
+    const release = await holdRefresh(page);
+    await page.fill('[data-t="set-check"]', '321');
+    const done = page.waitForResponse('**/api/admin/data'); await page.click('[data-t="set-save"]'); await done;
+    await release();
+    await expect(page.locator('[data-t="set-check"]')).toHaveValue('321');
+  });
+
+  test('Save sends only changed rows, so a second Save never writes an old price', async ({ page }) => {
+    const at = await openFees(page);
+    await api('PUT', '/api/admin/fees', { fees: { m2: { p10: 222, p20: 333 } } }, at);   // changed on another device
+    const sent = [];
+    page.on('request', r => { if (r.method() === 'PUT') sent.push(Object.keys(r.postDataJSON().fees)); });
+    await box(page, 'm1', 10).fill('77'); await save(page);
+    await box(page, 'm3', 10).fill('88'); await save(page);
+    expect(sent).toEqual([['m1'], ['m3']]);
+    expect(await fees('m2')).toEqual({ p10: 222, p20: 333 });
+  });
+
+  test('a box typed in while a save is running keeps its value and is sent next time', async ({ page }) => {
+    await openFees(page);
+    let release; const gate = new Promise(r => release = r);
+    await page.route('**/api/admin/fees', async route => { await gate; await route.continue(); }, { times: 1 });
+    await box(page, 'm1', 10).fill('77'); await page.click('[data-t="fees-save"]');
+    await box(page, 'm1', 20).fill('155'); await box(page, 'm3', 10).fill('88');
+    const done = page.waitForResponse('**/api/admin/data'); release(); await done;
+    await expect(box(page, 'm1', 20)).toHaveValue('155'); await expect(box(page, 'm3', 10)).toHaveValue('88');
+    await save(page);
+    expect((await fees('m1')).p20).toBe(155); expect((await fees('m3')).p10).toBe(88);
+  });
+
+  test('a refused fee is explained beside that mentor and at the top', async ({ page }) => {
+    await openFees(page);
+    await box(page, 'm3', 10).fill('99.5'); await page.click('[data-t="fees-save"]');
+    await expect(page.locator('[data-t="fees-msg"]')).toContainText('Not saved:');
+    await expect(page.locator('[data-fee="m3"] [data-t="fee-err-m3"]')).toHaveText(/^Not saved: enter a whole rupee amount from \d+$/);
+    await expect(page.locator('[data-t^="fee-err-"]')).toHaveCount(1);
+    await box(page, 'm3', 10).fill('99');   // typing clears it
+    await expect(page.locator('[data-t="fee-err-m3"]')).toHaveCount(0);
+  });
+});
