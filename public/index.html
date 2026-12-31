@@ -207,6 +207,21 @@ button[aria-busy="true"]::after{content:'';display:inline-block;width:.85em;heig
 .tbl th{text-align:left;font-weight:800;color:var(--ink2);background:var(--bg2);padding:11px 12px;white-space:nowrap}
 .tbl td{padding:11px 12px;border-top:1px solid #E6F3FC;vertical-align:top}
 .tbl tr[data-fee] td{vertical-align:middle;padding-top:8px;padding-bottom:8px}
+.fees{min-width:520px}
+.fee-in{width:110px;font:400 15px 'Nunito',sans-serif;border:1.5px solid var(--line2);border-radius:10px;padding:8px 10px;min-height:40px}
+.fee-l{display:none}
+.fee-err{font-size:13px;font-weight:700;color:#C2410C}
+/* on a phone each mentor is a block with both fee boxes side by side; 16px stops iPhone zooming in */
+@media (max-width:760px){
+  .tbl.fees{display:block;min-width:0}
+  .fees thead{display:none}
+  .fees tbody{display:block}
+  .fees tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px;padding:12px 0;border-top:1px solid #E6F3FC}
+  .tbl.fees tr[data-fee] td{border:0;padding:0}
+  .fees td:nth-child(-n+2){grid-column:1/-1}
+  .fee-l{display:block;font-size:13px;font-weight:700;color:var(--ink2);margin:4px 0}
+  .fee-in{box-sizing:border-box;width:100%;font-size:16px;min-height:44px}
+}
 .tbl tr.click{cursor:pointer}.tbl tr.click:hover td{background:#F7FBFE}.tbl tr.sel td{background:#E8F4FD}
 .tbl tr.alert td{background:#FFF7F5}
 .mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
@@ -1701,14 +1716,14 @@ body.noscroll{overflow:hidden}
         <div><button type="button" class="btn" @click="saveFees" :disabled="feeSaving" :aria-busy="feeSaving ? 'true' : null" data-t="fees-save-top">Save fees</button></div>
         <p v-if="feeMsg" role="status" data-t="fees-msg" :style="'margin:0;font-size:15px;font-weight:700;color:' + (Object.keys(feeBad).length ? '#C2410C' : 'var(--ink)')">{{ feeMsg }}</p>
         <div style="overflow-x:auto;">
-          <table class="tbl" style="min-width:520px;">
+          <table class="tbl fees">
             <thead><tr><th>Mentor</th><th>Path</th><th>10-minute fee (₹)</th><th>20-minute fee (₹)</th></tr></thead>
             <tbody>
               <tr v-for="m in A.mentorsFull" :data-fee="m.id" style="vertical-align:middle;">
-                <td style="vertical-align:middle;"><b>{{ m.name }}</b><span v-if="!m.active" class="tag t-fail" style="margin-left:6px;">Paused</span><div v-if="(m.hidden || !m.active) && !(m.fees.p10 > 0 && m.fees.p20 > 0)" style="font-size:13px;color:var(--soft);font-weight:400;">Not set yet</div></td>
+                <td style="vertical-align:middle;"><b>{{ m.name }}</b><span v-if="!m.active" class="tag t-fail" style="margin-left:6px;">Paused</span><div v-if="(m.hidden || !m.active) && !(m.fees.p10 > 0 && m.fees.p20 > 0)" style="font-size:13px;color:var(--soft);font-weight:400;">Not set yet</div><div v-if="feeBad[m.id]" class="fee-err" :id="'fee-err-'+m.id" :data-t="'fee-err-'+m.id">Not saved: {{ feeBad[m.id].slice(m.name.length + 2, -1) }}</div></td>
                 <td>{{ pathNames(m) }}</td>
-                <td><input type="number" :min="demoPay?0:1" step="1" inputmode="numeric" v-model.number="feeEdit[m.id].p10" @input="markFeeDirty(m.id)" :aria-invalid="feeBad[m.id] ? 'true' : null" :aria-label="'10-minute fee for ' + m.name" style="width:110px;font:400 15px 'Nunito',sans-serif;border:1.5px solid var(--line2);border-radius:10px;padding:8px 10px;min-height:40px;" :data-t="'fee10-'+m.id"></td>
-                <td><input type="number" :min="demoPay?0:1" step="1" inputmode="numeric" v-model.number="feeEdit[m.id].p20" @input="markFeeDirty(m.id)" :aria-invalid="feeBad[m.id] ? 'true' : null" :aria-label="'20-minute fee for ' + m.name" style="width:110px;font:400 15px 'Nunito',sans-serif;border:1.5px solid var(--line2);border-radius:10px;padding:8px 10px;min-height:40px;" :data-t="'fee20-'+m.id"></td>
+                <td><label><span class="fee-l">10-minute fee (₹)</span><input type="number" class="fee-in" :min="demoPay?0:1" step="1" inputmode="numeric" v-model.number="feeEdit[m.id].p10" @input="markFeeDirty(m.id)" :aria-invalid="feeBad[m.id] ? 'true' : null" :aria-label="'10-minute fee for ' + m.name" :aria-describedby="feeBad[m.id] ? 'fee-err-'+m.id : null" :data-t="'fee10-'+m.id"></label></td>
+                <td><label><span class="fee-l">20-minute fee (₹)</span><input type="number" class="fee-in" :min="demoPay?0:1" step="1" inputmode="numeric" v-model.number="feeEdit[m.id].p20" @input="markFeeDirty(m.id)" :aria-invalid="feeBad[m.id] ? 'true' : null" :aria-label="'20-minute fee for ' + m.name" :aria-describedby="feeBad[m.id] ? 'fee-err-'+m.id : null" :data-t="'fee20-'+m.id"></label></td>
               </tr>
             </tbody>
           </table>
@@ -3026,8 +3041,10 @@ const app = Vue.createApp(oneAtATime({
     },
     // quiet and page as in loadMentor.
     async loadAdmin(quiet, page) {
+      const seq = ++this._adminSeq;
       try {
         const r = await api('GET', '/api/admin/data', null, { page });
+        if (seq !== this._adminSeq) return;   // a save or a newer load started since: this reply may hold old values
         this.A = r; this.aLoaded = true;
         if (!this.aTabs.some(t => t[0] === this.aTab) && this.aTabs.length) this.aTab = this.aTabs[0][0];
         if (!quiet || !this._setDirty) { this.setf = Object.assign({}, r.settings); this._setDirty = false; }
@@ -3119,11 +3136,12 @@ const app = Vue.createApp(oneAtATime({
     markFeeDirty(id) { this._feeTouched[id] = true; delete this.feeBad[id]; },
     markSetDirty() { this._setDirty = true; },
     async saveFees() {
-      if (this.feeSaving) return; this.feeSaving = true;
+      if (this.feeSaving) return; this.feeSaving = true; this._adminSeq++;
       try {
-        let r; try { r = await api('PUT', '/api/admin/fees', { fees: this.feeEdit }, PAGE); } catch (e) { if (!e.fields) throw e; r = { fields: e.fields, msg: e.message }; }
+        const sent = {}; for (const id in this._feeTouched) sent[id] = Object.assign({}, this.feeEdit[id]);   // only rows the owner changed
+        let r; try { r = await api('PUT', '/api/admin/fees', { fees: sent }, PAGE); } catch (e) { if (!e.fields) throw e; r = { fields: e.fields, msg: e.message }; }
         this.feeBad = r.fields || {}; this.feeMsg = r.msg; this.flash(r.msg);
-        for (const id of Object.keys(this._feeTouched)) if (!this.feeBad[id]) delete this._feeTouched[id];   // only rows that saved are clean
+        for (const id in sent) if (!this.feeBad[id] && this.feeEdit[id]?.p10 === sent[id].p10 && this.feeEdit[id]?.p20 === sent[id].p20) delete this._feeTouched[id];   // clean once saved, unless typed in since
         await this.loadAdmin(); this.refreshMentors();
       } catch (e) { this.feeMsg = e.message; this.flash(e.message); } finally { this.feeSaving = false; }
     },
@@ -3155,11 +3173,11 @@ const app = Vue.createApp(oneAtATime({
       if (kind === 'mentor') this.mentorAct(x.id, 'remove'); else this.teamAct(x.id, 'remove');
     },
     async teamAct(id, action) { try { const r = await api('POST', '/api/admin/team/' + id + '/action', { action }, PAGE); this.flash(r.msg); await this.loadAdmin(); } catch (e) { this.flash(e.message); } },
-    async saveSettings() { try { await api('PUT', '/api/admin/settings', this.setf, PAGE); this._setDirty = false; this.flash('Settings saved'); await this.loadAdmin(); this.refreshMentors(); } catch (e) { this.flash(e.message); } },
+    async saveSettings() { this._adminSeq++; try { await api('PUT', '/api/admin/settings', this.setf, PAGE); this._setDirty = false; this.flash('Settings saved'); await this.loadAdmin(); this.refreshMentors(); } catch (e) { this.flash(e.message); } },
     async refreshMentors(page) { try { const r = await api('GET', '/api/mentors', null, { page }); this.mentors = r.mentors; this.paths = r.paths; this.fees = r.fees; this.waGroup = r.waGroup || ''; if (this.sel) { const m = r.mentors.find(x => x.id === this.sel.id); if (m) this.sel = m; } } catch (e) {} }
   },
   created() {
-    this._feeTouched = {};
+    this._feeTouched = {}; this._adminSeq = 0;
     onProblem = kind => this.showProblem(kind);
     // The sign-in expired and a fresh token did not help: keep their choices and ask them to sign in again.
     onNeedSignIn = path => {
