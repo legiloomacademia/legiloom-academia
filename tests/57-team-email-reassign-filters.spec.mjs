@@ -1,9 +1,9 @@
-// Task 42: the email a new team member gets, reply reminders after a reassignment, and admin filter rows that wrap on a phone.
+// Task 42: the email a new team member gets, the student's email and reply reminders after a reassignment, and admin filter rows that wrap on a phone.
 import { test, expect } from '@playwright/test';
 import { createCore } from '../functions/lib/core.mjs';
 import { d1Store } from '../functions/lib/store.mjs';
 import { HOURS } from '../public/config.mjs';
-import { slotMs } from '../public/time.mjs';
+import { slotMs, slotLabel } from '../public/time.mjs';
 import { sqliteD1 } from './sqlite-d1.mjs';
 import { DEMO_ENV, SEEDED, MAIL_ENV, ADMIN, sessKey, student, studentAuth, testClerk, withMailApi, api, resetData, adminToken, signIn } from './helpers.mjs';
 
@@ -20,6 +20,7 @@ async function site(env = {}) {
   await store.put('mentor', 'm1', { ...m, id: 'm1', name: 'Asha Rao', email: 'asha@example.com', phone: '9811100001' });
   await store.put('mentor', 'm2', { ...m, id: 'm2', name: 'Bina Shah', email: 'bina@example.com', phone: '9811100002' });
   await store.put('sess', sessKey('own'), { role: 'owner', sub: 'x', exp: real() + 400 * 24 * HOUR });
+  for (const id of ['m1', 'm2']) await store.put('sess', sessKey(id), { role: 'mentor', sub: id, exp: real() + 400 * 24 * HOUR });
   const call = (method, path, body, tok = 'own') => core.handle(method, path, body || {}, '1.1.1.1', { admin: tok, mentor: tok }, undefined, studentAuth(method, path));
   const mails = async kind => (await store.all('mail')).filter(x => !kind || x.kind === kind);
   return { store, call, mails };
@@ -123,6 +124,75 @@ test.describe('server', () => {
     ahead += 10 * HOUR; await visit();
     expect(await pending('sent', 'bina')).toHaveLength(2);
     expect(await pending('sent', 'asha')).toHaveLength(had);
+  });
+  const ZOOM = 'https://zoom.us/j/123456789';
+  // A paid booking with Asha, and what each later step emails.
+  async function booked() {
+    const s = await site();
+    const open = (await s.call('GET', '/api/slots', { mentor: 'm1' })).data.days.flatMap(d => d.slots).filter(x => x.state === 'open' && slotMs(x.key) > Date.now() + 96 * HOUR).map(x => x.key);
+    const made = (await s.call('POST', '/api/bookings', student({ mentorId: 'm1', slot: open[0] }), '')).data;
+    const id = made.booking.id, mentor = (who, p, b) => s.call('POST', `/api/mentor/bookings/${id}/${p}`, b, who);
+    const act = async body => expect((await s.call('POST', `/api/admin/bookings/${id}/action`, body)).status).toBe(200);
+    const sentBy = async step => { const had = new Set((await s.mails()).map(m => m.id)); await step(); return (await s.mails()).filter(m => !had.has(m.id) && m.status === 'sent'); };
+    const confirm = async () => { await mentor('m1', 'action', { action: 'accept' }); expect((await mentor('m1', 'link', { url: ZOOM })).status).toBe(200); };
+    const look = async () => (await s.call('POST', '/api/bookings/lookup', { id, token: made.accessToken }, '')).data.booking;
+    const reassign = (to = 'm2') => sentBy(() => act({ action: 'reassign', mentorId: to }));
+    return { s, id, open, mentor, act, sentBy, confirm, look, reassign };
+  }
+  const kinds = mails => mails.map(m => m.kind).sort();
+  const toStudent = mails => mails.find(m => m.to === 'test.student@gmail.com');
+  const changed = (id, slot, warn) => `Hi Test,
+
+The mentor for booking ${id} has changed to Bina Shah.
+
+Requested time: ${slotLabel(slot)} IST
+
+${warn ? 'Please do not join with the earlier link.\n\n' : ''}We will email you a confirmation, with the meeting link, once Bina Shah accepts and adds it. There is no extra cost.
+
+To open your booking page, use the link from the first email`;
+
+  test('reassigning a request not yet accepted tells the student the mentor changed, not that payment was received', async () => {
+    const b = await booked(), sent = await b.reassign(), m = toStudent(sent);
+    expect(kinds(sent)).toEqual(['mentor_request', 'student_reassigned']);
+    expect(m.subject).toBe(`Your mentor has changed for booking ${b.id}`);
+    expect(m.body.startsWith(changed(b.id, b.open[0], false))).toBe(true);
+    expect((await b.s.call('GET', '/api/admin/data')).data.mail.find(x => x.id === m.id).label).toBe('Mentor changed');
+  });
+
+  test('a confirmed student is told not to use the earlier link, and that link is gone', async () => {
+    const b = await booked(); await b.confirm();
+    const m = toStudent(await b.reassign());
+    expect(m.body.startsWith(changed(b.id, b.open[0], true))).toBe(true);
+    expect(m.body).not.toMatch(/zoom/i);
+    expect((await b.look()).link).toBe('');
+    expect((await b.s.store.get('booking', b.id)).link).toBeUndefined();
+    const accepted = await b.sentBy(() => b.mentor('m2', 'action', { action: 'accept' }));
+    expect(accepted.map(x => x.body).join()).not.toContain(ZOOM);
+  });
+
+  test('the warning stays when the time was changed first, or the booking is reassigned again', async () => {
+    const b = await booked(); await b.confirm();
+    await b.act({ action: 'time', slot: b.open[5] });
+    expect(toStudent(await b.reassign()).body).toContain('do not join with the earlier link');
+    expect(toStudent(await b.reassign('m1')).body).toContain('do not join with the earlier link');
+  });
+
+  test('Resend confirmations on a reassigned booking sends the mentor-changed email and the new request', async () => {
+    const b = await booked(); await b.reassign();
+    const sent = await b.sentBy(() => b.act({ action: 'resend' }));
+    expect(kinds(sent)).toEqual(['mentor_request', 'student_reassigned']);
+    expect(toStudent(sent).body.startsWith(changed(b.id, b.open[0], false))).toBe(true);
+    await b.mentor('m2', 'action', { action: 'accept' });
+    await b.mentor('m2', 'action', { action: 'undo' });
+    expect(kinds(await b.sentBy(() => b.act({ action: 'resend' })))).toEqual(['mentor_request', 'student_reassigned']);
+  });
+
+  test('a new booking, a resend of it and a manually verified payment still send Payment received', async () => {
+    const b = await booked();
+    expect(kinds(await b.s.mails()).filter(k => k !== 'mentor_pending')).toEqual(['mentor_request', 'student_paid']);
+    expect(kinds(await b.sentBy(() => b.act({ action: 'resend' })))).toEqual(['mentor_request', 'student_paid']);
+    await b.s.store.put('booking', b.id, { ...(await b.s.store.get('booking', b.id)), pay: 'failed', payment_status: 'failed', status: 'none' });
+    expect(kinds(await b.sentBy(() => b.act({ action: 'verify', proof: 'bank statement' })))).toEqual(['mentor_request', 'student_paid']);
   });
 });
 

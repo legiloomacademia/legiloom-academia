@@ -71,6 +71,8 @@ export function createMail({ store, now, env, settings, MAIL_TICK, waitUntil, au
         'Hi there,\n\nHere is your new link for booking ' + b.id + ' with ' + m.name + ':\n' + link(b.id) + '\n\nThe old link no longer works. Keep this email and do not share the link: anyone who has it can open your booking.' + help],
       student_refund_started: ['Refund started for ' + b.id, 'Hi ' + first(b.student) + ',\n\nWe have started a full refund of ' + c.fee + ' for booking ' + b.id + ' with ' + m.name + '. The session is cancelled.\n\nWe will email you again when the refund is complete. ' + refundTime + help],
       student_refund: ['Refund processed for ' + b.id, 'Hi ' + first(b.student) + ',\n\nWe have refunded ' + c.fee + ' for booking ' + b.id + ' with ' + m.name + '. ' + refundTime + help],
+      student_reassigned: ['Your mentor has changed for booking ' + b.id,
+        'Hi ' + first(b.student) + ',\n\nThe mentor for booking ' + b.id + ' has changed to ' + m.name + '.\n\nRequested time: ' + c.when + '\n\n' + (b.reassigned?.told ? 'Please do not join with the earlier link.\n\n' : '') + 'We will email you a confirmation, with the meeting link, once ' + m.name + ' accepts and adds it. There is no extra cost.' + openPage + help],
       mentor_request: ['New session request from ' + b.student,
         'Hi ' + first(m.name) + ',\n\n' + b.student + ' has booked a ' + c.dur + ' session with you for ' + c.when + '.\n\nPlease open your mentor portal and accept it, or offer other times, within ' + REPLY_HOURS + ' hours:\n' + SITE + '/#/mentor\n\nYou will see their college, degree and question there.'],
       mentor_moved: ['Please confirm the new time: ' + b.student + ', ' + c.when,
@@ -98,7 +100,7 @@ export function createMail({ store, now, env, settings, MAIL_TICK, waitUntil, au
     const t = T[kind] || [kind, ''];
     return { subject: t[0], body: t[1] + SIGN };
   }
-  const MAIL_LABEL = { team_added: 'Team member added', access_received: 'Access request received', access_owner: 'New access request', access_approved: 'Access approved', access_rejected: 'Access not approved', student_paid: 'Payment received', student_link: 'Meeting link', student_reminder: '1-hour reminder', student_newtimes: 'New times offered', student_time_changed: 'Time changed', student_moving: 'Session being moved', mentor_moved: 'Confirm the new time', student_pick_reminder: 'Reminder to pick a time', admin_needs_time: 'Student needs another time', admin_offers_passed: 'Offered times passed', student_newlink: 'New access link', student_refund_started: 'Refund started', student_refund: 'Refund done', research_refund_started: 'Refund started', research_refund: 'Refund done', research_rejected: 'Paper rejected', mentor_request: 'New request', mentor_pending: 'Reply reminder', mentor_confirmed: 'Booking confirmed', mentor_today: 'Session today', research_paid: 'Paper received', research_newlink: 'New access link', research_result: 'Report ready' };
+  const MAIL_LABEL = { team_added: 'Team member added', access_received: 'Access request received', access_owner: 'New access request', access_approved: 'Access approved', access_rejected: 'Access not approved', student_paid: 'Payment received', student_link: 'Meeting link', student_reminder: '1-hour reminder', student_newtimes: 'New times offered', student_time_changed: 'Time changed', student_moving: 'Session being moved', student_reassigned: 'Mentor changed', mentor_moved: 'Confirm the new time', student_pick_reminder: 'Reminder to pick a time', admin_needs_time: 'Student needs another time', admin_offers_passed: 'Offered times passed', student_newlink: 'New access link', student_refund_started: 'Refund started', student_refund: 'Refund done', research_refund_started: 'Refund started', research_refund: 'Refund done', research_rejected: 'Paper rejected', mentor_request: 'New request', mentor_pending: 'Reply reminder', mentor_confirmed: 'Booking confirmed', mentor_today: 'Session today', research_paid: 'Paper received', research_newlink: 'New access link', research_result: 'Report ready' };
   // Hands one email to Brevo. Returns '' when it was accepted, else a short reason for the outbox.
   // The reason never quotes Brevo's reply or the thrown error: either can repeat the key or the text.
   async function deliver(to, { subject, body }) {
@@ -158,9 +160,9 @@ export function createMail({ store, now, env, settings, MAIL_TICK, waitUntil, au
       const k = x.cond; if ((k.status && k.status !== b.status) || (k.slot && k.slot !== b.slot) || (k.mentorId && k.mentorId !== b.mentorId)) { x.status = 'cancelled'; x.why = 'no longer needed: the booking changed'; await store.put('mail', x.id, x); }
     }
     const student = { email: b.email, name: b.student, role: 'student' }, mentor = { email: m.email, name: m.name, role: 'mentor' };
-    const reassigned = event === 'reassigned';   // to another mentor: the same emails as a new booking, the reminders timed from now
+    const reassigned = event === 'reassigned';   // to another mentor: the student hears of the change, not of a payment, and the reminders are timed from now
     if (event === 'booked' || reassigned) {
-      await sendMail('student_paid', student, c, token && { secret: { token } }); await sendMail('mentor_request', mentor, c);
+      await sendMail(reassigned ? 'student_reassigned' : 'student_paid', student, c, token && { secret: { token } }); await sendMail('mentor_request', mentor, c);
     }
     const moving = event === 'moving' || event === 'moving_told';   // the admin changed the time; told: the student was confirmed, so they hear that it moves
     if (moving) await sendMail('mentor_moved', mentor, c);

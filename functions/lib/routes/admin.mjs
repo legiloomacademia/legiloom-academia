@@ -142,7 +142,8 @@ export async function handle(ctx, req) {
         if (act === 'reassign') { const m = await store.get('mentor', body.mentorId); if (!m || m.active === false || m.hidden) return err(400, 'Pick an active mentor'); if (m.id === b.mentorId) return err(400, 'Already with ' + m.name + '.');
           const next = b.status !== 'none' && b.status !== 'done' ? 'await' : b.status;
           if (BLOCKING.includes(next) && next !== 'done' && slotMs(b.slot) > now()) { if (!(await holdSlot(m.id, b.slot, b.id))) return err(409, m.name + ' already has a session at ' + slotLabel(b.slot) + '. Pick another mentor.'); save = true; } else release = true;
-          b.mentorId = m.id; b.status = next; delete b.needsTime; delete b.moved; if (next === 'await') { b.alts = []; b.payment_status = 'paid'; } msg = 'reassigned to ' + m.name; b._mail = b.status === 'await' ? 'reassigned' : ''; }
+          const told = b.status === 'confirmed' || !!b.moved?.told || !!b.reassigned?.told;   // the student may hold a link from before
+          b.mentorId = m.id; b.status = next; delete b.needsTime; delete b.moved; if (next === 'await') { b.alts = []; b.payment_status = 'paid'; b.reassigned = { told }; delete b.link; } msg = 'reassigned to ' + m.name; b._mail = b.status === 'await' ? 'reassigned' : ''; }
         else if (act === 'time') {
           if (!ps.startsWith('paid') || !['await', 'confirmed', 'repick'].includes(b.status)) return err(400, 'The time can be changed only for a paid session that is not over.');
           if (b.status === 'confirmed' && b.slot === body.slot) return ok({ done: true, msg: 'is already at ' + slotLabel(b.slot) });   // a repeat (a double click): no second email
@@ -178,7 +179,7 @@ export async function handle(ctx, req) {
         if (!save && !(await store.swap('booking', b.id, prev, b))) return err(409, CHANGED);   // a payment or refund event arrived meanwhile
         await audit(a.name, b.id + ' ' + msg);
         const resend = async (toStudent, toMentor) => { const c = await mailCtx(b.id); if (toStudent) await sendMail(toStudent, { email: b.email, name: b.student, role: 'student' }, c); await sendMail(toMentor, { email: c.m.email, name: c.m.name, role: 'mentor' }, c); };
-        await later(mailEv === 'resend' ? resend('student_link', 'mentor_confirmed') : mailEv === 'resendmoving' ? resend(b.moved.told && 'student_moving', 'mentor_moved') : mailEv === 'resendreq' ? resend('student_paid', 'mentor_request') : bookingMails(mailEv || 'changed', b.id));
+        await later(mailEv === 'resend' ? resend('student_link', 'mentor_confirmed') : mailEv === 'resendmoving' ? resend(b.moved.told && 'student_moving', 'mentor_moved') : mailEv === 'resendreq' ? resend(b.reassigned ? 'student_reassigned' : 'student_paid', 'mentor_request') : bookingMails(mailEv || 'changed', b.id));
         return ok({ done: true, msg });
       }
 
