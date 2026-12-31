@@ -932,6 +932,7 @@ body.noscroll{overflow:hidden}
       <div v-if="track.res" class="pop" style="background:var(--bg2);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px;" data-t="trk-res">
         <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;"><b class="disp" style="font-size:20px;">{{ track.res.id }}</b><span :class="studentStatus(track.res)[1]">{{ studentStatus(track.res)[0] }}</span></div>
         <div style="font-size:15px;color:var(--ink2);">Mentor: <b>{{ track.res.mentor }}</b> · {{ track.res.slotLabel }} · {{ track.res.duration }} min · {{ track.res.amount ? '₹' + track.res.amount : 'Free' }}</div>
+        <p v-if="track.res.moving" class="note" role="status" style="margin:0;background:#fff;">Your session is being moved. We will email you the new time once {{ track.res.mentor }} confirms it.</p>
         <div v-if="['pending','failed','expired','refund_started','refunded'].includes(track.res.payment_status)" class="note" style="background:#FFF7ED;color:#7C2D12;display:flex;flex-direction:column;gap:10px;">{{ payNote(track.res, track.res.amount) }}<div style="display:flex;flex-wrap:wrap;gap:10px;"><button v-if="canPay(track.res) && !demoPay" type="button" class="btn" @click="track.err='';payRetry('booking', track.id, track.token)">Pay ₹{{ track.res.amount }} now</button><a v-if="waGroup" class="wa-btn" :href="waGroup" target="_blank" rel="noopener" data-t="wa-group"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.8-1.4a.5.5 0 0 0 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.9 11.9 0 0 0 4.6 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .1-1.3c0-.1-.2-.2-.4-.3z"/></svg>{{ waLabel }}</a></div></div>
         <div v-if="needsFile(track.res)" class="file-drop" data-t="file-again">
           <div style="flex:1 1 260px;"><b id="booking-again-label" style="font-size:15px;">Please attach your file again</b><br><span style="font-size:14px;color:var(--ink2);">We deleted {{ track.res.fileRemoved }} because the first payment was not completed. Your mentor reads it before the session. PDF, DOC or DOCX, up to {{ maxMB }} MB.</span></div>
@@ -1150,6 +1151,13 @@ body.noscroll{overflow:hidden}
         <span v-else-if="mDeclines.level==='final'"><b>Final warning ({{ mDeclines.count }} of {{ mDeclines.limit }}):</b> <template v-if="mDeclines.autoPause">one more decline this month will pause your account automatically and the admin will review your access.</template><template v-else>one more decline this month alerts the admin, who may pause your access.</template> Update your availability instead of declining.</span>
         <span v-else><b>Over the limit:</b> you've declined {{ mDeclines.count }} sessions this month (the limit is {{ mDeclines.limit }}). The admin has been alerted and may pause your access. Update your availability instead of declining.</span>
       </div>
+      <div v-if="mMoved.length" class="warnbar w1" role="status" style="flex-direction:column;" data-t="m-moved">
+        <b style="font-size:16px;">The admin has rescheduled {{ mMoved.length===1 ? 'a session' : mMoved.length + ' sessions' }}, please confirm</b>
+        <div v-for="r in mMoved" :key="r.id" style="display:flex;flex-direction:column;gap:8px;">
+          <span><b>{{ r.student }}</b> · {{ r.id }}<template v-if="r.moved.from"><br>Old time: {{ r.moved.from }}</template><br>New time: <b data-t="m-moved-to">{{ r.slotLabel }}</b></span>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;"><button type="button" class="btn" @click="mSel=r.id;mAction('accept')">Confirm new time</button><button type="button" class="btn-ghost" @click="mTab='req';mOpen(r);go('m-detail')">View session</button></div>
+        </div>
+      </div>
       <div role="group" aria-label="Mentor sections" style="display:flex;flex-wrap:wrap;gap:8px;">
         <button type="button" :aria-pressed="mTab==='req'" :class="['chip', mTab==='req'?'on':'']" style="padding:8px 14px;" @click="mTab='req'">Session requests</button>
         <button type="button" :aria-pressed="mTab==='avail'" :class="['chip', mTab==='avail'?'on':'']" style="padding:8px 14px;" @click="mTab='avail'">My availability</button>
@@ -1169,7 +1177,7 @@ body.noscroll{overflow:hidden}
           <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
             <div style="display:flex;flex-direction:column;gap:2px;">
               <span class="disp" style="font-size:22px;font-weight:800;">{{ mCur.student }}</span>
-              <span style="font-size:14px;color:var(--soft);">{{ mCur.duration }}-minute {{ mCur.free ? 'free session' : 'session · ₹' + mCur.amount }} · requested {{ mCur.slotLabel }}</span>
+              <span style="font-size:14px;color:var(--soft);">{{ mCur.duration }}-minute {{ mCur.free ? 'free session' : 'session · ₹' + mCur.amount }} · {{ mCur.moved ? 'new time' : 'requested' }} {{ mCur.slotLabel }}</span>
             </div>
             <span :class="mTag(mCur)[1]">{{ mTag(mCur)[0] }}</span>
           </div>
@@ -1187,9 +1195,9 @@ body.noscroll{overflow:hidden}
             <div><button type="button" class="btn" @click="saveReview">Save review</button></div>
           </div>
           <div v-if="mCur.status==='await' && !mDeclining" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;border-top:1.5px dashed var(--line2);padding-top:16px;">
-            <button type="button" class="btn" @click="mAction('accept')">Accept this slot</button>
+            <button type="button" class="btn" @click="mAction('accept')">{{ mCur.moved ? 'Confirm new time' : 'Accept this slot' }}</button>
             <button type="button" class="btn-warn" @click="mDeclining=true;mPicked=[]">Can't make it: offer other slots</button>
-            <span style="font-size:13px;color:var(--mut);">Reply within {{ replyHours }} hours. Declines count towards your monthly limit ({{ mDeclines ? mDeclines.count : 0 }} of {{ mDeclines ? mDeclines.limit : 3 }} used).</span>
+            <span style="font-size:13px;color:var(--mut);">Reply within {{ replyHours }} hours. <template v-if="mCur.moved">The admin set this time, so offering other slots does not count towards your monthly limit.</template><template v-else>Declines count towards your monthly limit ({{ mDeclines ? mDeclines.count : 0 }} of {{ mDeclines ? mDeclines.limit : 3 }} used).</template></span>
           </div>
           <div v-if="mCur.status==='await' && mDeclining" style="display:flex;flex-direction:column;gap:12px;border-top:1.5px dashed var(--line2);padding-top:16px;">
             <h2 class="disp" style="margin:0;font-size:20px;font-weight:800;">Pick at least 2 slots you can do instead</h2>
@@ -1375,7 +1383,7 @@ body.noscroll{overflow:hidden}
                 <td>{{ b.mentor }}</td>
                 <td>{{ b.status==='none' ? 'Requested ' + b.slotLabel : b.slotLabel }}</td>
                 <td><span :class="payTag(b)[1]">{{ payTag(b)[0] }}</span></td>
-                <td><span :class="statTag(b)[1]">{{ statTag(b)[0] }}</span><template v-for="t in timeTags(b)"><br><span :class="t[1]" style="margin-top:4px;">{{ t[0] }}</span></template></td>
+                <td><span :class="statTag(b)[1]" :style="isMoving(b) ? 'white-space:normal;max-width:105px;border-radius:12px' : ''">{{ statTag(b)[0] }}</span><template v-for="t in timeTags(b)"><br><span :class="t[1]" style="margin-top:4px;">{{ t[0] }}</span></template></td>
               </tr>
             </tbody>
           </table>
@@ -1405,7 +1413,7 @@ body.noscroll{overflow:hidden}
           <template v-if="aCur">
             <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;">
               <h2 class="disp" style="margin:0;font-size:20px;font-weight:800;">{{ isMobile ? aCur.student : aCur.id + ' · ' + aCur.student }}</h2>
-              <span :class="statTag(aCur)[1]">{{ statTag(aCur)[0] }}</span>
+              <span :class="statTag(aCur)[1]" data-t="bk-status">{{ statTag(aCur)[0] }}</span>
             </div>
             <div v-if="timeTags(aCur).length" style="display:flex;flex-wrap:wrap;gap:8px;" data-t="bk-tags"><span v-for="t in timeTags(aCur)" :class="t[1]">{{ t[0] }}</span></div>
             <div v-if="aCur.phone" style="background:var(--bg2);border-radius:12px;padding:12px;font-size:14px;line-height:1.6;">
@@ -1419,7 +1427,7 @@ body.noscroll{overflow:hidden}
             </div>
             <dl class="kv" style="margin:0;">
               <dt>Mentor</dt><dd><b>{{ aCur.mentor }}</b></dd>
-              <dt>Slot</dt><dd>{{ aCur.slotLabel }} · {{ aCur.duration || 20 }} min</dd>
+              <dt>Slot</dt><dd>{{ aCur.slotLabel }} · {{ aCur.duration || 20 }} min<template v-if="isMoving(aCur) && aCur.moved.from"> (was {{ slotText(aCur.moved.from) }})</template></dd>
               <dt>Fee</dt><dd>{{ aCur.amount ? '₹' + aCur.amount + ' (mentor fee)' : 'Free' }}</dd>
               <dt>College</dt><dd>{{ aCur.college || 'Not given' }} · {{ aCur.degree }} · Sem {{ aCur.sem }}</dd>
               <dt>Payment</dt><dd><span :class="payTag(aCur)[1]">{{ payTag(aCur)[0] }}</span><span v-if="aCur.utr && aCur.utr!=='—'"> · UPI <span class="mono">{{ aCur.utr }}</span></span></dd>
@@ -1468,7 +1476,7 @@ body.noscroll{overflow:hidden}
                 </div>
                 <span style="font-size:13px;">Dashed times are outside the mentor's weekly hours. Crossed-out times are taken, less than 1 hour away, or the current time.</span>
                 <p v-if="mvSlot && mvSlot.state==='closed'" class="err" role="status" data-t="move-warn">This time is outside the mentor's weekly hours. Check with {{ aCur.mentor }} before you save.</p>
-                <span style="font-size:13px;">Saving confirms the session at the new time and emails the student and the mentor.</span>
+                <span style="font-size:13px;">Saving holds the new time and asks {{ aCur.mentor }} to confirm it. The student gets the new time only after that.</span>
                 <div><button type="button" class="btn" :disabled="!mv.slot" @click="moveTime">Save new time</button></div>
               </div>
             </template>
@@ -2082,6 +2090,7 @@ const ICONS = {
 // By payment_status, plus how it was paid: manual (staff checked the money) or free (demo only).
 const PAY = { paid: ['Paid', 'tag t-ok'], manual: ['Verified manually', 'tag t-info'], free: ['Free', 'tag t-purple'], pending: ['Waiting for payment', 'tag t-wait'], failed: ['Payment failed', 'tag t-fail'], expired: ['Not paid in time', 'tag t-fail'], paid_needs_new_time: ['Paid, needs new time', 'tag t-wait'], refund_started: ['Refund started', 'tag t-info'], refunded: ['Refunded', 'tag t-grey'] };
 const STAT = { await: ['Awaiting mentor', 'tag t-wait'], confirmed: ['Confirmed', 'tag t-ok'], repick: ['Student re-picking slot', 'tag t-info'], none: ['Not booked', 'tag t-grey'], done: ['Completed', 'tag t-grey'], cancelled: ['Cancelled', 'tag t-grey'] };
+const MOVING = ['Waiting for mentor to confirm the new time', 'tag t-wait'];   // the admin changed the time
 function blankForm() { return { adult: null, guardian: { name: '', email: '', agree: false }, name: '', phone: '', email: '', college: '', degree: '', sem: '', lang: 'English', doubt: '', challenge: '' }; }
 // About us. team: only real people, with the client's text: { name, role, bio, photo } (photos in /public/team/, photo '' shows an icon). Empty shows no cards.
 const ABOUT = {
@@ -2223,6 +2232,7 @@ const app = Vue.createApp(oneAtATime({
       if (me.owner) t.push(['mentors', 'Mentors'], ['team', 'Team & access'], ['access', 'Access requests' + (this.accessPending ? ' (' + this.accessPending + ')' : '')], ['accounts', 'Accounts'], ['settings', 'Settings']);
       return t;
     },
+    mMoved() { return this.mBookings.filter(b => b.moved); },   // the admin changed the time and this mentor has not confirmed it
     mCur() { return this.mBookings.find(b => b.id === this.mSel) || this.mBookings[0] || null; },
     aBookings() { return this.A.bookings || []; },
     aFailed() { return this.aBookings.filter(b => this.isFail(b)); },
@@ -2636,7 +2646,8 @@ const app = Vue.createApp(oneAtATime({
     pctExample(pct) { return 'Example: 4,000 words = ₹' + this.num(removePrice(4000, pct)); },
     rsTodo(r) { return this.isPaid(r) && !['done', 'cancelled'].includes(r.status); },
     canReject(r) { return r.service === 'remove' && !!r.words && this.isPaid(r) && ['received', 'review'].includes(r.status) && !r.result && (r.pay === 'free' || this.me.owner); },
-    statTag(b) { if (b.status === 'done') return b.verified ? ['Completed · verified', 'tag t-ok'] : ['Completed · to verify', 'tag t-wait']; return STAT[b.status] || [b.status, 'tag t-grey']; },
+    statTag(b) { if (b.status === 'done') return b.verified ? ['Completed · verified', 'tag t-ok'] : ['Completed · to verify', 'tag t-wait']; if (this.isMoving(b)) return MOVING; return STAT[b.status] || [b.status, 'tag t-grey']; },
+    isMoving(b) { return b.status === 'await' && !!b.moved; },
     // attention: no time picked 24 hours after the student was offered some
     timeTags(b) { return b.status !== 'repick' ? [] : [b.needsTime && ['Student needs another time', 'tag t-fail'], b.attention && ['Needs attention', 'tag t-wait']].filter(Boolean); },
     rsTag(r) { if (!this.isPaid(r)) return this.payTag(r); if (r.status === 'cancelled') return ['Rejected', 'tag t-fail']; if (r.status === 'done') return ['Result ready', 'tag t-ok']; if (r.hoursLeft < 0) return ['Overdue', 'tag t-fail']; return r.status === 'review' ? ['In review', 'tag t-info'] : ['New', 'tag t-wait']; },
@@ -2651,7 +2662,7 @@ const app = Vue.createApp(oneAtATime({
     waLink(b) {
       const msg = this.isFail(b)
         ? 'Hi ' + b.student + ', this is ' + BRAND + ' support. Your booking payment for ' + b.mentor + ' (' + b.slotLabel + ') did not go through. Reply here and we will help you complete your booking.'
-        : 'Hi ' + b.student + ', this is ' + BRAND + ' support about your booking ' + b.id + ' with ' + b.mentor + ' (' + b.slotLabel + ').';
+        : 'Hi ' + b.student + ', this is ' + BRAND + ' support about your booking ' + b.id + ' with ' + b.mentor + (this.isMoving(b) ? '' : ' (' + b.slotLabel + ')') + '.';   // no new time before the mentor confirms it
       return 'https://wa.me/91' + b.phone + '?text=' + encodeURIComponent(msg);
     },
     unpaidTag(r) { return ['failed', 'expired'].includes(r.payment_status) ? ['Payment not completed', 'tag t-fail'] : null; },
@@ -2660,6 +2671,7 @@ const app = Vue.createApp(oneAtATime({
     studentStatus(r) {
       if (this.unpaidTag(r)) return this.unpaidTag(r);
       if (r.payment_status === 'pending' || r.payment_status === 'refund_started') return this.payTag(r);
+      if (r.moving) return MOVING;
       return { await: ['Waiting for mentor to confirm', 'tag t-wait'], confirmed: ['Confirmed', 'tag t-ok'], repick: ['Pick a new slot', 'tag t-info'], done: ['Completed', 'tag t-grey'], cancelled: ['Cancelled and refunded', 'tag t-grey'], none: ['Not booked', 'tag t-grey'] }[r.status] || [r.status, 'tag t-grey'];
     },
     route() {
@@ -3000,19 +3012,19 @@ const app = Vue.createApp(oneAtATime({
       } catch (e) { if (e.status !== 401 && (!quiet || page)) this.flash(e.message); }   // a 401 already went to the login screen
     },
     mOpen(r) { this.mSel = r.id; this.mDeclining = false; this.mPicked = []; if (this.isMobile) this.go('m-detail'); },
-    mTag(r) { if (r.status === 'done') return r.verified ? ['Verified', 'tag t-ok'] : ['Held · awaiting verification', 'tag t-grey']; return { await: ['Awaiting your reply', 'tag t-wait'], confirmed: ['Confirmed', 'tag t-ok'], repick: ['Student re-picking', 'tag t-grey'] }[r.status] || [r.status, 'tag t-grey']; },
+    mTag(r) { if (r.status === 'done') return r.verified ? ['Verified', 'tag t-ok'] : ['Held · awaiting verification', 'tag t-grey']; if (r.moved) return ['Confirm new time', 'tag t-fail']; return { await: ['Awaiting your reply', 'tag t-wait'], confirmed: ['Confirmed', 'tag t-ok'], repick: ['Student re-picking', 'tag t-grey'] }[r.status] || [r.status, 'tag t-grey']; },
     toggleAlt(k) { const i = this.mPicked.indexOf(k); i >= 0 ? this.mPicked.splice(i, 1) : this.mPicked.push(k); },
     async mAction(action) {
       const b = this.mCur; if (!b) return;
       try {
-        const r = await api('POST', '/api/mentor/bookings/' + b.id + '/action', { action, alts: this.mPicked }, PAGE);
+        const r = await api('POST', '/api/mentor/bookings/' + b.id + '/action', { action, alts: this.mPicked, slot: b.slot }, PAGE);
         this.mDeclining = false; this.mSel = b.id;
         if (action === 'decline' && r.declines) {
           if (r.declines.paused) { this.mLogout('You declined more than ' + r.declines.limit + ' sessions this month, so your access has been paused. The admin has been informed.'); return; }
           this.flash(r.declines.level === 'final' ? 'Slots sent. Final warning: one more decline this month pauses your account.' : 'Slots sent to ' + b.student + '. Warning ' + r.declines.count + ' of ' + r.declines.limit + ' this month.');
-        } else this.flash({ accept: 'Accepted. ' + b.student + ' and you got a confirmation email. Now add the Zoom link.', done: 'Marked held. The admin will verify it with you and the student.', undo: 'Back to awaiting reply' }[action] || 'Done');
+        } else this.flash({ decline: 'Slots sent to ' + b.student + '.', accept: b.moved ? 'Confirmed. ' + b.student + ' was emailed the new time.' + (b.link ? '' : ' Now add the Zoom link.') : 'Accepted. ' + b.student + ' and you got a confirmation email. Now add the Zoom link.', done: 'Marked held. The admin will verify it with you and the student.', undo: 'Back to awaiting reply' }[action] || 'Done');
         this.mPicked = []; await this.loadMentor();
-      } catch (e) { this.flash(e.message); }
+      } catch (e) { this.flash(e.message); if (e.status === 409) await this.loadMentor(true); }
     },
     async mSendChat() {
       const text = this.mChat.trim(); if (!text) return;
