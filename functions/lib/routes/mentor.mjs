@@ -1,7 +1,7 @@
 // Mentor portal routes.
 import { DAY, slotMs, stamp } from '../../../public/time.mjs';
 import { rnd, clean, maskContact } from '../util.mjs';
-import { CHANGED, mentorFees, catsOf } from '../bookings.mjs';
+import { CHANGED, isMoving, mentorFees, catsOf } from '../bookings.mjs';
 import { cleanAvail } from '../slots.mjs';
 
 export async function handle(ctx, req) {
@@ -56,11 +56,13 @@ export async function handle(ctx, req) {
           return ok({ mode: 'link', url: b.link.url });
         }
         if (p3 === 'action' && method === 'POST') {
-          const act = body.action; let warn = null, token;
+          const act = body.action, moving = isMoving(b); let warn = null, token;
+          if ((act === 'accept' || act === 'decline') && body.slot && body.slot !== b.slot) return err(409, CHANGED);   // the admin changed the time after this page was loaded
           // A repeat (a double click, a second tab) finds the booking where the first one left it: the same answer, and no second email.
           const AFTER = { accept: 'confirmed', decline: 'repick', done: 'done' };
           if (AFTER[act] && b.status === AFTER[act]) return ok({ done: true, declines: null });
-          if (act === 'accept' && b.status === 'await') b.status = 'confirmed';
+          if (act === 'accept' && moving && slotMs(b.slot) <= now()) return err(400, 'This time has passed. Offer other times instead.');
+          if (act === 'accept' && b.status === 'await') { b.status = 'confirmed'; delete b.moved; }
           else if (act === 'decline' && b.status === 'await') {
             const taken = await takenSet(m.id, b.id); const asked = [...new Set((body.alts || []).filter(k => /^\d{4}-\d\d-\d\d@\d\d(:30)?$/.test(k) && slotMs(k) >= now() + DAY - 3600000 && k !== b.slot && !taken.has(k)))];
             const few = () => err(400, 'Pick at least 2 free slots that are at least 24 hours away.');
@@ -70,6 +72,7 @@ export async function handle(ctx, req) {
             if (alts.length < 2) { await store.slotRelease(b.id, b.slot); return few(); }
             await store.slotRelease(b.id, alts);   // the declined time is free again
             b.alts = alts; b.status = 'repick';
+            if (moving) { b.slot = b.moved.from || b.slot; delete b.moved; }   // the student never saw the admin's time, so the booking shows the one before it
             token = await addAccess(b);   // the new-times email carries a link; the student's older links keep working
           }
           else if (act === 'done' && b.status === 'confirmed') { b.status = 'done'; b.mentorMarked = true; b.verify = b.verify || { mentor: false, student: false }; }
@@ -81,15 +84,16 @@ export async function handle(ctx, req) {
             else if (act === 'accept' && st === 'confirmed') return ok({ done: true, declines: null });   // a parallel accept saved first and sent the emails
             return err(409, CHANGED);
           }
-          await later(bookingMails(act === 'accept' ? 'confirmed' : act === 'decline' ? 'newtimes' : 'changed', b.id, token));
+          await later(bookingMails(act === 'accept' ? (moving ? 'moved' : 'confirmed') : act === 'decline' ? 'newtimes' : 'changed', b.id, token));
           if (act === 'decline') {
             await audit(m.name, b.id + ' access link added to the new-times email');
-            await store.put('declog', m.id + ':' + now() + ':' + rnd(3), { mentorId: m.id, bookingId: b.id, at: now() });
+            await store.put('declog', m.id + ':' + now() + ':' + rnd(3), { mentorId: m.id, bookingId: b.id, at: now(), ...(moving && { adminTime: true }) });   // adminTime: the mentor did not pick that time, so it never counts as a decline
+            if (moving) { await audit(m.name, b.id + ' cannot make the time the admin set, new slots offered (not counted as a decline)'); return ok({ done: true, declines: null }); }
             const d = await declines();
             warn = d;
             await audit(m.name, b.id + ' declined, new slots offered (decline ' + d.count + ' of ' + d.limit + ' this month)');
             if (d.count > d.limit && sets.autoPause) { m.active = false; m.pausedAt = now(); m.pausedWhy = 'Declined ' + d.count + ' sessions this month (limit ' + d.limit + ')'; await store.put('mentor', m.id, m); await audit('system', m.name + ' access paused automatically after ' + d.count + ' declines this month'); warn.paused = true; }
-          } else await audit(m.name, b.id + ' ' + ({ accept: 'accepted', done: 'marked held (awaiting admin verification)', undo: 'acceptance undone' })[act]);
+          } else await audit(m.name, b.id + ' ' + ({ accept: moving ? 'confirmed the new time' : 'accepted', done: 'marked held (awaiting admin verification)', undo: 'acceptance undone' })[act]);
           return ok({ done: true, declines: warn });
         }
       }
