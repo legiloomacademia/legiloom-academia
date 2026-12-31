@@ -1,5 +1,5 @@
 // Every email: compose, send or schedule, quota and the due-reminder sweep.
-import { REPLY_HOURS, HELPLINE, SUPPORT_EMAIL, demoMode } from '../../public/config.mjs';
+import { REPLY_HOURS, HELPLINE, SUPPORT_EMAIL, demoMode, PERMS } from '../../public/config.mjs';
 import { IST, dateKey, istParts, slotMs, slotLabel, hourLabel, slotHour } from '../../public/time.mjs';
 import { validEmail } from '../../public/validate.mjs';
 import { oneLine, rnd } from './util.mjs';
@@ -71,6 +71,8 @@ export function createMail({ store, now, env, settings, MAIL_TICK, waitUntil, au
         'Hi there,\n\nHere is your new link for booking ' + b.id + ' with ' + m.name + ':\n' + link(b.id) + '\n\nThe old link no longer works. Keep this email and do not share the link: anyone who has it can open your booking.' + help],
       student_refund_started: ['Refund started for ' + b.id, 'Hi ' + first(b.student) + ',\n\nWe have started a full refund of ' + c.fee + ' for booking ' + b.id + ' with ' + m.name + '. The session is cancelled.\n\nWe will email you again when the refund is complete. ' + refundTime + help],
       student_refund: ['Refund processed for ' + b.id, 'Hi ' + first(b.student) + ',\n\nWe have refunded ' + c.fee + ' for booking ' + b.id + ' with ' + m.name + '. ' + refundTime + help],
+      student_reassigned: ['Your mentor has changed for booking ' + b.id,
+        'Hi ' + first(b.student) + ',\n\nThe mentor for booking ' + b.id + ' has changed to ' + m.name + '.\n\nRequested time: ' + c.when + '\n\n' + (b.reassigned?.told ? 'Please do not join with the earlier link.\n\n' : '') + 'We will email you a confirmation, with the meeting link, once ' + m.name + ' accepts and adds it. There is no extra cost.' + openPage + help],
       mentor_request: ['New session request from ' + b.student,
         'Hi ' + first(m.name) + ',\n\n' + b.student + ' has booked a ' + c.dur + ' session with you for ' + c.when + '.\n\nPlease open your mentor portal and accept it, or offer other times, within ' + REPLY_HOURS + ' hours:\n' + SITE + '/#/mentor\n\nYou will see their college, degree and question there.'],
       mentor_moved: ['Please confirm the new time: ' + b.student + ', ' + c.when,
@@ -87,6 +89,8 @@ export function createMail({ store, now, env, settings, MAIL_TICK, waitUntil, au
       research_rejected: ['We could not accept your paper: ' + c.r?.id, 'Hi ' + first(c.r?.name) + ',\n\nWe could not accept your paper "' + title + '" (' + c.r?.id + ') because the word count does not match.\n\nWords you entered: ' + c.r?.rejection?.words + '\nWords we found: ' + c.r?.rejection?.found + (c.r?.pay === 'free' ? '' : '\n\nWe have started a full refund of ₹' + c.r?.fee + '.') + '\n\nYou can submit it again with the correct word count:\n' + SITE + '/#research' + help],
       research_newlink: ['Your new link for paper ' + c.r?.id, 'Hi there,\n\nHere is your new link for paper ' + c.r?.id + ':\n' + link(c.r?.id) + '\n\nThe old link no longer works. Keep this email and do not share the link: anyone who has it can open your submission.' + help],
       research_result: ['Your report is ready: ' + c.r?.id, 'Hi ' + first(c.r?.name) + ',\n\nYour plagiarism and AI-content report for "' + title + '" is ready.\n\nSimilarity: ' + (c.r?.result || {}).plag + '%\nAI-content indicator: ' + (c.r?.result || {}).ai + '%\n\nTo read the reviewer\'s notes and download the full report, ' + firstEmail('paper') + help],
+      // c.q: the member the owner added, or whose email address they changed.
+      team_added: ['You have been added to Legiloom Academia', 'Hi ' + first(c.q?.name) + ',\n\nYou have been added to Legiloom Academia as a team member.\n\n' + (c.q?.perms?.length ? 'You can access:\n' + PERMS.filter(p => c.q.perms.includes(p[0])).map(p => '- ' + p[1]).join('\n') : 'The admin will give you access to the sections you work on.') + '\n\nLog in here and choose the Team member tab:\n' + SITE + '/#/admin\n\nEmail address to log in with: ' + c.q?.email],
       // Access requests (c.q: the request). These go to people who have proved only that they own the email.
       access_received: ['We have your request to join Legiloom Academia', 'Hi ' + first(c.q?.name) + ',\n\nThank you for asking to join Legiloom Academia as ' + (c.q?.role === 'mentor' ? 'a mentor' : 'a team member') + '. The team will review your request and email you when it is decided. You do not need to do anything until then.'],
       access_owner: ['New access request: ' + oneLine(c.q?.name) + ' (' + (c.q?.role === 'mentor' ? 'mentor' : 'team') + ')', 'Hi,\n\n' + oneLine(c.q?.name) + ' (' + c.q?.email + ') has asked for ' + (c.q?.role === 'mentor' ? 'mentor' : 'team') + ' access.\n\nReview it in the admin console under Requests:\n' + SITE + '/#/admin'],
@@ -96,7 +100,7 @@ export function createMail({ store, now, env, settings, MAIL_TICK, waitUntil, au
     const t = T[kind] || [kind, ''];
     return { subject: t[0], body: t[1] + SIGN };
   }
-  const MAIL_LABEL = { access_received: 'Access request received', access_owner: 'New access request', access_approved: 'Access approved', access_rejected: 'Access not approved', student_paid: 'Payment received', student_link: 'Meeting link', student_reminder: '1-hour reminder', student_newtimes: 'New times offered', student_time_changed: 'Time changed', student_moving: 'Session being moved', mentor_moved: 'Confirm the new time', student_pick_reminder: 'Reminder to pick a time', admin_needs_time: 'Student needs another time', admin_offers_passed: 'Offered times passed', student_newlink: 'New access link', student_refund_started: 'Refund started', student_refund: 'Refund done', research_refund_started: 'Refund started', research_refund: 'Refund done', research_rejected: 'Paper rejected', mentor_request: 'New request', mentor_pending: 'Reply reminder', mentor_confirmed: 'Booking confirmed', mentor_today: 'Session today', research_paid: 'Paper received', research_newlink: 'New access link', research_result: 'Report ready' };
+  const MAIL_LABEL = { team_added: 'Team member added', access_received: 'Access request received', access_owner: 'New access request', access_approved: 'Access approved', access_rejected: 'Access not approved', student_paid: 'Payment received', student_link: 'Meeting link', student_reminder: '1-hour reminder', student_newtimes: 'New times offered', student_time_changed: 'Time changed', student_moving: 'Session being moved', student_reassigned: 'Mentor changed', mentor_moved: 'Confirm the new time', student_pick_reminder: 'Reminder to pick a time', admin_needs_time: 'Student needs another time', admin_offers_passed: 'Offered times passed', student_newlink: 'New access link', student_refund_started: 'Refund started', student_refund: 'Refund done', research_refund_started: 'Refund started', research_refund: 'Refund done', research_rejected: 'Paper rejected', mentor_request: 'New request', mentor_pending: 'Reply reminder', mentor_confirmed: 'Booking confirmed', mentor_today: 'Session today', research_paid: 'Paper received', research_newlink: 'New access link', research_result: 'Report ready' };
   // Hands one email to Brevo. Returns '' when it was accepted, else a short reason for the outbox.
   // The reason never quotes Brevo's reply or the thrown error: either can repeat the key or the text.
   async function deliver(to, { subject, body }) {
@@ -156,15 +160,16 @@ export function createMail({ store, now, env, settings, MAIL_TICK, waitUntil, au
       const k = x.cond; if ((k.status && k.status !== b.status) || (k.slot && k.slot !== b.slot) || (k.mentorId && k.mentorId !== b.mentorId)) { x.status = 'cancelled'; x.why = 'no longer needed: the booking changed'; await store.put('mail', x.id, x); }
     }
     const student = { email: b.email, name: b.student, role: 'student' }, mentor = { email: m.email, name: m.name, role: 'mentor' };
-    if (event === 'booked') {
-      await sendMail('student_paid', student, c, token && { secret: { token } }); await sendMail('mentor_request', mentor, c);
+    const reassigned = event === 'reassigned';   // to another mentor: the student hears of the change, not of a payment, and the reminders are timed from now
+    if (event === 'booked' || reassigned) {
+      await sendMail(reassigned ? 'student_reassigned' : 'student_paid', student, c, token && { secret: { token } }); await sendMail('mentor_request', mentor, c);
     }
     const moving = event === 'moving' || event === 'moving_told';   // the admin changed the time; told: the student was confirmed, so they hear that it moves
     if (moving) await sendMail('mentor_moved', mentor, c);
     if (event === 'moving_told') await sendMail('student_moving', student, c);
-    if (event === 'booked' || moving) {
+    if (event === 'booked' || reassigned || moving) {
       // up to 2 reply reminders, only if the request is still waiting by then
-      for (const h of [4, 9]) await sendMail('mentor_pending', mentor, c, { at: (moving ? now() : b.createdAt) + h * 3600000, cond: { status: 'await', mentorId: b.mentorId, slot: b.slot } });
+      for (const h of [4, 9]) await sendMail('mentor_pending', mentor, c, { at: (event === 'booked' ? b.createdAt : now()) + h * 3600000, cond: { status: 'await', mentorId: b.mentorId, slot: b.slot } });
     }
     if (event === 'confirmed' || event === 'moved') {   // moved: the mentor confirmed the admin's new time; that email has the meeting link too
       await sendMail('mentor_confirmed', mentor, c);

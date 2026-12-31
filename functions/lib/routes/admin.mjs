@@ -85,8 +85,8 @@ export async function handle(ctx, req) {
             .map(r => ({ email: r.email, role: r.role, name: r.name, phone: r.phone, phoneShown: showPhone(r.phone), area: r.area || '', areaName: (PATHS.find(p => p.id === r.area) || {}).name || '', areas: catsOf({ cats: r.areas, cat: r.area }), areaNames: catsOf({ cats: r.areas, cat: r.area }).map(c => (PATHS.find(p => p.id === c) || {}).name || c), bio: r.bio || '', years: r.years ?? null, status: r.status, at: stamp(r.at), ts: r.at, decided: r.decidedAt ? stamp(r.decidedAt) + ' by ' + r.decidedBy : '', why: r.why || '' }));
         }
         // Email outbox: what each student and mentor was sent (and what is scheduled). Access tokens are never shown.
-        // Research mails need 'research', access-request mails and mails to the owner only the owner, every other mail 'bookings'.
-        const mailFor = x => a.owner || (String(x.kind).startsWith('research_') ? can(a, 'research') : !/^(access|admin)_/.test(x.kind) && can(a, 'bookings'));
+        // Research mails need 'research'; access-request mails, team member mails and mails to the owner only the owner; every other mail 'bookings'.
+        const mailFor = x => a.owner || (String(x.kind).startsWith('research_') ? can(a, 'research') : !/^(access|admin|team)_/.test(x.kind) && can(a, 'bookings'));
         if (a.owner || can(a, 'bookings') || can(a, 'research')) {
           const mails = (await store.all('mail')).filter(mailFor).sort((x, y) => y.at - x.at).slice(0, 300);
           out.mail = []; const cache = {};
@@ -142,7 +142,8 @@ export async function handle(ctx, req) {
         if (act === 'reassign') { const m = await store.get('mentor', body.mentorId); if (!m || m.active === false || m.hidden) return err(400, 'Pick an active mentor'); if (m.id === b.mentorId) return err(400, 'Already with ' + m.name + '.');
           const next = b.status !== 'none' && b.status !== 'done' ? 'await' : b.status;
           if (BLOCKING.includes(next) && next !== 'done' && slotMs(b.slot) > now()) { if (!(await holdSlot(m.id, b.slot, b.id))) return err(409, m.name + ' already has a session at ' + slotLabel(b.slot) + '. Pick another mentor.'); save = true; } else release = true;
-          b.mentorId = m.id; b.status = next; delete b.needsTime; delete b.moved; if (next === 'await') { b.alts = []; b.payment_status = 'paid'; } msg = 'reassigned to ' + m.name; b._mail = b.status === 'await' ? 'booked' : ''; }
+          const told = b.status === 'confirmed' || !!b.moved?.told || !!b.reassigned?.told;   // the student may hold a link from before
+          b.mentorId = m.id; b.status = next; delete b.needsTime; delete b.moved; if (next === 'await') { b.alts = []; b.payment_status = 'paid'; b.reassigned = { told }; delete b.link; } msg = 'reassigned to ' + m.name; b._mail = b.status === 'await' ? 'reassigned' : ''; }
         else if (act === 'time') {
           if (!ps.startsWith('paid') || !['await', 'confirmed', 'repick'].includes(b.status)) return err(400, 'The time can be changed only for a paid session that is not over.');
           if (b.status === 'confirmed' && b.slot === body.slot) return ok({ done: true, msg: 'is already at ' + slotLabel(b.slot) });   // a repeat (a double click): no second email
@@ -178,7 +179,7 @@ export async function handle(ctx, req) {
         if (!save && !(await store.swap('booking', b.id, prev, b))) return err(409, CHANGED);   // a payment or refund event arrived meanwhile
         await audit(a.name, b.id + ' ' + msg);
         const resend = async (toStudent, toMentor) => { const c = await mailCtx(b.id); if (toStudent) await sendMail(toStudent, { email: b.email, name: b.student, role: 'student' }, c); await sendMail(toMentor, { email: c.m.email, name: c.m.name, role: 'mentor' }, c); };
-        await later(mailEv === 'resend' ? resend('student_link', 'mentor_confirmed') : mailEv === 'resendmoving' ? resend(b.moved.told && 'student_moving', 'mentor_moved') : mailEv === 'resendreq' ? resend('student_paid', 'mentor_request') : bookingMails(mailEv || 'changed', b.id));
+        await later(mailEv === 'resend' ? resend('student_link', 'mentor_confirmed') : mailEv === 'resendmoving' ? resend(b.moved.told && 'student_moving', 'mentor_moved') : mailEv === 'resendreq' ? resend(b.reassigned ? 'student_reassigned' : 'student_paid', 'mentor_request') : bookingMails(mailEv || 'changed', b.id));
         return ok({ done: true, msg });
       }
 
@@ -364,10 +365,17 @@ export async function handle(ctx, req) {
         if (staff.some(s => String(s.email || '').toLowerCase() === em && s.id !== body.id) || ms.some(m => String(m.email || '').toLowerCase() === em)) return err(409, 'This email is already registered.');
         const perms = (body.perms || []).filter(p => PERM_IDS.includes(p));
         let s;
-        if (body.id) { s = await store.get('staff', body.id); if (!s) return err(404, 'Team member not found'); Object.assign(s, { name, phone, email: em, title: clean(body.title, 60), perms }); }
+        let was = '';
+        if (body.id) { s = await store.get('staff', body.id); if (!s) return err(404, 'Team member not found'); was = String(s.email || '').toLowerCase(); Object.assign(s, { name, phone, email: em, title: clean(body.title, 60), perms }); }
         else { s = { id: nextId(staff, 's'), name, phone, email: em, title: clean(body.title, 60) || 'Team member', perms, active: true, joined: now() }; }
         await store.put('staff', s.id, s); await audit('admin', (body.id ? 'updated team member ' : 'added team member ') + s.name + ' (access: ' + (perms.join(', ') || 'none') + ')');
-        return ok({ done: true, id: s.id, msg: (body.id ? 'Saved ' : 'Added ') + s.name + '. They log in from Admin → Team member with ' + em + '.' });
+        let msg = (body.id ? 'Saved ' : 'Added ') + s.name + '. They log in from Admin → Team member with ' + em + '.';
+        // Only for a new member or a new address, never to someone revoked. The member is already saved, whatever happens to the email.
+        if (was !== em && s.active) {
+          const status = await sendMail('team_added', { email: em, name: s.name, role: 'team' }, { q: s }).catch(() => console.error('The team member email failed.'));
+          msg += DEMO ? ' Demo site: no invitation email is sent.' : status === 'sent' ? ' Invitation email sent.' : ' The invitation email could not be sent, so please send them the login link yourself: ' + String(env.SITE_URL || '').replace(/\/+$/, '') + '/#/admin';
+        }
+        return ok({ done: true, id: s.id, msg });
       }
       if (p1 === 'team' && p2 && p3 === 'action' && method === 'POST') {
         const s = await store.get('staff', p2); if (!s) return err(404, 'Team member not found');
